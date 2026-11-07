@@ -353,11 +353,13 @@ updated (Q1) → backend 2.9 removes v1 → a later app build removes the v1 cal
 - **T3. Resolved:** the server's `tests/test_v2_notify.py` already checks that a 403 or 429
   leaves the `campaign_id` unused and sendable again.
 
-- **T4. Open (backend):** should `/v2/keys/confirm` go one card per request? The plan assumes
-  yes (Chunk 5); ask the backend to state it in §4.4.
+- **T4. Answered (backend, 2026-11-07):** yes, `/v2/keys/confirm` goes one card per request;
+  CRYPTO.md §4.4 now says so (one request's partner rows are written in one transaction).
 - **T5. Open (backend):** a phone that lost a partner key (failed write, Keychain restore) has
-  no way to ask for a re-share, since the server deleted the box on confirm. Also CRYPTO's own
-  gap: a box left for a phone that forgot the card stays on the server up to 180 days.
+  no way to ask for a re-share, since the server deleted the box on confirm. Separately: a
+  `/v2/forget` deletes the box left for the forgetting phone (CRYPTO.md §4, Key box), but a
+  phone that drops a card *without* forget (e.g. uninstall) leaves the partner's box until the
+  slot expires (180 days). Ask the backend whether that window is acceptable.
 
 ## Questions for the founders (clinical or product; no answer assumed)
 
