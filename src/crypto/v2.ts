@@ -4,6 +4,7 @@
 
 import { hkdf } from "@noble/hashes/hkdf.js";
 import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 
 import {
   AlertPayload,
@@ -13,16 +14,18 @@ import {
   TOKEN_BYTES,
   decryptAlertWithKey,
   encryptAlertWithKey,
+  openSealedWithKey,
   padPlaintext,
   sealPaddedWithKey,
 } from "./contract";
-import { utf8Encode } from "./encoding";
+import { base64ToBytes, utf8Decode, utf8Encode } from "./encoding";
 import { randomMessageId, randomNonce } from "./random";
 
 export const KEY_BYTES = 32;
 
 const INFO_ROUTE = utf8Encode("aftercare/v2/route");
-const INFO_SEAL = utf8Encode("aftercare/v2/seal");
+const INFO_KEYBOX = utf8Encode("aftercare/v2/keybox");
+const INFO_OWN_SEAL = utf8Encode("aftercare/v2/own-seal");
 const INFO_MSG = utf8Encode("aftercare/v2/msg");
 const INFO_SLOT = utf8Encode("aftercare/v2/slot");
 
@@ -45,8 +48,9 @@ export function routeId(token: Uint8Array): Uint8Array {
   return fromToken(token, INFO_ROUTE);
 }
 
-export function sealKey(token: Uint8Array): Uint8Array {
-  return fromToken(token, INFO_SEAL);
+/** Key that locks the key box handed to the partner. Derived from the card, so both phones can rebuild it. */
+export function boxKey(token: Uint8Array): Uint8Array {
+  return fromToken(token, INFO_KEYBOX);
 }
 
 export function msgKey(token: Uint8Array): Uint8Array {
@@ -60,8 +64,18 @@ export function slotSecret(installSecret: Uint8Array, routeIdBytes: Uint8Array):
   return hkdf(sha256, installSecret, routeIdBytes, INFO_SLOT, KEY_BYTES);
 }
 
-export function sealPushWithNonceForTesting(key: Uint8Array, input: SealInput, nonce: Uint8Array): string {
-  assertLength(key, KEY_BYTES, "seal_key");
+/**
+ * This phone's own seal key for one card. Fixed per card and derived, never random, so a
+ * re-share of the key box always carries the same key.
+ */
+export function ownSealKey(installSecret: Uint8Array, routeIdBytes: Uint8Array): Uint8Array {
+  assertLength(installSecret, KEY_BYTES, "install secret");
+  assertLength(routeIdBytes, KEY_BYTES, "route_id");
+  return hkdf(sha256, installSecret, routeIdBytes, INFO_OWN_SEAL, KEY_BYTES);
+}
+
+export function sealPushWithNonceForTesting(ownKey: Uint8Array, input: SealInput, nonce: Uint8Array): string {
+  assertLength(ownKey, KEY_BYTES, "own_seal_key");
   if (input.p !== "ios" && input.p !== "android") {
     throw new Error("p must be ios or android");
   }
@@ -72,12 +86,60 @@ export function sealPushWithNonceForTesting(key: Uint8Array, input: SealInput, n
     throw new Error("t must be a non-empty string");
   }
   const json = JSON.stringify({ p: input.p, t: input.t, l: input.l });
-  return sealPaddedWithKey(key, padPlaintext(json, "sealed push"), nonce);
+  return sealPaddedWithKey(ownKey, padPlaintext(json, "sealed push"), nonce);
 }
 
 /** `sealed_push`: 380 Base64 characters, a fresh nonce every call. Throws when too long. */
-export function sealPush(key: Uint8Array, input: SealInput): string {
-  return sealPushWithNonceForTesting(key, input, randomNonce());
+export function sealPush(ownKey: Uint8Array, input: SealInput): string {
+  return sealPushWithNonceForTesting(ownKey, input, randomNonce());
+}
+
+export function makeKeyBoxWithNonceForTesting(
+  boxKeyBytes: Uint8Array,
+  ownKey: Uint8Array,
+  nonce: Uint8Array,
+): string {
+  assertLength(boxKeyBytes, KEY_BYTES, "box_key");
+  assertLength(ownKey, KEY_BYTES, "own_seal_key");
+  const json = JSON.stringify({ k: bytesToHex(ownKey) });
+  return sealPaddedWithKey(boxKeyBytes, padPlaintext(json, "key box"), nonce);
+}
+
+/** `key_box`: 380 Base64 characters holding this phone's own seal key, a fresh nonce every call. */
+export function makeKeyBox(boxKeyBytes: Uint8Array, ownKey: Uint8Array): string {
+  return makeKeyBoxWithNonceForTesting(boxKeyBytes, ownKey, randomNonce());
+}
+
+const KEY_BOX_PATTERN = /^[A-Za-z0-9+/]{379}=$/;
+const KEY_HEX_PATTERN = /^[0-9a-f]{64}$/;
+
+/** Opens a partner's key box and returns their 32-byte seal key. Strict: any deviation throws. */
+export function openKeyBox(boxKeyBytes: Uint8Array, box: string): Uint8Array {
+  assertLength(boxKeyBytes, KEY_BYTES, "box_key");
+  const bad = () => new Error("Unexpected key box");
+  if (!KEY_BOX_PATTERN.test(box)) {
+    throw bad();
+  }
+  const plain = openSealedWithKey(boxKeyBytes, base64ToBytes(box));
+  const end = plain.indexOf(0);
+  if (end <= 0 || !plain.subarray(end).every((b) => b === 0)) {
+    throw bad();
+  }
+  const text = utf8Decode(plain.subarray(0, end));
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw bad();
+  }
+  if (typeof parsed !== "object" || parsed === null) {
+    throw bad();
+  }
+  const k = (parsed as Record<string, unknown>).k;
+  if (typeof k !== "string" || !KEY_HEX_PATTERN.test(k) || JSON.stringify({ k }) !== text) {
+    throw bad();
+  }
+  return hexToBytes(k);
 }
 
 export function encryptMessageWithNonceForTesting(

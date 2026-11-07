@@ -231,7 +231,18 @@ export interface V2SealedCard extends V2Card {
   sealed_push: string;
 }
 
+/** A join always carries the key box: 380 Base64 characters holding this phone's own seal key. */
+export interface V2JoinCard extends V2SealedCard {
+  key_box: string;
+}
+
+/** `key_box` only to share the key again; left out, the stored box stays as it is. */
+export interface V2ResealCard extends V2SealedCard {
+  key_box?: string;
+}
+
 export interface V2Delivery extends V2Card {
+  /** The partner's own seal key (64 hex), taken from their key box. Never this phone's own. */
   seal_key: string;
   /** 380 Base64 characters, sealed with the card's msg_key. */
   payload: string;
@@ -239,7 +250,7 @@ export interface V2Delivery extends V2Card {
 
 /** One card per request (CRYPTO.md §4.4): a list cannot be written. */
 export interface V2ResealRequest {
-  cards: [V2SealedCard];
+  cards: [V2ResealCard];
 }
 
 export interface V2ForgetRequest {
@@ -258,7 +269,7 @@ export interface V2NotifyResponse {
 
 export interface V2InboxResponse {
   notifications: InboxMessage[];
-  cards: { route_id: string; connected: boolean }[];
+  cards: { route_id: string; connected: boolean; partner_key_box: string | null }[];
 }
 
 export interface V2ConfirmResponse {
@@ -296,6 +307,18 @@ function pickCard(card: V2Card): V2Card {
 
 function pickSealedCard(card: V2SealedCard): V2SealedCard {
   return { route_id: card.route_id, slot_secret: card.slot_secret, sealed_push: card.sealed_push };
+}
+
+function pickJoinCard(card: V2JoinCard): V2JoinCard {
+  return { ...pickSealedCard(card), key_box: card.key_box };
+}
+
+function pickResealCard(card: V2ResealCard): V2ResealCard {
+  const picked: V2ResealCard = pickSealedCard(card);
+  if (typeof card.key_box === "string") {
+    picked.key_box = card.key_box;
+  }
+  return picked;
 }
 
 function pickDelivery(d: V2Delivery): V2Delivery {
@@ -336,17 +359,20 @@ async function v2Request<T>(path: string, body: unknown): Promise<T> {
 }
 
 /** Join a card, or re-scan one (same secret: sealed push replaced). `newInstall` only on this install's first join. */
-export function v2Join(card: V2SealedCard, opts?: { newInstall?: boolean }): Promise<V2OkResponse> {
-  const body: Record<string, unknown> = { ...pickSealedCard(card) };
+export function v2Join(card: V2JoinCard, opts?: { newInstall?: boolean }): Promise<V2OkResponse> {
+  const body: Record<string, unknown> = { ...pickJoinCard(card) };
   if (opts?.newInstall === true) {
     body.new_install = true;
   }
   return v2Request("/v2/slots", body);
 }
 
-/** New push token or language. One card per request (CRYPTO.md §4.4). */
-export function v2Reseal(card: V2SealedCard): Promise<V2OkResponse> {
-  const body: V2ResealRequest = { cards: [pickSealedCard(card)] };
+/**
+ * New push token or language. One card per request (CRYPTO.md §4.4). Pass `key_box` only to
+ * share the key again: that reopens the window until the partner confirms.
+ */
+export function v2Reseal(card: V2ResealCard): Promise<V2OkResponse> {
+  const body: V2ResealRequest = { cards: [pickResealCard(card)] };
   return v2Request("/v2/slots/reseal", body);
 }
 
@@ -374,6 +400,11 @@ export async function v2Inbox(
 
 export function v2ConfirmInbox(cards: readonly V2Card[], ids: readonly string[]): Promise<V2ConfirmResponse> {
   return v2Request("/v2/inbox/confirm", { cards: cards.map(pickCard), ids: [...ids] });
+}
+
+/** Tells the server this phone has stored the partner's key, so it can delete the key box. */
+export function v2ConfirmKeys(cards: readonly V2Card[]): Promise<V2OkResponse> {
+  return v2Request("/v2/keys/confirm", { cards: cards.map(pickCard) });
 }
 
 /** Burns the route and deletes the slot. One card per request (CRYPTO.md §4.4). */

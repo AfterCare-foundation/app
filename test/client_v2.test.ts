@@ -6,6 +6,7 @@ import { afterEach, test } from "node:test";
 import {
   V2Error,
   v2ConfirmInbox,
+  v2ConfirmKeys,
   v2Forget,
   v2Inbox,
   v2Join,
@@ -13,6 +14,7 @@ import {
   v2Reseal,
   type V2Card,
   type V2Delivery,
+  type V2JoinCard,
   type V2SealedCard,
 } from "../src/api/client";
 
@@ -45,16 +47,20 @@ const SEAL_KEY = "6".repeat(64);
 const R1 = "1".repeat(64);
 const R2 = "2".repeat(64);
 const SEALED = "A".repeat(380);
+const KEY_BOX = "B".repeat(380);
 
 // Extra fields at every level: the server rejects unknown ones with 422.
 const card = (route: string): V2Card => ({ route_id: route, slot_secret: SECRET, etHash: "x" }) as V2Card;
 const sealed = (route: string): V2SealedCard =>
   ({ route_id: route, slot_secret: SECRET, sealed_push: SEALED, etHash: "x" }) as V2SealedCard;
+const joinCard = (route: string): V2JoinCard =>
+  ({ route_id: route, slot_secret: SECRET, sealed_push: SEALED, key_box: KEY_BOX, etHash: "x" }) as V2JoinCard;
 const delivery = (route: string): V2Delivery =>
   ({ route_id: route, slot_secret: SECRET, seal_key: SEAL_KEY, payload: SEALED, etHash: "x" }) as V2Delivery;
 
 const plainCard = (route: string) => ({ route_id: route, slot_secret: SECRET });
 const plainSealed = (route: string) => ({ ...plainCard(route), sealed_push: SEALED });
+const plainJoin = (route: string) => ({ ...plainSealed(route), key_box: KEY_BOX });
 
 function checkPost(call: Call | undefined, path: string): Call {
   assert.ok(call, "fetch was called");
@@ -66,13 +72,32 @@ function checkPost(call: Call | undefined, path: string): Call {
 
 test("join sends exactly the listed keys; new_install only when true", async () => {
   let calls = stub(200, { status: "ok" });
-  await v2Join(sealed(R1));
-  assert.deepEqual(checkPost(calls[0], "/v2/slots").body, plainSealed(R1));
-  await v2Join(sealed(R1), { newInstall: false });
-  assert.deepEqual(calls[1]!.body, plainSealed(R1));
+  await v2Join(joinCard(R1));
+  assert.deepEqual(checkPost(calls[0], "/v2/slots").body, plainJoin(R1));
+  await v2Join(joinCard(R1), { newInstall: false });
+  assert.deepEqual(calls[1]!.body, plainJoin(R1));
   calls = stub(200, { status: "ok" });
-  await v2Join(sealed(R1), { newInstall: true });
-  assert.deepEqual(calls[0]!.body, { ...plainSealed(R1), new_install: true });
+  await v2Join(joinCard(R1), { newInstall: true });
+  assert.deepEqual(calls[0]!.body, { ...plainJoin(R1), new_install: true });
+
+  // @ts-expect-error a join without a key box does not compile
+  void (() => v2Join(sealed(R1)));
+});
+
+test("reseal sends key_box only when given; confirm keys sends cards only", async () => {
+  const calls = stub(200, { status: "ok" });
+  await v2Reseal(sealed(R1));
+  assert.ok(!("key_box" in (calls[0]!.body as { cards: object[] }).cards[0]!));
+  await v2Reseal({ ...sealed(R1), key_box: undefined });
+  assert.ok(!("key_box" in (calls[1]!.body as { cards: object[] }).cards[0]!));
+  await v2Reseal({ ...sealed(R1), key_box: null } as unknown as V2SealedCard);
+  assert.ok(!("key_box" in (calls[2]!.body as { cards: object[] }).cards[0]!));
+  await v2Reseal({ ...sealed(R1), key_box: KEY_BOX });
+  assert.deepEqual(calls[3]!.body, { cards: [plainJoin(R1)] });
+
+  const got = await v2ConfirmKeys([card(R1), card(R2)]);
+  assert.deepEqual(checkPost(calls[4], "/v2/keys/confirm").body, { cards: [plainCard(R1), plainCard(R2)] });
+  assert.deepEqual(got, { status: "ok" });
 });
 
 test("reseal and forget send exactly one card", async () => {
@@ -102,7 +127,10 @@ test("notify sends campaign_id and deliveries with exactly the listed keys", asy
 test("inbox sends each usage flag only when true and returns the response unchanged", async () => {
   const response = {
     notifications: [{ id: "n1", enc: SEALED }],
-    cards: [{ route_id: R1, connected: true }],
+    cards: [
+      { route_id: R1, connected: true, partner_key_box: null },
+      { route_id: R2, connected: true, partner_key_box: KEY_BOX },
+    ],
   };
   const calls = stub(200, response);
   const got = await v2Inbox([card(R1), card(R2)]);
@@ -144,7 +172,7 @@ const ERROR_ROWS: [number, unknown, string][] = [
 test("error mapping is exact on (status, detail)", async () => {
   for (const [status, payload, code] of ERROR_ROWS) {
     stub(status, payload);
-    await assert.rejects(v2Join(sealed(R1)), (e: unknown) => {
+    await assert.rejects(v2Join(joinCard(R1)), (e: unknown) => {
       assert.ok(e instanceof V2Error);
       assert.equal(e.code, code, `${status} ${JSON.stringify(payload)}`);
       assert.equal(e.status, status);

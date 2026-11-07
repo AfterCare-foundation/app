@@ -10,13 +10,18 @@ import { test } from "node:test";
 import { decryptAlert } from "../src/crypto/contract";
 import { utf8Encode } from "../src/crypto/encoding";
 import { setRandomSourceForTesting } from "../src/crypto/random";
+import * as v2 from "../src/crypto/v2";
 import {
+  boxKey,
   decryptMessage,
   encryptMessage,
   encryptMessageWithNonceForTesting,
+  makeKeyBox,
+  makeKeyBoxWithNonceForTesting,
   msgKey,
+  openKeyBox,
+  ownSealKey,
   routeId,
-  sealKey,
   sealPush,
   sealPushWithNonceForTesting,
   slotSecret,
@@ -32,13 +37,18 @@ const NONCE = Uint8Array.from({ length: 12 }, (_, i) => 0xb0 + i);
 
 const V2_VECTOR = {
   routeId: "7a4626761e714da82b642e9e700c6c96149003b47a360cc7a36568c0e5cedfd0",
-  sealKey: "5bc9124fc1d449fa5d4925b0efc0e7d2d50e8b36b06d10abd950327a23124392",
+  boxKey: "06cea07e18e7ded32a7300b5d327c1fea87d43c6235e0b9af249f41270f7299d",
   msgKey: "45948aa1f2bf3af95770c57fd502e27f43e63756100406aac6862a780889f233",
   slotSecret: "811ebc9091ea9e63aeccbcbdbb6571ca4b0af91b5e3be408073e08b4fa8eaae7",
+  ownSealKey: "ca146799348592b6e94ef926a1fe2757cb89a5bb2e28341cb050df5ae5d92f3a",
   slotHash: "22cddc42ca0f0cfa4959482778b43a7780f3c09a30eb5ed559d9a0980a01c2bc",
+  keyBoxNonce: "c0c1c2c3c4c5c6c7c8c9cacb",
+  keyBoxJson: '{"k":"ca146799348592b6e94ef926a1fe2757cb89a5bb2e28341cb050df5ae5d92f3a"}',
+  keyBox:
+    "wMHCw8TFxsfIycrL2QBa1cfyn6fIkBEj2mkBpWprUaRvTKkefCX92gVdfiebxutEgpOfriOf/tabEEdnGr51oFLRS77YnQW9rpMyHUnGM4TYpxIuB5SUeWwg0r2aBX9BlsuZM48XHqf0qyuqx6if32TUblq4s8mK/9RgqLwI6UazW+N0x4aQIEa0K8Yj0pq0KbCr65sXyfAofM4yfyT8Vs6wT9QFe07V98u2BWz2L6rmhgSHAgzhKMgstrvwVD4/lhdrvjHosXNeW4AqR3fS4luUvdTvUbPouEgzDSgSbW0fZpdKkat/uEbV5UP+AxPMWD/MJqTjP5bkJsgG+zxG9L/hyGXHoTCdaAC8Mr8gsr0EZWpoy+H6hYfRnh0=",
   json: '{"p":"ios","t":"' + "ab".repeat(32) + '","l":"de"}',
   sealedPush:
-    "sLGys7S1tre4ubq7/v9bvO6kelsER+cnlRIpCGbvjBNUt/fMYU6iTFzKYraGn8qu4n5ZXN2yqRxlltR5IyaG25z+FhLUXzJp6Wjomhw2mZZMLX3Hb73L6UBMAXcJUTRs3Z7hF+DfGkdeEEcgI+wx7YwGet/82D507A2fnlfungKrYJYtQ/usfrLMWXEpZ/PowVcFhA1zKQjUzJuq9FHtZfiBI/9Pwpq3Zmo9anqd6EoeRxGJJKbFslCoYGeY4b7Gm+hzRtZvbcUkAfTTnvReI7JlGOdvypMSs/SZLOE6w8tV0fZ6yNl6yd9fZ0gnYen2NmkvpLWsB4gsKufGX+o4AFLD9BTnVnbpJE/3whF9k93RJ3DCllZ/X2HIQmM=",
+    "sLGys7S1tre4ubq76b4pTg2MWMtWKGIsD3d3czUZBn3KaX8cMXbV2sJFyI1equ7IwbRZwLgc45PoI9srW/peiCivs1XI3Haw0g+Jmsge0146mZh7mURJerU5Dy7B4Lroh6oiBYPh+6EipAiWlCw1kx7GNVIi6EB4CW9ZN9T0XCch2nvXIGwQ+VEzA7KjX8XwTdf5jMAiObk/u9nHsTFgrXWIhjmeuy6i6Hgch5GIumjoedR+00bKRtcGf+nEv2tVzv2LXUW4h29XaCbTJ8u9wzWP5BaG8Ss8ToiF4M87NfJO2mIx3oly2QS2xJNwMefdLdifOVXajyVUgeeITQuCyL1BEUhFUp1mkTD8Mm5YKssuKnK1osZDcEtjAa8=",
 };
 
 function nodeHkdf(ikm: Uint8Array, salt: Uint8Array, label: string): string {
@@ -58,10 +68,16 @@ function padded(json: string): Buffer {
   return out;
 }
 
-test("route_id, seal_key and msg_key match §4.5 and Node HKDF", () => {
+function nodeSeal(key: Uint8Array, plain: Buffer): string {
+  const c = createCipheriv("aes-256-gcm", key, Buffer.from(NONCE));
+  const ct = Buffer.concat([c.update(plain), c.final()]);
+  return Buffer.concat([Buffer.from(NONCE), ct, c.getAuthTag()]).toString("base64");
+}
+
+test("route_id, box_key and msg_key match §4.5 and Node HKDF", () => {
   for (const [fn, expected, label] of [
     [routeId, V2_VECTOR.routeId, "aftercare/v2/route"],
-    [sealKey, V2_VECTOR.sealKey, "aftercare/v2/seal"],
+    [boxKey, V2_VECTOR.boxKey, "aftercare/v2/keybox"],
     [msgKey, V2_VECTOR.msgKey, "aftercare/v2/msg"],
   ] as const) {
     assert.equal(hex(fn(TOKEN)), expected);
@@ -96,12 +112,92 @@ test("two cards give unrelated slot secrets", () => {
   assert.notEqual(hex(s1), hex(s2));
 });
 
+test("own_seal_key matches §4.5 and Node HKDF with the raw route_id salt", () => {
+  const rid = routeId(TOKEN);
+  const own = ownSealKey(INSTALL, rid);
+  assert.equal(hex(own), V2_VECTOR.ownSealKey);
+  assert.equal(nodeHkdf(INSTALL, rid, "aftercare/v2/own-seal"), V2_VECTOR.ownSealKey);
+  assert.throws(() => ownSealKey(INSTALL, utf8Encode(V2_VECTOR.routeId)), /route_id must be 32 bytes/);
+  assert.throws(() => ownSealKey(new Uint8Array(16), rid), /install secret must be 32 bytes/);
+  assert.notEqual(hex(own), hex(slotSecret(INSTALL, rid)));
+});
+
+test("two cards give unrelated own seal keys", () => {
+  const r1 = routeId(TOKEN);
+  const r2 = routeId(TOKEN_2);
+  const k1 = ownSealKey(INSTALL, r1);
+  const k2 = ownSealKey(INSTALL, r2);
+  assert.equal(hex(k1), nodeHkdf(INSTALL, r1, "aftercare/v2/own-seal"));
+  assert.equal(hex(k2), nodeHkdf(INSTALL, r2, "aftercare/v2/own-seal"));
+  assert.notEqual(hex(k1), hex(k2));
+});
+
+test("key box reproduces §4.5 exactly and opens with Node to 72 bytes + 184 zeros", () => {
+  assert.equal(Buffer.byteLength(V2_VECTOR.keyBoxJson, "utf8"), 72);
+  const own = ownSealKey(INSTALL, routeId(TOKEN));
+  const nonce = Uint8Array.from(Buffer.from(V2_VECTOR.keyBoxNonce, "hex"));
+  const box = makeKeyBoxWithNonceForTesting(boxKey(TOKEN), own, nonce);
+  assert.equal(box, V2_VECTOR.keyBox);
+  assert.equal(box.length, 380);
+  const plain = nodeOpen(boxKey(TOKEN), box);
+  assert.deepEqual(plain, padded(V2_VECTOR.keyBoxJson));
+  assert.ok(plain.subarray(72).every((b) => b === 0));
+  assert.equal(plain.length - 72, 184);
+  assert.equal(hex(openKeyBox(boxKey(TOKEN), box)), hex(own));
+  assert.equal(hex(openKeyBox(boxKey(TOKEN), V2_VECTOR.keyBox)), V2_VECTOR.ownSealKey);
+});
+
+test("makeKeyBox draws a fresh nonce each call; both boxes open to the same key", () => {
+  const own = ownSealKey(INSTALL, routeId(TOKEN));
+  const a = makeKeyBox(boxKey(TOKEN), own);
+  const b = makeKeyBox(boxKey(TOKEN), own);
+  assert.notEqual(a, b);
+  assert.equal(a.length, 380);
+  assert.equal(b.length, 380);
+  assert.equal(hex(openKeyBox(boxKey(TOKEN), a)), hex(own));
+  assert.equal(hex(openKeyBox(boxKey(TOKEN), b)), hex(own));
+  assert.throws(() => makeKeyBox(new Uint8Array(16), own), /box_key must be 32 bytes/);
+  assert.throws(() => makeKeyBox(boxKey(TOKEN), new Uint8Array(16)), /own_seal_key must be 32 bytes/);
+});
+
+test("openKeyBox refuses a wrong key, wrong lengths and any deviation in the plaintext", () => {
+  const bk = boxKey(TOKEN);
+  const k = V2_VECTOR.ownSealKey;
+  const box = V2_VECTOR.keyBox;
+  assert.throws(() => openKeyBox(msgKey(TOKEN), box));
+  assert.throws(() => openKeyBox(boxKey(TOKEN_2), box));
+  assert.throws(() => openKeyBox(new Uint8Array(16), box), /box_key must be 32 bytes/);
+  assert.throws(() => openKeyBox(bk, box.slice(0, 379)), /Unexpected key box/);
+  assert.throws(() => openKeyBox(bk, box + "A"), /Unexpected key box/);
+  assert.throws(() => openKeyBox(bk, box.replace(/\+/g, "-").replace(/\//g, "_")), /Unexpected key box/);
+
+  const dirtyPad = padded(V2_VECTOR.keyBoxJson);
+  dirtyPad[200] = 1;
+  const cases: Buffer[] = [
+    dirtyPad,
+    padded(`{"k":"${k}","x":1}`),
+    padded(`{"k":"${k}","k":"${k}"}`),
+    padded(`{ "k":"${k}"}`),
+    padded(`{"k":"${k.toUpperCase()}"}`),
+    padded(`{"k":"${k.slice(0, 63)}"}`),
+    padded(`{"k":1}`),
+    padded(`[]`),
+    Buffer.alloc(256),
+    Buffer.from(V2_VECTOR.keyBoxJson),
+  ];
+  for (const plain of cases) {
+    assert.throws(() => openKeyBox(bk, nodeSeal(bk, plain)), /Unexpected key box/);
+  }
+  assert.equal(hex(openKeyBox(bk, nodeSeal(bk, padded(V2_VECTOR.keyBoxJson)))), k);
+});
+
 test("sealed push reproduces §4.5 exactly and opens with Node to 91 bytes + 165 zeros", () => {
   assert.equal(Buffer.byteLength(V2_VECTOR.json, "utf8"), 91);
   const input = { p: "ios", t: "ab".repeat(32), l: "de" } as const;
-  const sealed = sealPushWithNonceForTesting(sealKey(TOKEN), input, NONCE);
+  const own = ownSealKey(INSTALL, routeId(TOKEN));
+  const sealed = sealPushWithNonceForTesting(own, input, NONCE);
   assert.equal(sealed, V2_VECTOR.sealedPush);
-  const plain = nodeOpen(sealKey(TOKEN), sealed);
+  const plain = nodeOpen(own, sealed);
   assert.equal(plain.length, 256);
   assert.deepEqual(plain, padded(V2_VECTOR.json));
   assert.ok(plain.subarray(91).every((b) => b === 0));
@@ -109,20 +205,21 @@ test("sealed push reproduces §4.5 exactly and opens with Node to 91 bytes + 165
 
 test("sealPush draws a fresh nonce each call and is always 380 characters", () => {
   const input = { p: "ios", t: "ab".repeat(32), l: "de" } as const;
-  const a = sealPush(sealKey(TOKEN), input);
-  const b = sealPush(sealKey(TOKEN), input);
+  const own = ownSealKey(INSTALL, routeId(TOKEN));
+  const a = sealPush(own, input);
+  const b = sealPush(own, input);
   assert.notEqual(a, b);
   assert.notEqual(a.slice(0, 16), b.slice(0, 16));
   for (let i = 0; i < 20; i++) {
-    const s = sealPush(sealKey(TOKEN), input);
+    const s = sealPush(own, input);
     assert.equal(s.length, 380);
-    assert.deepEqual(nodeOpen(sealKey(TOKEN), s), padded(V2_VECTOR.json));
+    assert.deepEqual(nodeOpen(own, s), padded(V2_VECTOR.json));
     assert.equal(encryptMessage(msgKey(TOKEN), ["hiv"], "2026-11-04").length, 380);
   }
 });
 
 test("length boundaries: 229 ios / 225 android seal, one more throws", () => {
-  const key = sealKey(TOKEN);
+  const key = ownSealKey(INSTALL, routeId(TOKEN));
   assert.equal(sealPush(key, { p: "ios", t: "a".repeat(229), l: "en" }).length, 380);
   assert.throws(() => sealPush(key, { p: "ios", t: "a".repeat(230), l: "en" }), /limit is 256/);
   assert.equal(sealPush(key, { p: "android", t: "a".repeat(225), l: "en" }).length, 380);
@@ -130,7 +227,7 @@ test("length boundaries: 229 ios / 225 android seal, one more throws", () => {
   assert.throws(() => sealPush(key, { p: "web" as "ios", t: "a", l: "en" }));
   assert.throws(() => sealPush(key, { p: "ios", t: "a", l: "fr" as "en" }));
   assert.throws(() => sealPush(key, { p: "ios", t: "", l: "en" }));
-  assert.throws(() => sealPush(new Uint8Array(16), { p: "ios", t: "a", l: "en" }), /seal_key must be 32 bytes/);
+  assert.throws(() => sealPush(new Uint8Array(16), { p: "ios", t: "a", l: "en" }), /own_seal_key must be 32 bytes/);
 });
 
 test("msg_key round trip with the §2 plaintext", () => {
@@ -155,15 +252,15 @@ test("msg_key round trip with the §2 plaintext", () => {
 });
 
 test("decryptMessage refuses v1 plaintexts, padded or not", () => {
-  const key = Buffer.from(msgKey(TOKEN));
-  const seal = (plain: Buffer) => {
-    const c = createCipheriv("aes-256-gcm", key, Buffer.from(NONCE));
-    const ct = Buffer.concat([c.update(plain), c.final()]);
-    return Buffer.concat([Buffer.from(NONCE), ct, c.getAuthTag()]).toString("base64");
-  };
+  const seal = (plain: Buffer) => nodeSeal(msgKey(TOKEN), plain);
   const v1 = '{"v":1,"sti":"hiv"}';
   assert.throws(() => decryptMessage(msgKey(TOKEN), seal(Buffer.from(v1))));
   assert.throws(() => decryptMessage(msgKey(TOKEN), seal(padded(v1))));
+});
+
+test("the card-derived sealKey is gone", () => {
+  assert.ok(!("sealKey" in v2));
+  assert.ok(!readFileSync(path.join(__dirname, "..", "src", "crypto", "v2.ts"), "utf8").includes('"aftercare/v2/seal"'));
 });
 
 test("no code outside src/crypto/ mentions a ...ForTesting function", () => {
