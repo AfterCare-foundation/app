@@ -15,11 +15,15 @@ copy no longer opens the partner's push address. The shared, card-derived `sealK
 CRYPTO.md is the contract and is read-only from this repo. Where this plan and CRYPTO.md
 disagree, CRYPTO.md wins; stop and report the gap rather than work around it.
 
-**Ready now (2026-11-06):** Chunk 1 (keys, §4.5 vectors, nonce-owning seal/encrypt) and the
-API-client half of Chunk 2 (request/response types and the typed error value; no user-facing
-copy). **Waiting for the founders' answers to Q1 and Q3–Q7:** user-facing errors (Chunk 2
-copy), migration of stored cards (Chunk 3) and "Delete my data" (Chunk 8). Chunks 4–7 build
-on Chunk 3's storage and follow it.
+**Cutover, not migration (decided 2026-11-07, user).** The app is only tested internally, so
+every tester updates to the v2 build and re-scans; stored v1 cards are **not** moved to v2.
+The v2 build makes no v1 calls except a one-time cutover step (Chunk 3), so the app never needs
+v1 and v2 at the same time. This drops the per-card migration, its pacing (old Q6) and the
+moved-card lifetime question (old Q7), and answers Q1.
+
+**Built:** Chunk 1 and the API-client half of Chunk 2. **Waiting for the founders:** user-facing
+error copy (Q3 tone, Q4 wording) and the retry limit for a pending send (Q5). **Can go next:**
+Chunks 3–5, 7 and 8; Chunk 6 except its retry policy.
 
 ## How to run this plan
 
@@ -158,18 +162,27 @@ posts cards to `/v2/keys/confirm` and returns `{status: "ok"}`.
 
 ---
 
-## Chunk 3 — Local data and migration of v1 cards
+## Chunk 3 — Local data and the one-time cutover
 
 - `install_secret`: 32 random bytes, SecureStore, created once. Kept under its own key, not
-  inside `DeviceIdentity`, so v1 code that rewrites the identity can't drop it.
+  inside `DeviceIdentity`, so code that rewrites the identity can't drop it.
 - Card storage keeps `etHash` as the **local** id (`card.<etHash>` keys and `AlertRecord.etHash`
-  stay as they are). New optional fields: `routeId` and `v2: "pending" | "joined" | "refused"`.
-  No storage key is renamed, so a crash mid-migration loses nothing.
-- Migration runs at launch, in the background, on cards with `v2` unset or `pending`, **one
-  `/v2/slots` per card** (§4.4), never with `new_install`. Results: 200 → `joined`; 409
-  `code_in_use` → `refused` (the card stays readable for v1 messages but can't send or receive
-  on v2; see Q3); network / 503 → stays `pending`, next launch.
-- Cards older than `MAX_AGE_DAYS` from `scannedAt` are not migrated (v1 has dropped them).
+  stay as they are). `route_id`, `slot_secret`, `box_key`, `msg_key` and the own seal key are
+  derived from the token and `install_secret` when needed, not stored. Every card stored by the
+  v2 build is a v2 card, so no per-card v1/v2 state is needed.
+- **Cutover**, once, at the first launch of the v2 build when v1 data is present (a stored v1
+  `DeviceIdentity` that has `subscribedAt`, or any stored card), behind a marker so a crash
+  resumes it:
+  1. Pull the v1 inbox one last time and save what opens (today's `pullInbox`), so an alert
+     sent shortly before the update isn't lost.
+  2. v1 `DELETE` device (403 or 404 = done), so the server drops this phone's v1 subscriptions.
+  3. Delete the v1 cards and the v1 `DeviceIdentity` on the phone. Keep alerts, tests and the
+     sent log (they are local history and drive retest reminders); `AlertRecord.etHash` may
+     then point at no card, which the app already allows (`etHash: string | null`).
+  4. Show once: "AfterCare has been updated. Please scan your connection cards again." (draft,
+     Q4).
+  A failure in 1 or 2 (offline) leaves the marker; the app retries at the next launch and
+  doesn't offer scanning until the cutover is done, so no v2 card is mixed with v1 leftovers.
 - Partner seal key: one 32-byte key per card, in SecureStore through `src/storage/secureStore.ts`
   (like the app's other secrets), under its own prefix `v2pk.<etHash>`, **not** inside
   `CardRecord`. The phone's own seal key and the `boxKey` are derived on demand and never stored.
@@ -179,10 +192,11 @@ posts cards to `/v2/keys/confirm` and returns `{status: "ok"}`.
 
 | Bad way | Why it's bad | Good way |
 |---|---|---|
-| Migrate all cards in one burst at first launch | Same-second rows sit together in WAL/backups, linking one phone's cards (the reason §4.4 forbids batching) | One card per request, spread out: at most one per launch or per minute (see Q6) |
-| Rename storage to `route_id` keys | A crash mid-rename loses cards; every reader changes | Keep `etHash` as local id; add `routeId` |
-| Mark migrated cards with `new_install` | Inflates the installs stat by every existing tester | Never on migration |
-| Treat `code_in_use` on migration as "delete the card" | It can hold unread v1 messages, and the user loses a contact silently | Keep, mark `refused`, decide display with Q3 |
+| Wipe v1 data without the last v1 inbox pull | An alert sent just before the update is lost | Pull, then `DELETE` device, then wipe |
+| Wipe the phone's cards before v1 `DELETE` device | Offline → the server keeps v1 subscriptions until they expire, and the phone can't prove them | Server first, phone after (the "Delete my data" order) |
+| Reuse "Delete my data" wholesale for the cutover | It also deletes alerts, tests and the sent log, which testers still need | A cutover step that keeps local history |
+| Rename storage to `route_id` keys | Every reader changes for nothing | Keep `etHash` as the local id; derive the v2 values |
+| Send `new_install` on the first v2 join of an updated phone | Inflates the installs stat by every tester | Only on an install that never had v1 data (Q2) |
 
 **Gate 3 (folded in now):** iOS Keychain items usually survive an uninstall; Android Keystore
 does not. Re-scan after an Android reinstall therefore makes a new secret and gets 409. Android
@@ -194,7 +208,7 @@ isn't shipped yet; listed as Q8 and a Check, not designed around.
 
 `subscribeToCard` becomes: parse → derive keys → `sealPush` with `ownSealKey` and the current
 token and language → `makeKeyBox(boxKey, ownSealKey)` → `POST /v2/slots` with `sealed_push` and
-`key_box` → `saveCard` with `v2: "joined"`. `new_install: true` on the first
+`key_box` → `saveCard`. `new_install: true` on the first
 successful join of this install only (Q2). Re-scanning a card the phone already holds is a
 normal 200 (sealed push replaced, expiry not extended).
 
@@ -211,8 +225,8 @@ normal 200 (sealed push replaced, expiry not extended).
 
 ## Chunk 5 — Inbox on v2
 
-`pullInbox` sends `/v2/inbox {cards: joined cards' (route_id, slot_secret)}`, with
-`first_open_today` / `first_open_this_month` when due. Decrypt each `enc` with each joined
+`pullInbox` sends `/v2/inbox {cards: stored cards' (route_id, slot_secret)}`, with
+`first_open_today` / `first_open_this_month` when due. Decrypt each `enc` with each stored
 card's `msg_key` with `decryptMessage` (keys derived once per pull, as today). Store `connected` per card from the
 response. Confirm with `/v2/inbox/confirm` after saving, same paging (200) and round cap.
 
@@ -223,12 +237,11 @@ the stored key and is confirmed again (§4.4).
 Dedupe by the message `id` inside the plaintext plus STI (stronger than `enc`, which differs
 per card when one sender reaches us through several codes).
 
-While v1 still exists (until 2.9), also drain the v1 inbox as today, read-only in the sense of
-the transition: a 404 or other failure from a v1 call is ignored.
+The v1 inbox is pulled only once, in the cutover (Chunk 3); `pullInbox` calls `/v2` only.
 
 | Bad way | Why it's bad | Good way |
 |---|---|---|
-| One `/v2/inbox` per card | N requests every open, and they arrive together anyway; inbox writes no slot rows, so batching it links nothing in the database | One request with all joined cards (1–100) |
+| One `/v2/inbox` per card | N requests every open, and they arrive together anyway; inbox writes no slot rows, so batching it links nothing in the database | One request with all stored cards (1–100) |
 | Let one expired card's 403 break the whole inbox forever | Any slot past 180 days would stop all alerts | On 403: find the unproven card with one-card `/v2/inbox` probes (they change nothing), mark it expired, retry |
 | Send the usage flags on every open | Breaks the "phone deduplicates" promise (N1) and inflates stats | Local last-sent day/month, set after success |
 | Try `enc_key` and `msg_key` on every message | Twice the work; hides which path a message came from | v1 inbox → `enc_key`, v2 inbox → `msg_key` |
@@ -245,7 +258,7 @@ notify response is counts only). Chunk 6 uses it.
 ## Chunk 6 — Notify on v2
 
 1. Refresh `connected` (an inbox pull) just before building the send.
-2. Deliveries go **only to joined, connected, unexpired cards** that are under the per-card
+2. Deliveries go **only to connected, unexpired cards** that are under the per-card
    limit by the phone's own count (2 per UTC day, 4 per 30 days, recorded per card when a send
    succeeds) and that hold a stored partner key. Each delivery's `seal_key` is the hex of the
    **partner's stored key** (`v2pk.<etHash>`), never this phone's own. A card without one is not
@@ -281,11 +294,11 @@ not bodies). Both need the founders' answer to Q5 and a README update in this ch
 
 ## Chunk 7 — Reseal on push token or language change
 
-`syncPushToken` and `syncLanguage` call `/v2/slots/reseal` for joined cards with a fresh seal
+`syncPushToken` and `syncLanguage` call `/v2/slots/reseal` for stored cards with a fresh seal
 per card with the same `ownSealKey` and normally **no** `key_box`; the stored token changes
 only after success, as today. Sending a `key_box` is a re-share and reopens the window until the
-partner confirms; the key is derived, so a re-share always carries the same key. Also called once after
-migration finishes, so every slot holds the current token. Replaces `/update-push-id` for v2.
+partner confirms; the key is derived, so a re-share always carries the same key. Replaces
+`/update-push-id`.
 
 | Bad way | Why it's bad | Good way |
 |---|---|---|
@@ -303,9 +316,10 @@ migration finishes, so every slot holds the current token. Replaces `/update-pus
 Order, with the existing `wipe.pending` marker extended by per-card progress:
 
 1. Write the marker.
-2. `/v2/forget` for joined cards, one card per request (§4.4), recording each confirmed card.
+2. `/v2/forget` for every card, one card per request (§4.4), recording each confirmed card.
    403 `unknown_card` counts as done (already gone).
-3. v1 `DELETE` device as today while v1 exists; 403 or 404 counts as done.
+3. If the cutover (Chunk 3) hasn't finished yet, finish its v1 `DELETE` device first; 403 or
+   404 counts as done. Otherwise no v1 call.
 4. **Only after 2 and 3 are confirmed:** `clearLocalData` (now also `install_secret`, every
    `v2pk.` partner key, the usage-flag state and pending sends), then clear the marker.
 
@@ -324,24 +338,20 @@ prove its slots, so a premature delete would leave them on the server for 180 da
 
 ---
 
-## Chunk 9 — What stays v1, and the order of release
+## Chunk 9 — v1 removal and the order of release
 
-The app never **depends** on both sides: every v2 path works with v1 gone, and every remaining
-v1 call is optional and treats 404 as "done".
+The v2 build removes `/subscribe`, `/notify`, `resubscribe`, `/update-push-id` and the regular
+v1 inbox pull. The only v1 calls left are the cutover's last v1 inbox pull and v1 `DELETE`
+device (Chunk 3), and both treat 404 as "done", so the app keeps working after step 2.9 removes
+v1. The v1 message reader (1.5 transition) is a separate decision, not tied to routing.
 
-| Stays v1 until server step 2.9 | Why | After 2.9 |
-|---|---|---|
-| Reading the v1 inbox (`/inbox`, `/inbox/confirm`) and `enc_key` decryption | Messages sent by not-yet-updated testers to this phone's v1 subscription | Remove the calls; keep decrypting already stored alerts (they are plaintext on the phone, nothing to do) |
-| v1 `DELETE` device in "Delete my data" | Removes the v1 device row and subscriptions | Remove |
-| v1 message reader (1.5 transition) | Old stored `enc` values, old senders | Separate decision; not tied to routing |
+A v2 sender can't reach a tester still on an old build (no slot, nothing stored, `waiting`).
+That's acceptable only because every tester updates (decision above); tell testers to update
+and re-scan together.
 
-Moves to v2 with no v1 fallback: scan, notify, push token / language updates. The app stops
-calling `/subscribe`, `/notify` and `/update-push-id`. The one-way consequence: a v2 sender
-can't reach a partner still on an old build (no slot → `waiting`; nothing is stored for them).
-That's the rollout question Q1.
-
-Release order: server v2 deployed (migrations 008, 009) → this build to TestFlight → testers
-updated (Q1) → backend 2.9 removes v1 → a later app build removes the v1 calls.
+Release order: server v2 deployed (migrations 008, 009, 010) → v2 build to TestFlight → every
+tester updates and re-scans → backend 2.9 removes v1 (the cutover calls then answer 404, which
+is fine) → a later app build deletes the cutover code.
 
 ---
 
@@ -363,25 +373,27 @@ updated (Q1) → backend 2.9 removes v1 → a later app build removes the v1 cal
 
 ## Questions for the founders (clinical or product; no answer assumed)
 
-- **Q1. Rollout.** A v2 sender can't reach a tester still on an old build. Require every tester
-  to update before anyone sends on v2 (a minimum-version gate), or accept that those alerts show
-  as "waiting"?
+- **Q1. Rollout. Answered (user, 2026-11-07):** internal testing only, so every tester updates
+  and re-scans; no migration and no per-card v1 fallback. Comes back if the app reaches outside
+  testers before v2 ships.
 - **Q2. What counts as an install** for `new_install`: a reinstall that kept its Keychain
   secret, yes or no? Rec (technical, for the day boundary only): "today" / "this month" are
   UTC, because the server files the counts by UTC day. The install definition is still open.
-- **Q3. A card refused at migration** (`code_in_use`: someone else took the second slot): show
-  it to the user as "no longer connected", or hide it?
+- **Q3. A scan refused with `code_in_use`.** The server gives one answer for a full card and a
+  burned one, so the cause can be a third phone, a partner who deleted their data, or this
+  phone having lost its install secret; the app can't tell which. Rec: always show it, in
+  neutral words ("This code can no longer be used"), suggesting new cards; never suggest the
+  card was copied. The tone is the founders' call.
 - **Q4. Wording** for each error the user can see (draft copy in Chunk 2), German included.
 - **Q5. A send that hit "busy" or a lost connection:** retry automatically at the next app open,
   or only when the user taps again? How long may a pending alert wait before it's dropped? This
-  changes the README's "sent immediately" promise.
-- **Q6. Migration pacing.** One card per launch is safest for privacy but slow for someone with
-  many cards. Is a delay of a few days before every card works on v2 acceptable?
-- **Q7. Card lifetime after migration.** The server keeps a slot 180 days from the migration
-  join, not from the original scan. Should the phone forget a card 180 days after its original
-  scan (as v1 did), or let it run to the server's expiry? Rec (technical): original scan + 180,
-  with the phone sending `/v2/forget` then. Otherwise a card moved on day 170 stays on the server
-  for about 350 days, and the 180-day retention promise quietly stretches.
+  changes the README's "sent immediately" promise. Rec: retry automatically with a visible "not
+  sent yet" state, and give up after about 7 days with a "try again" button; the hard limit is
+  well under the server's ~30 days of remembering used campaign ids (past that, a resend would
+  go out twice instead of answering 409). The stored body holds partner seal keys and slot
+  secrets: SecureStore only, deleted on success, give-up or "Delete my data".
+- **Q6, Q7. Dropped (2026-11-07):** both were about moving v1 cards, which the cutover replaces.
+  A card joined fresh on v2 starts the server's 180 days at the scan, as v1 did.
 - **Q8. Android reinstall** loses the install secret, so the user loses their cards (re-scan
   gives "already in use"). Acceptable for the Android launch, or does that need a design?
 - **Q9. The send date `d`** now arrives with every v2 message. Should the recipient's alert show
