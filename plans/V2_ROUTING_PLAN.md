@@ -5,6 +5,13 @@ Status: **Chunk 1 built (keys, seals, vectors; not wired). Chunk 2's API client 
 `/v2/notify`, `/v2/inbox`, `/v2/inbox/confirm`, `/v2/forget`). App baseline: `752ceff`
 (fix-plan step 1.5: v2 padded messages, reader accepts v1 and v2).
 
+**v2.1 key swap (2026-11-07, backend `ad49f93`, landed `fe6717b`; founders' decision
+2026-11-07), taken into Chunks 1–2 and the chunks below.** Each phone seals its push address
+with **its own key per card** (`ownSealKey`) and hands that key to its partner once, in a key
+box locked with the card-derived `boxKey`. The server deletes the box when the partner
+confirms, through the new `/v2/keys/confirm` (seven `/v2` calls now). A card plus a database
+copy no longer opens the partner's push address. The shared, card-derived `sealKey` is gone.
+
 CRYPTO.md is the contract and is read-only from this repo. Where this plan and CRYPTO.md
 disagree, CRYPTO.md wins; stop and report the gap rather than work around it.
 
@@ -40,14 +47,21 @@ folded in. They are where the next ones go.
 
 Pure functions in `src/crypto/` plus tests. No network, no storage.
 
-- `routeId(token)`, `sealKey(token)`, `msgKey(token)`: HKDF-SHA256, IKM = 16 raw token bytes,
-  salt absent, 32-byte output, `info` = `aftercare/v2/route` | `aftercare/v2/seal` |
+- `routeId(token)`, `boxKey(token)`, `msgKey(token)`: HKDF-SHA256, IKM = 16 raw token bytes,
+  salt absent, 32-byte output, `info` = `aftercare/v2/route` | `aftercare/v2/keybox` |
   `aftercare/v2/msg`. `@noble/hashes/hkdf` is already a dependency (no new package).
 - `slotSecret(installSecret, routeIdBytes)`: HKDF(IKM = install_secret, salt = the **32 raw
   bytes** of route_id, info = `aftercare/v2/slot`). `slotHash` only in tests (the server
   computes it).
-- `sealPush(sealKey, {p, t, l})`: JSON keys in order `p,t,l`, zero-pad to 256, AES-256-GCM,
+- `ownSealKey(installSecret, routeIdBytes)`: same shape as `slotSecret`, `info` =
+  `aftercare/v2/own-seal`. **Fixed per card and derived, never random**, so a re-share of the
+  key box always carries the same key. Like `boxKey`, it is derived on demand and never stored.
+- `sealPush(ownSealKey, {p, t, l})`: JSON keys in order `p,t,l`, zero-pad to 256, AES-256-GCM,
   380 chars. Throws if the JSON is over 256 bytes (token over 229 ios / 225 android).
+- `makeKeyBox(boxKey, ownSealKey)` / `openKeyBox(boxKey, box)`: plaintext `{"k":"<64 hex>"}`
+  (72 bytes, no whitespace), zero-padded to 256, AES-256-GCM, 380 Base64 characters. The reader
+  is strict and canonical: exact 380-character standard Base64, zero padding, exactly the key
+  `k` as 64 lowercase hex, and re-serializing `{k}` must equal the text.
 - `encryptMessage(msgKey, …)` / `decryptMessage(msgKey, …)`: the 1.5 plaintext and reader,
   keyed with `msg_key` instead of `enc_key`. Share the padding and parsing code with 1.5; do
   not copy it.
@@ -56,15 +70,20 @@ Pure functions in `src/crypto/` plus tests. No network, no storage.
   `src/` (outside `src/crypto/`) to fail if anything imports them.
 
 Tests (`test/contract.test.ts`, or a new `test/contract_v2.test.ts` if the file gets long):
-every §4.5 value reproduced exactly (route_id, seal_key, msg_key, slot_secret, slot_hash,
-the 91-byte sealed JSON + 165 zero bytes, `sealed_push`), cross-checked against Node's own
+every §4.5 value reproduced exactly (route_id, box_key, msg_key, slot_secret, own_seal_key,
+slot_hash, the key box nonce, the 72-byte key box JSON + 184 zero bytes, `key_box`, the 91-byte
+sealed JSON + 165 zero bytes, `sealed_push` sealed with `own_seal_key`), cross-checked against Node's own
 `crypto.hkdfSync` and AES-GCM as the independent reference, as the v1 tests do today. Plus:
 salt is bytes not hex (a hex salt gives a different secret); two cards give unrelated slot
-secrets; two seals of the same input differ; length is always 380; over-long token throws.
+secrets and own seal keys; two seals of the same input differ; length is always 380; over-long
+token throws; `openKeyBox` refuses a wrong key, a 379/381-character box, non-zero padding, an
+extra or duplicate JSON key, whitespace, uppercase hex and a short `k`; no `sealKey` export remains.
 
 | Bad way | Why it's bad | Good way |
 |---|---|---|
-| Nonce as a parameter of the app-facing functions (the v1 pattern) | One caller passing a constant or reused nonce breaks AES-GCM for **both** phones on the card (they share the keys) | Nonce drawn inside; deterministic variant test-only and import-guarded |
+| Nonce as a parameter of the app-facing functions (the v1 pattern) | One caller passing a constant or reused nonce breaks AES-GCM for the phone's own key (and `boxKey` is shared by both phones) | Nonce drawn inside; deterministic variant test-only and import-guarded |
+| A random own seal key, stored | Lost on a missed write, and a re-share then carries a key the partner lacks | Derive it from the install secret and route_id |
+| Parse the key box loosely | A duplicate `k` slips through (`JSON.parse` keeps the last one), as do extra keys and whitespace | Canonical re-serialize check, plus exact length and zero padding |
 | Salt = route_id hex string | Matches nothing on the server's vector; silently wrong only for v2 | Raw 32 bytes; a test proves hex salt fails the vector |
 | Copy the 1.5 pad/parse code for v2 messages | Two readers drift | One padded-plaintext module, two keys |
 | Only self-consistency tests | Both sides can be wrong the same way | Exact §4.5 vectors + Node `hkdfSync` reference |
@@ -84,13 +103,18 @@ Hence the import-guard test rather than a comment.
 - `contract.ts` gained `padPlaintext`, `sealPaddedWithKey`, `encryptAlertWithKey`; v1 is unchanged.
 - Fresh worktrees need `npm ci` before tests run.
 
+**Gate 1 (key swap built, 2026-11-07):** `sealKey` and its vector are gone (the notes above
+describe the build as it was then). `contract.ts` gained `openSealedWithKey`, shared by
+`decryptAlertWithKey` and `openKeyBox`. `openKeyBox` checks a strict 380-character standard
+Base64 pattern first, because `base64ToBytes` strips whitespace and accepts URL-safe Base64.
+
 ---
 
 ## Chunk 2 — API client and error mapping (§4.3)
 
-`src/api/client.ts`: request/response types for the six `/v2` calls, mirroring
+`src/api/client.ts`: request/response types for the seven `/v2` calls, mirroring
 `backend/app/models.py` (`V2JoinRequest`, `V2ResealRequest`, `V2NotifyRequest`,
-`V2InboxRequest`, `V2ConfirmRequest`, `V2ForgetRequest`). Bodies refuse unknown fields, so
+`V2InboxRequest`, `V2ConfirmRequest`, `V2KeysConfirmRequest`, `V2ForgetRequest`). Bodies refuse unknown fields, so
 send exactly the listed keys and omit optional booleans when false.
 
 Errors become a typed value, not regex on `detail`:
@@ -127,6 +151,11 @@ reuse after dropping a card. Chunk 6 relies on this; pinned by the server's
 - No timeout yet; Chunk 6 decides. Error copy still waits for Q4.
 - Tests need `globalThis.__DEV__` defined (bare `__DEV__` throws in plain Node).
 
+**Gate 2 (key swap built, 2026-11-07):** `V2JoinCard` (required `key_box`) and `V2ResealCard`
+(optional `key_box`, sent only when it is a string) mirror the server models, so a join without a
+box is a type error. `partner_key_box: string | null` is passed through as is. `v2ConfirmKeys`
+posts cards to `/v2/keys/confirm` and returns `{status: "ok"}`.
+
 ---
 
 ## Chunk 3 — Local data and migration of v1 cards
@@ -141,6 +170,9 @@ reuse after dropping a card. Chunk 6 relies on this; pinned by the server's
   `code_in_use` → `refused` (the card stays readable for v1 messages but can't send or receive
   on v2; see Q3); network / 503 → stays `pending`, next launch.
 - Cards older than `MAX_AGE_DAYS` from `scannedAt` are not migrated (v1 has dropped them).
+- Partner seal key: one 32-byte key per card, in SecureStore through `src/storage/secureStore.ts`
+  (like the app's other secrets), under its own prefix `v2pk.<etHash>`, **not** inside
+  `CardRecord`. The phone's own seal key and the `boxKey` are derived on demand and never stored.
 - Usage-flag state: last UTC day `first_open_today` was sent, last UTC month
   `first_open_this_month` was sent, and whether this install has sent `new_install`. Set only
   after the request carrying the flag succeeded.
@@ -160,14 +192,16 @@ isn't shipped yet; listed as Q8 and a Check, not designed around.
 
 ## Chunk 4 — Scan → `/v2/slots`
 
-`subscribeToCard` becomes: parse → derive keys → `sealPush` with the current token and
-language → `POST /v2/slots` → `saveCard` with `v2: "joined"`. `new_install: true` on the first
+`subscribeToCard` becomes: parse → derive keys → `sealPush` with `ownSealKey` and the current
+token and language → `makeKeyBox(boxKey, ownSealKey)` → `POST /v2/slots` with `sealed_push` and
+`key_box` → `saveCard` with `v2: "joined"`. `new_install: true` on the first
 successful join of this install only (Q2). Re-scanning a card the phone already holds is a
 normal 200 (sealed push replaced, expiry not extended).
 
 | Bad way | Why it's bad | Good way |
 |---|---|---|
 | Queue scans offline and send them later together | Batches them (§4.4) | A scan fails visibly when offline, like today |
+| Seal with the box key or a card key | A card plus a database copy opens the push address | Seal with `ownSealKey` only; the box key only locks the key box |
 | Save the card before the server answered | A 409 card would sit on the phone as a contact that can never send | Save after 200, as today |
 | Re-scan as a way to refresh the push token | Expiry isn't extended, and reseal is the documented path | Reseal (Chunk 7) |
 
@@ -181,6 +215,11 @@ normal 200 (sealed push replaced, expiry not extended).
 `first_open_today` / `first_open_this_month` when due. Decrypt each `enc` with each joined
 card's `msg_key` with `decryptMessage` (keys derived once per pull, as today). Store `connected` per card from the
 response. Confirm with `/v2/inbox/confirm` after saving, same paging (200) and round cap.
+
+Key boxes: for each card whose response entry has a non-null `partner_key_box`: `openKeyBox(boxKey,
+box)`, then **store** the key (`v2pk.<etHash>`), and only then call `/v2/keys/confirm`, **one
+card per request** (see T4). A box seen again after confirming (the partner re-shared) overwrites
+the stored key and is confirmed again (§4.4).
 Dedupe by the message `id` inside the plaintext plus STI (stronger than `enc`, which differs
 per card when one sender reaches us through several codes).
 
@@ -193,6 +232,10 @@ the transition: a 404 or other failure from a v1 call is ignored.
 | Let one expired card's 403 break the whole inbox forever | Any slot past 180 days would stop all alerts | On 403: find the unproven card with one-card `/v2/inbox` probes (they change nothing), mark it expired, retry |
 | Send the usage flags on every open | Breaks the "phone deduplicates" promise (N1) and inflates stats | Local last-sent day/month, set after success |
 | Try `enc_key` and `msg_key` on every message | Twice the work; hides which path a message came from | v1 inbox → `enc_key`, v2 inbox → `msg_key` |
+| Confirm before storing the key | A crash in between loses the key for good: the server already deleted the box | Store, then confirm |
+| Confirm a box that didn't open | The partner key is gone from the server and nothing is stored | Don't store or confirm; dev-log the code only |
+| Ignore a box seen again | A stale key stays after a re-share | Overwrite the stored key and confirm again |
+| Confirm all cards that had a box in one request | Lines this phone's cards up in a backup (the §4.4 reason for one card per request) | One card per `/v2/keys/confirm` |
 
 **Gate 5 (folded in now):** `connected` is the only per-card delivery signal v2 gives (the
 notify response is counts only). Chunk 6 uses it.
@@ -204,8 +247,10 @@ notify response is counts only). Chunk 6 uses it.
 1. Refresh `connected` (an inbox pull) just before building the send.
 2. Deliveries go **only to joined, connected, unexpired cards** that are under the per-card
    limit by the phone's own count (2 per UTC day, 4 per 30 days, recorded per card when a send
-   succeeds). Unconnected cards count as `waiting` locally, as today's "nobody has scanned
-   these cards yet". Reason: the server bumps the sender's counter before checking for a
+   succeeds) and that hold a stored partner key. Each delivery's `seal_key` is the hex of the
+   **partner's stored key** (`v2pk.<etHash>`), never this phone's own. A card without one is not
+   sendable and counts as `waiting`. Unconnected cards count as `waiting` locally, as today's
+   "nobody has scanned these cards yet". Reason: the server bumps the sender's counter before checking for a
    partner, so a delivery to an unconnected card spends budget and stores nothing.
 3. One `campaign_id`, fresh nonce and message id per delivery, `d` = UTC send date.
 4. Before sending, persist the exact body as a pending send (SecureStore already holds the
@@ -226,6 +271,7 @@ notify response is counts only). Chunk 6 uses it.
 | Send to every card and read `waiting` | Spends the partner-protection budget for nothing; can't say which card waited | Connected cards only |
 | Let the server's 429 be the limit check | One over-limit card refuses the whole send for everyone else | Local pre-check per card |
 | Mark cards notified on 503 | It wasn't sent | Only on 200 / 409 |
+| Notify with your own key | The server can't open the partner's seal, so the alert is lost | The partner's stored key |
 
 **Gate 6 (folded in now):** a pending send held for hours conflicts with the README's "sent
 immediately" wording and with "Never retry a failed push yourself" (§1, a v1 rule about pushes,
@@ -236,13 +282,16 @@ not bodies). Both need the founders' answer to Q5 and a README update in this ch
 ## Chunk 7 — Reseal on push token or language change
 
 `syncPushToken` and `syncLanguage` call `/v2/slots/reseal` for joined cards with a fresh seal
-per card; the stored token changes only after success, as today. Also called once after
+per card with the same `ownSealKey` and normally **no** `key_box`; the stored token changes
+only after success, as today. Sending a `key_box` is a re-share and reopens the window until the
+partner confirms; the key is derived, so a re-share always carries the same key. Also called once after
 migration finishes, so every slot holds the current token. Replaces `/update-push-id` for v2.
 
 | Bad way | Why it's bad | Good way |
 |---|---|---|
 | One reseal request with all cards | One transaction updates every slot of this phone together: the backup link §4.4 avoids | One card per request (§4.4) |
-| Build one seal and a nonce once, loop over cards | Tempts reusing the nonce; each card has its own `seal_key` anyway | `sealPush` per card, nonce inside |
+| Build one seal and a nonce once, loop over cards | Tempts reusing the nonce; each card has its own own seal key anyway | `sealPush` per card, nonce inside |
+| Send `key_box` on every reseal | Keeps the card + database window open | Only to share again |
 | Reseal on every launch | Needless writes that line up this phone's slots in time | Only on a real token or language change |
 
 **Gate 7:** to be written after building.
@@ -257,8 +306,8 @@ Order, with the existing `wipe.pending` marker extended by per-card progress:
 2. `/v2/forget` for joined cards, one card per request (§4.4), recording each confirmed card.
    403 `unknown_card` counts as done (already gone).
 3. v1 `DELETE` device as today while v1 exists; 403 or 404 counts as done.
-4. **Only after 2 and 3 are confirmed:** `clearLocalData` (now also `install_secret`, the
-   usage-flag state and pending sends), then clear the marker.
+4. **Only after 2 and 3 are confirmed:** `clearLocalData` (now also `install_secret`, every
+   `v2pk.` partner key, the usage-flag state and pending sends), then clear the marker.
 
 Any other failure leaves the marker, and `resumePendingWipe` continues from the recorded
 progress at the next launch. Delete `install_secret` last: without it the phone can no longer
@@ -269,6 +318,7 @@ prove its slots, so a premature delete would leave them on the server for 180 da
 | Wipe the phone, then call forget "in the background" | Offline → the server keeps slots and mailbox for 180/30 days and the phone can no longer prove them | Server first, phone after confirmation (Phase 4 rule in the fix plan) |
 | Forget all cards in one request | Burned routes written in one transaction link the phone's cards in a backup | One per request |
 | Treat 403 as failure | A card that already expired would block the wipe forever | 403 = done |
+| Leave partner keys in the Keychain | They survive an iOS reinstall and still open partners' push addresses | Delete them with the cards |
 
 **Gate 8:** to be written after building.
 
@@ -302,6 +352,12 @@ updated (Q1) → backend 2.9 removes v1 → a later app build removes the v1 cal
   test's comment about the old prose can go in Chunk 1.
 - **T3. Resolved:** the server's `tests/test_v2_notify.py` already checks that a 403 or 429
   leaves the `campaign_id` unused and sendable again.
+
+- **T4. Open (backend):** should `/v2/keys/confirm` go one card per request? The plan assumes
+  yes (Chunk 5); ask the backend to state it in §4.4.
+- **T5. Open (backend):** a phone that lost a partner key (failed write, Keychain restore) has
+  no way to ask for a re-share, since the server deleted the box on confirm. Also CRYPTO's own
+  gap: a box left for a phone that forgot the card stays on the server up to 180 days.
 
 ## Questions for the founders (clinical or product; no answer assumed)
 
