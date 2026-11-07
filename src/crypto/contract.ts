@@ -115,6 +115,11 @@ export function sealPaddedWithKey(key: Uint8Array, padded: Uint8Array, nonce: Ui
   return bytesToBase64(concatBytes(nonce, gcm(key, nonce).encrypt(padded)));
 }
 
+/** Reverse of `sealPaddedWithKey` on raw bytes: splits off the nonce and AES-GCM decrypts. */
+export function openSealedWithKey(key: Uint8Array, blob: Uint8Array): Uint8Array {
+  return gcm(key, blob.subarray(0, NONCE_BYTES)).decrypt(blob.subarray(NONCE_BYTES));
+}
+
 /** Mirror of `decryptAlertWithKey`. */
 export function encryptAlertWithKey(
   key: Uint8Array,
@@ -156,9 +161,7 @@ export function decryptAlertWithKey(key: Uint8Array, encryptedPayload: string): 
   if (blob.length < NONCE_BYTES + TAG_BYTES) {
     throw new Error("encrypted_payload too short");
   }
-  const nonce = blob.subarray(0, NONCE_BYTES);
-  const sealed = blob.subarray(NONCE_BYTES);
-  const plain = gcm(key, nonce).decrypt(sealed);
+  const plain = openSealedWithKey(key, blob);
   // The JSON ends at the last non-zero byte; JSON.parse rejects anything else in front of it.
   let end = plain.length;
   while (end > 0 && plain[end - 1] === 0) {
