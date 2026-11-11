@@ -221,6 +221,47 @@ test("a network failure leaves the usage flags due", async () => {
   assert.equal((await loadUsageFlags()).day, "2026-11-05");
 });
 
+test("flags are marked sent once /v2/inbox answers 200, even if the confirm then fails", async () => {
+  const a = await addCard();
+  server.on(
+    "POST /v2/inbox",
+    reply([{ id: "m1", enc: message(a) }], []),
+    reply([], []),
+  );
+  server.on("POST /v2/inbox/confirm", "network", okConfirm);
+  const failed = await pullInboxV2(Date.parse("2026-11-05T08:00:00Z"));
+  assert.equal(failed.status, "offline");
+  assert.equal((await loadUsageFlags()).day, "2026-11-05");
+  await pullInboxV2(Date.parse("2026-11-05T08:05:00Z"));
+  assert.equal(inboxCalls()[0]!.first_open_today, true);
+  assert.ok(!("first_open_today" in inboxCalls()[1]!), "the flag is not repeated");
+});
+
+test("if every card answers 403, no flag-bearing request succeeded and the flags stay due", async () => {
+  await addCard();
+  server.on("POST /v2/inbox", { status: 403, body: { detail: "unknown_card" } });
+  const pull = await pullInboxV2(Date.parse("2026-11-05T08:00:00Z"));
+  assert.equal(pull.status, "ok");
+  const flags = await loadUsageFlags();
+  assert.equal(flags.day, null);
+  assert.equal(flags.month, null);
+});
+
+test("a network failure on the key confirm does not stop the messages", async () => {
+  const a = await addCard();
+  const partnerKey = randomCredential();
+  server.on(
+    "POST /v2/inbox",
+    reply([{ id: "m1", enc: message(a) }], [{ route_id: a.routeHex, connected: true, partner_key_box: makeKeyBox(boxKey(a.token), partnerKey) }]),
+  );
+  server.on("POST /v2/keys/confirm", "network");
+  server.on("POST /v2/inbox/confirm", okConfirm);
+  const pull = await pullInboxV2();
+  assert.equal(pull.status, "ok");
+  assert.equal(pull.received.length, 1);
+  assert.equal(server.count("POST /v2/inbox/confirm"), 1);
+});
+
 test("the same message id and infection through two cards is one alert", async () => {
   const a = await addCard();
   const b = await addCard();

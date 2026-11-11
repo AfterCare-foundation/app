@@ -305,12 +305,17 @@ notify response is counts only). Chunk 6 uses it.
   `messageId` and STI, then same `enc` and STI, then an unread alert with the same STI.
 - A pending cutover answers `offline` and makes no `/v2` call.
 - Over 100 cards: groups of 100, each with its own request, confirm and (after a 403) probes.
-  Flags go on the first group's request only and are saved after the pull succeeded.
+  Flags go on the first group's request only and are saved as soon as the flag-bearing
+  `/v2/inbox` request (the first call, or the retry after probes) answers 200, before key boxes,
+  confirms or further pages. If no such request succeeds (for example every card is 403), the
+  flags stay due.
 - 403 rule: probe each card alone (no flags), mark only those that answer 403, then retry the
   group once. A network error during probes marks nothing. If no probe finds a card, the pull
   is `unavailable`.
 - A key box is processed in the first response of a group only. A write failure for the key, or
   a box that does not open, skips the confirm; the server keeps the box and sends it again.
+  A failed key confirm, network included, is dev-logged (code only) and the pull carries on to
+  save and confirm the messages.
 - `PullStats` gained `keysStored` and `keysUnreadable` (counts).
 - Known limit: the pull stops at the first failing group; groups after it wait for the next pull.
 - Tests: `test/inbox_v2.test.ts` (store-then-confirm order, one card per confirm, unopened box,

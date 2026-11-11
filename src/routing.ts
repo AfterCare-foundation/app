@@ -392,15 +392,18 @@ async function pullNow(now: number): Promise<InboxPull> {
       const group = prepared.slice(start, start + GROUP_SIZE);
       // The flags go on the first request of the pull only.
       const sendFlags = start === 0 && (due.firstOpenToday || due.firstOpenThisMonth) ? due : undefined;
-      await pullGroup(group, sendFlags, now, received, stats);
-      if (sendFlags) {
+      const markSent = async (): Promise<void> => {
+        if (!sendFlags) {
+          return;
+        }
         const current = await loadUsageFlags();
         await saveUsageFlags({
           ...current,
           day: sendFlags.firstOpenToday ? day : current.day,
           month: sendFlags.firstOpenThisMonth ? month : current.month,
         });
-      }
+      };
+      await pullGroup(group, sendFlags, now, received, stats, markSent);
     }
     return done("ok");
   } catch (error) {
@@ -419,11 +422,13 @@ async function pullGroup(
   now: number,
   received: AlertRecord[],
   stats: PullStats,
+  onFlagsAccepted: () => Promise<void>,
 ): Promise<void> {
   let alive = group;
   let first: V2InboxResponse;
   try {
     first = await v2Inbox(refs(alive), flags);
+    await onFlagsAccepted();
   } catch (error) {
     if (!isUnknownCard(error)) {
       throw error;
@@ -452,6 +457,7 @@ async function pullGroup(
       return;
     }
     first = await v2Inbox(refs(alive), flags);
+    await onFlagsAccepted();
   }
 
   await handleCards(alive, first, stats);
@@ -516,9 +522,6 @@ async function handleCards(group: readonly Prepared[], response: V2InboxResponse
       // One card per request (CRYPTO.md §4.4).
       await v2ConfirmKeys([p.ref]);
     } catch (error) {
-      if (error instanceof V2Error && error.code === "network") {
-        throw error;
-      }
       devLog(`[inbox] key confirm failed: ${error instanceof V2Error ? error.code : "storage"}`);
     }
   }
