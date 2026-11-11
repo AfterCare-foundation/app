@@ -12,6 +12,10 @@ setRandomSourceForTesting((n) => new Uint8Array(randomBytes(n)));
 
 const realFetch = globalThis.fetch;
 
+export function hex(bytes: Uint8Array): string {
+  return Buffer.from(bytes).toString("hex");
+}
+
 export interface MemoryStore extends StoreBackend {
   data: Map<string, string>;
   /** While set, any write or delete whose key starts with this prefix throws. */

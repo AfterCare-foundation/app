@@ -1,6 +1,6 @@
 # App switch to v2.1 routing — plan
 
-Status: **Chunk 1 built (keys, seals, vectors; not wired). Chunk 2's API client built (typed `/v2` calls and `V2Error`). Chunk 3 built (local data and the cutover from v1).** Written 2026-11-06 against `backend/docs/CRYPTO.md` §4
+Status: **Chunk 1 built (keys, seals, vectors; not wired). Chunk 2's API client built (typed `/v2` calls and `V2Error`). Chunks 3–4 built (local data, the cutover from v1, scan onto v2).** Written 2026-11-06 against `backend/docs/CRYPTO.md` §4
 (server side done and unpushed on backend `main`: `/v2/slots`, `/v2/slots/reseal`,
 `/v2/notify`, `/v2/inbox`, `/v2/inbox/confirm`, `/v2/forget`). App baseline: `752ceff`
 (fix-plan step 1.5: v2 padded messages, reader accepts v1 and v2).
@@ -244,7 +244,22 @@ normal 200 (sealed push replaced, expiry not extended).
 | Save the card before the server answered | A 409 card would sit on the phone as a contact that can never send | Save after 200, as today |
 | Re-scan as a way to refresh the push token | Expiry isn't extended, and reseal is the documented path | Reseal (Chunk 7) |
 
-**Gate 4:** to be written after building.
+**Gate 4 (built, 2026-11-11):** what turned out different:
+- The work is `routing.joinCard(scanned, {pushToken, platform, lang})`, run inside the queue; it
+  checks the cutover first and throws `CutoverPendingError` while it is pending. `flows.subscribeToCard`
+  keeps only the push permission and `syncPushToken`, then calls it. Reason: `flows.ts` can't load
+  under Node, so the real join is testable only in `routing.ts`.
+- `subscribeToCard` no longer calls v1 `/subscribe` and no longer sets `subscribedAt`, so after
+  the cutover `syncPushToken` and `syncLanguage` never call v1.
+- `new_install` is the `usage.flags` field `newInstall` (`due` / `sent` / `never`), spent only after
+  a 200. A phone with v1 data gets `never` at the cutover (Q2).
+- A re-scan clears `expiredAt` (the join made a live slot again).
+- The install secret is created by the first join, never by a failed read: a Keychain read that
+  throws fails that join and the next one tries again.
+- A push-token or language change does not reach v2 until Chunk 7. Until then a scan seals the
+  token current at that moment, and a later token change leaves the sealed address stale.
+- Tests: `test/scan_v2.test.ts` (409 stores no card, one install secret for two joins, key box
+  opens to the own seal key, the box key does not open the push seal, `new_install` once).
 
 ---
 

@@ -6,10 +6,12 @@
 // Never log tokens, keys, slot secrets, route ids, key boxes or message text. Dev logs carry a
 // step name, a status, a code or a count, nothing else.
 
-import { ApiError, confirmInbox, deleteDevice, fetchInbox, type InboxMessage } from "./api/client";
+import { bytesToHex } from "@noble/hashes/utils.js";
+import { ApiError, confirmInbox, deleteDevice, fetchInbox, v2Join, type InboxMessage } from "./api/client";
 import { contactBeforePositive } from "./alertRules";
-import { decryptAlertWithKey, encryptionKey } from "./crypto/contract";
-import type { AlertPayload } from "./crypto/contract";
+import { decryptAlertWithKey, encryptionKey, parseConnectInput } from "./crypto/contract";
+import type { AlertPayload, Platform } from "./crypto/contract";
+import { boxKey, makeKeyBox, ownSealKey, routeId, sealPush, slotSecret } from "./crypto/v2";
 import { t } from "./i18n";
 import { coverage, testCheck } from "./testRules";
 import {
@@ -20,11 +22,14 @@ import {
   listSent,
   listTests,
   loadCutover,
+  loadOrCreateInstallSecret,
   loadStoredDevice,
   loadUsageFlags,
   saveAlert,
+  saveCard,
   saveCutover,
   saveUsageFlags,
+  updateCard,
   type AlertRecord,
   type CardRecord,
 } from "./storage/secureStore";
@@ -255,6 +260,51 @@ export function takeCutoverNotice(): Promise<boolean> {
     }
     await saveCutover({ step: "done", notice: false });
     return true;
+  });
+}
+
+// ---- Scan: join a card on v2 (Chunk 4) ----
+
+/**
+ * Joins a scanned or pasted card: derives this phone's keys for it, seals the push address with
+ * the phone's own seal key, hands that key to the partner in a key box, and stores the card only
+ * after the server said 200. Any error leaves nothing stored. A re-scan of a card already held is
+ * a normal 200 and revives a card marked expired.
+ */
+export function joinCard(
+  scanned: string,
+  push: { pushToken: string; platform: Platform; lang: "en" | "de" },
+): Promise<CardRecord> {
+  return serial(async () => {
+    if ((await runCutoverNow()) === "pending") {
+      throw new CutoverPendingError();
+    }
+    const token = parseConnectInput(scanned);
+    const secret = await loadOrCreateInstallSecret();
+    const rid = routeId(token);
+    const own = ownSealKey(secret, rid);
+    const sealedPush = sealPush(own, { p: push.platform, t: push.pushToken, l: push.lang });
+    const keyBox = makeKeyBox(boxKey(token), own);
+    const flags = await loadUsageFlags();
+    const newInstall = flags.newInstall === "due";
+    await v2Join(
+      {
+        route_id: bytesToHex(rid),
+        slot_secret: bytesToHex(slotSecret(secret, rid)),
+        sealed_push: sealedPush,
+        key_box: keyBox,
+      },
+      { newInstall },
+    );
+    // Only now, after the server accepted the join.
+    if (newInstall) {
+      await saveUsageFlags({ ...(await loadUsageFlags()), newInstall: "sent" });
+    }
+    const card = await saveCard(token);
+    if (card.expiredAt !== undefined) {
+      return (await updateCard(card.etHash, { expiredAt: undefined })) ?? card;
+    }
+    return card;
   });
 }
 

@@ -24,6 +24,7 @@ import { t } from "../i18n";
 import { GhostButton, GradientButton } from "../components/Buttons";
 import { SubHeader } from "../components/Chrome";
 import { Panel } from "../components/Panel";
+import { V2Error } from "../api/client";
 import { ApiError, describeError, subscribeToCard } from "../flows";
 import type { CardRecord, DeviceIdentity } from "../storage/secureStore";
 import { colors, fonts, radius, type } from "../theme";
@@ -138,7 +139,10 @@ export function ScanScreen({ device, onBack, onSubscribed }: ScanScreenProps) {
         onSubscribed(card, alreadyKnown, typed);
       } catch (e) {
         setError(describeError(e));
-        if (e instanceof ApiError && e.status === 409 && e.detail === "code_in_use") {
+        if (
+          (e instanceof V2Error && e.code === "code_in_use") ||
+          (e instanceof ApiError && e.status === 409 && e.detail === "code_in_use")
+        ) {
           refusedRef.current.add(raw.trim());
         }
         // Allow another attempt after a short pause so one bad frame does

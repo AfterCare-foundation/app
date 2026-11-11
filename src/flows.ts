@@ -9,6 +9,7 @@ import {
   INBOX_PAGE,
   MAX_ROUNDS,
   genericAlert,
+  joinCard,
   runCutover,
   type InboxPull,
   type InboxStatus,
@@ -50,27 +51,11 @@ import {
 
 export { ApiError };
 
-/** Scan or paste -> parse -> POST /subscribe -> store the card. */
+/** Scan or paste -> join the card on v2 -> store it (see `joinCard`). */
 export async function subscribeToCard(device: DeviceIdentity, scanned: string): Promise<CardRecord> {
-  const token = parseConnectInput(scanned);
-  const hash = etHash(token);
-  if ((await runCutover()) === "pending") {
-    throw new CutoverPendingError();
-  }
-  // First contact is the moment to ask for notification permission, so subscribe with the real token.
+  // First contact is the moment to ask for notification permission, so seal the real token.
   const current = await syncPushToken(device, (await requestPushToken(true)) ?? device.pushToken);
-  await subscribe({
-    et_hash: hash,
-    push_id_hash: current.pushIdHash,
-    push_token: current.pushToken,
-    platform: current.platform,
-    device_credential: current.credentialHex,
-    lang: getLang(),
-  });
-  if (!current.subscribedAt) {
-    await saveDevice({ ...(await loadOrCreateDevice()), subscribedAt: new Date().toISOString() });
-  }
-  return saveCard(token);
+  return joinCard(scanned, { pushToken: current.pushToken, platform: current.platform, lang: getLang() });
 }
 
 /**
