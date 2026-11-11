@@ -1,6 +1,6 @@
 # App switch to v2.1 routing — plan
 
-Status: **Chunk 1 built (keys, seals, vectors; not wired). Chunk 2's API client built (typed `/v2` calls and `V2Error`). Chunks 3–4 built (local data, the cutover from v1, scan onto v2).** Written 2026-11-06 against `backend/docs/CRYPTO.md` §4
+Status: **Chunk 1 built (keys, seals, vectors; not wired). Chunk 2's API client built (typed `/v2` calls and `V2Error`). Chunks 3–5 built (local data, the cutover from v1, scan and inbox on v2); next: 6 (except the Q5 retry), 7, 8. Not for testers until Chunks 6 and 8.** Written 2026-11-06 against `backend/docs/CRYPTO.md` §4
 (server side done and unpushed on backend `main`: `/v2/slots`, `/v2/slots/reseal`,
 `/v2/notify`, `/v2/inbox`, `/v2/inbox/confirm`, `/v2/forget`). App baseline: `752ceff`
 (fix-plan step 1.5: v2 padded messages, reader accepts v1 and v2).
@@ -21,9 +21,9 @@ The v2 build makes no v1 calls except a one-time cutover step (Chunk 3), so the 
 v1 and v2 at the same time. This drops the per-card migration, its pacing (old Q6) and the
 moved-card lifetime question (old Q7), and answers Q1.
 
-**Built:** Chunk 1 and the API-client half of Chunk 2. **Waiting for the founders:** user-facing
-error copy (Q3 tone, Q4 wording) and the retry limit for a pending send (Q5). **Can go next:**
-Chunks 3–5, 7 and 8; Chunk 6 except its retry policy.
+**Built:** Chunks 1–5 (Chunk 2 is the API client). **Waiting for the founders:** user-facing
+error copy (Q3 tone, Q4 wording; draft strings live in `src/errorCopy.ts`) and the retry limit for
+a pending send (Q5). **Can go next:** Chunks 7 and 8; Chunk 6 except its retry policy.
 
 ## How to run this plan
 
@@ -223,9 +223,8 @@ isn't shipped yet; listed as Q8 and a Check, not designed around.
 - `clearLocalData` now removes `v2pk.*` for indexed cards, but not `install.secret`,
   `usage.flags` or `cutover.v2`: deleting the secret before `/v2/forget` would leave slots on the
   server for 180 days. Chunk 8 owns that order.
-- Not done: the v1 `saveMessages` copy in `flows.ts` is still there, used by the v1 `pullInbox`
-  until Chunk 5 replaces it. An edit that removed it was refused by the edit hook, so it stays
-  for now and is dead code after Chunk 5.
+- The v1 `saveMessages` copy stayed in `flows.ts` through the Chunk 3 and 4 commits (the edit
+  hook refused its removal twice); Chunk 5 removed it with the v1 pull.
 
 ---
 
@@ -289,9 +288,33 @@ The v1 inbox is pulled only once, in the cutover (Chunk 3); `pullInbox` calls `/
 | Confirm a box that didn't open | The partner key is gone from the server and nothing is stored | Don't store or confirm; dev-log the code only |
 | Ignore a box seen again | A stale key stays after a re-share | Overwrite the stored key and confirm again |
 | Confirm all cards that had a box in one request | Lines this phone's cards up in a backup (the §4.4 reason for one card per request) | One card per `/v2/keys/confirm` |
+| Run the v2 inbox while v1 cards are stored | The v2 server answers 403 for every v1 card, so all are marked expired | Pull only after the cutover is done; a pending cutover answers `offline` with no `/v2` call |
+| Scan and pull write shared state (flags, cards, marker) in parallel | Lost updates: a probe marks a card expired just after a re-scan cleared it, or a flag write erases `newInstall` | One queue in `routing.ts` for cutover, join and pull |
 
 **Gate 5 (folded in now):** `connected` is the only per-card delivery signal v2 gives (the
 notify response is counts only). Chunk 6 uses it.
+
+**Gate 5 (built, 2026-11-11):** what turned out different:
+- **This build is not for testers.** Notify still calls v1 `/notify` with a v1 identity the
+  cutover deletes, so Notify fails until Chunk 6. "Delete my data" still runs the v1 `DELETE` and
+  forgets no v2 card until Chunk 8 (and `clearLocalData` keeps `install.secret`, by design).
+- `pullInboxV2` is in `routing.ts`, inside the queue; `flows.pullInbox()` takes no argument now
+  and the v1 pull and the `pulling` chain are gone. `InboxPull.cutoverFinished` makes `App.tsx`
+  reload and show the notice through `takeCutoverNotice()` (once).
+- The alert field for the message id is `messageId` (the card said `msgId`). Dedupe: same
+  `messageId` and STI, then same `enc` and STI, then an unread alert with the same STI.
+- A pending cutover answers `offline` and makes no `/v2` call.
+- Over 100 cards: groups of 100, each with its own request, confirm and (after a 403) probes.
+  Flags go on the first group's request only and are saved after the pull succeeded.
+- 403 rule: probe each card alone (no flags), mark only those that answer 403, then retry the
+  group once. A network error during probes marks nothing. If no probe finds a card, the pull
+  is `unavailable`.
+- A key box is processed in the first response of a group only. A write failure for the key, or
+  a box that does not open, skips the confirm; the server keeps the box and sends it again.
+- `PullStats` gained `keysStored` and `keysUnreadable` (counts).
+- Known limit: the pull stops at the first failing group; groups after it wait for the next pull.
+- Tests: `test/inbox_v2.test.ts` (store-then-confirm order, one card per confirm, unopened box,
+  re-sent box, one 403 card, usage flags per day and month, dedupe, 101 cards, pull racing a scan).
 
 ---
 

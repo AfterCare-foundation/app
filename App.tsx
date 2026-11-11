@@ -285,7 +285,7 @@ export default function App() {
       }
       inFlight = true;
       try {
-        const result = await pullInbox(device);
+        const result = await pullInbox();
         if (!active) {
           return;
         }

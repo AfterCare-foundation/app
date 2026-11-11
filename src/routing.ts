@@ -7,11 +7,24 @@
 // step name, a status, a code or a count, nothing else.
 
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { ApiError, confirmInbox, deleteDevice, fetchInbox, v2Join, type InboxMessage } from "./api/client";
+import {
+  ApiError,
+  V2Error,
+  confirmInbox,
+  deleteDevice,
+  fetchInbox,
+  v2ConfirmInbox,
+  v2ConfirmKeys,
+  v2Inbox,
+  v2Join,
+  type InboxMessage,
+  type V2Card,
+  type V2InboxResponse,
+} from "./api/client";
 import { contactBeforePositive } from "./alertRules";
 import { decryptAlertWithKey, encryptionKey, parseConnectInput } from "./crypto/contract";
 import type { AlertPayload, Platform } from "./crypto/contract";
-import { boxKey, makeKeyBox, ownSealKey, routeId, sealPush, slotSecret } from "./crypto/v2";
+import { boxKey, decryptMessage, makeKeyBox, msgKey, openKeyBox, ownSealKey, routeId, sealPush, slotSecret } from "./crypto/v2";
 import { t } from "./i18n";
 import { coverage, testCheck } from "./testRules";
 import {
@@ -28,6 +41,7 @@ import {
   saveAlert,
   saveCard,
   saveCutover,
+  savePartnerKey,
   saveUsageFlags,
   updateCard,
   type AlertRecord,
@@ -47,6 +61,10 @@ export interface PullStats {
   saved: number;
   /** Messages the server was told to delete. */
   confirmed: number;
+  /** Partner keys stored from key boxes. */
+  keysStored: number;
+  /** Key boxes that did not open. Not stored, not confirmed. */
+  keysUnreadable: number;
 }
 
 export interface InboxPull {
@@ -306,5 +324,203 @@ export function joinCard(
     }
     return card;
   });
+}
+
+// ---- Inbox on v2 (Chunk 5) ----
+
+const GROUP_SIZE = 100;
+
+interface Prepared {
+  card: CardRecord;
+  ref: V2Card;
+  msg: Uint8Array;
+  box: Uint8Array;
+}
+
+/**
+ * Fetches the mailbox for all stored, unexpired cards and saves what opens. Order that matters:
+ * a partner key is stored before its `/v2/keys/confirm` (the server deletes the box on confirm),
+ * and alerts are saved before `/v2/inbox/confirm`. Runs after the cutover, one pull at a time.
+ */
+export function pullInboxV2(now: number = Date.now()): Promise<InboxPull> {
+  return serial(() => pullNow(now));
+}
+
+async function pullNow(now: number): Promise<InboxPull> {
+  const received: AlertRecord[] = [];
+  const stats: PullStats = {
+    at: new Date(now).toISOString(),
+    fetched: 0,
+    unreadable: 0,
+    saved: 0,
+    confirmed: 0,
+    keysStored: 0,
+    keysUnreadable: 0,
+  };
+  let cutoverFinished = false;
+  const done = (status: InboxStatus): InboxPull => ({ status, received, stats, cutoverFinished });
+  try {
+    const cutover = await runCutoverNow();
+    if (cutover === "pending") {
+      // v1-only cards on the v2 server would answer 403 and all be marked expired.
+      return done("offline");
+    }
+    cutoverFinished = cutover === "finished-now";
+
+    const cards = (await listCards()).filter((card) => card.expiredAt === undefined);
+    if (cards.length === 0) {
+      return done("ok");
+    }
+    const secret = await loadOrCreateInstallSecret();
+    const prepared: Prepared[] = cards.map((card) => {
+      const token = cardToken(card);
+      const rid = routeId(token);
+      return {
+        card,
+        ref: { route_id: bytesToHex(rid), slot_secret: bytesToHex(slotSecret(secret, rid)) },
+        msg: msgKey(token),
+        box: boxKey(token),
+      };
+    });
+
+    const flags = await loadUsageFlags();
+    const day = new Date(now).toISOString().slice(0, 10);
+    const month = day.slice(0, 7);
+    const due = { firstOpenToday: flags.day !== day, firstOpenThisMonth: flags.month !== month };
+
+    for (let start = 0; start < prepared.length; start += GROUP_SIZE) {
+      const group = prepared.slice(start, start + GROUP_SIZE);
+      // The flags go on the first request of the pull only.
+      const sendFlags = start === 0 && (due.firstOpenToday || due.firstOpenThisMonth) ? due : undefined;
+      await pullGroup(group, sendFlags, now, received, stats);
+      if (sendFlags) {
+        const current = await loadUsageFlags();
+        await saveUsageFlags({
+          ...current,
+          day: sendFlags.firstOpenToday ? day : current.day,
+          month: sendFlags.firstOpenThisMonth ? month : current.month,
+        });
+      }
+    }
+    return done("ok");
+  } catch (error) {
+    const code = error instanceof V2Error ? error.code : "storage";
+    devLog(`[inbox] pull failed: ${code}`);
+    return done(error instanceof V2Error && error.code === "network" ? "offline" : "unavailable");
+  }
+}
+
+const refs = (group: readonly Prepared[]): V2Card[] => group.map((p) => p.ref);
+const isUnknownCard = (error: unknown): boolean => error instanceof V2Error && error.code === "unknown_card";
+
+async function pullGroup(
+  group: readonly Prepared[],
+  flags: { firstOpenToday: boolean; firstOpenThisMonth: boolean } | undefined,
+  now: number,
+  received: AlertRecord[],
+  stats: PullStats,
+): Promise<void> {
+  let alive = group;
+  let first: V2InboxResponse;
+  try {
+    first = await v2Inbox(refs(alive), flags);
+  } catch (error) {
+    if (!isUnknownCard(error)) {
+      throw error;
+    }
+    // One or more cards are not proven. Probe each alone (a read, it changes nothing) to find them.
+    const dead: Prepared[] = [];
+    for (const p of group) {
+      try {
+        await v2Inbox([p.ref]);
+      } catch (probe) {
+        if (!isUnknownCard(probe)) {
+          throw probe; // offline or a server fault: mark nothing
+        }
+        dead.push(p);
+      }
+    }
+    if (dead.length === 0) {
+      throw error;
+    }
+    for (const p of dead) {
+      await updateCard(p.card.etHash, { expiredAt: new Date(now).toISOString() });
+    }
+    devLog(`[inbox] expired cards: ${dead.length}`);
+    alive = group.filter((p) => !dead.includes(p));
+    if (alive.length === 0) {
+      return;
+    }
+    first = await v2Inbox(refs(alive), flags);
+  }
+
+  await handleCards(alive, first, stats);
+
+  let page = first;
+  for (let round = 0; round < MAX_ROUNDS; round += 1) {
+    if (round > 0) {
+      page = await v2Inbox(refs(alive));
+    }
+    const { notifications } = page;
+    if (notifications.length === 0) {
+      return;
+    }
+    const keyed: KeyedCard[] = alive.map((p) => ({ card: p.card, open: (enc: string) => decryptMessage(p.msg, enc) }));
+    const { saved, confirmIds } = await saveMessages(notifications, keyed);
+    received.push(...saved);
+    stats.fetched += notifications.length;
+    stats.saved += saved.length;
+    stats.unreadable += notifications.length - confirmIds.length;
+    if (confirmIds.length > 0) {
+      await v2ConfirmInbox(refs(alive), confirmIds);
+      stats.confirmed += confirmIds.length;
+    }
+    // A full page means there may be more. If nothing could be confirmed, asking again returns the same page.
+    if (notifications.length < INBOX_PAGE || confirmIds.length === 0) {
+      return;
+    }
+  }
+}
+
+/** Per card of a response: remember `connected`, and take a partner key box (store first, then confirm). */
+async function handleCards(group: readonly Prepared[], response: V2InboxResponse, stats: PullStats): Promise<void> {
+  const byRoute = new Map(group.map((p) => [p.ref.route_id, p]));
+  for (const entry of response.cards) {
+    const p = byRoute.get(entry.route_id);
+    if (!p) {
+      continue; // a card this phone does not hold
+    }
+    if (p.card.connected !== entry.connected) {
+      await updateCard(p.card.etHash, { connected: entry.connected });
+    }
+    if (typeof entry.partner_key_box !== "string") {
+      continue;
+    }
+    let key: Uint8Array;
+    try {
+      key = openKeyBox(p.box, entry.partner_key_box);
+    } catch {
+      // Not stored and not confirmed: the server keeps the box.
+      stats.keysUnreadable += 1;
+      devLog("[inbox] key box did not open");
+      continue;
+    }
+    try {
+      await savePartnerKey(p.card.etHash, key);
+    } catch {
+      devLog("[inbox] partner key not stored");
+      continue; // no confirm: the box comes back at the next pull
+    }
+    stats.keysStored += 1;
+    try {
+      // One card per request (CRYPTO.md §4.4).
+      await v2ConfirmKeys([p.ref]);
+    } catch (error) {
+      if (error instanceof V2Error && error.code === "network") {
+        throw error;
+      }
+      devLog(`[inbox] key confirm failed: ${error instanceof V2Error ? error.code : "storage"}`);
+    }
+  }
 }
 
