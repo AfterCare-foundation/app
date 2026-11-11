@@ -263,6 +263,8 @@ test("the card-derived sealKey is gone", () => {
   assert.ok(!readFileSync(path.join(__dirname, "..", "src", "crypto", "v2.ts"), "utf8").includes('"aftercare/v2/seal"'));
 });
 
+const STORE_FILE = "storage/secureStore.ts";
+
 test("no code outside src/crypto/ mentions a ...ForTesting function", () => {
   const root = path.join(__dirname, "..", "src");
   const files = (readdirSync(root, { recursive: true }) as string[])
@@ -274,9 +276,15 @@ test("no code outside src/crypto/ mentions a ...ForTesting function", () => {
       continue;
     }
     scanned.push(f);
-    const text = readFileSync(path.join(root, f), "utf8");
+    let text = readFileSync(path.join(root, f), "utf8");
+    if (f === STORE_FILE) {
+      // The one hook outside crypto/: it swaps the storage backend, and nothing else may be named like it.
+      assert.ok(/export function setStoreBackendForTesting\b/.test(text), "secureStore.ts must define the hook");
+      text = text.replaceAll("setStoreBackendForTesting", "");
+    }
     assert.ok(!/\w+ForTesting\b/.test(text), `${f} mentions a ForTesting function`);
   }
+  assert.ok(scanned.includes(STORE_FILE), "guard must scan secureStore.ts");
   assert.ok(scanned.includes("flows.ts"), "guard must scan flows.ts");
   assert.ok(!scanned.includes("crypto/v2.ts"), "guard must skip crypto/v2.ts");
   assert.ok(/\w+ForTesting\b/.test(readFileSync(path.join(root, "crypto/v2.ts"), "utf8")));

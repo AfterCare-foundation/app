@@ -1,6 +1,6 @@
 # App switch to v2.1 routing — plan
 
-Status: **Chunk 1 built (keys, seals, vectors; not wired). Chunk 2's API client built (typed `/v2` calls and `V2Error`, not called by the app).** Written 2026-11-06 against `backend/docs/CRYPTO.md` §4
+Status: **Chunk 1 built (keys, seals, vectors; not wired). Chunk 2's API client built (typed `/v2` calls and `V2Error`). Chunk 3 built (local data and the cutover from v1).** Written 2026-11-06 against `backend/docs/CRYPTO.md` §4
 (server side done and unpushed on backend `main`: `/v2/slots`, `/v2/slots/reseal`,
 `/v2/notify`, `/v2/inbox`, `/v2/inbox/confirm`, `/v2/forget`). App baseline: `752ceff`
 (fix-plan step 1.5: v2 padded messages, reader accepts v1 and v2).
@@ -202,6 +202,31 @@ posts cards to `/v2/keys/confirm` and returns `{status: "ok"}`.
 does not. Re-scan after an Android reinstall therefore makes a new secret and gets 409. Android
 isn't shipped yet; listed as Q8 and a Check, not designed around.
 
+**Gate 3 (built, 2026-11-11):** what turned out different:
+- `secureStore.ts` loads `expo-secure-store` and `react-native` lazily and routes every read and
+  write through one backend. `setStoreBackendForTesting` swaps in a Map; the ForTesting guard
+  allows that one name in that one file and asserts it is defined there. `randomUuid` builds a v4
+  UUID from the test random source when one is set. Shared harness: `test/support.ts`.
+- `loadOrCreateDevice` still needs `react-native` (for the platform), so tests build a
+  `DeviceIdentity` by hand. `routing.ts` never calls it.
+- `src/routing.ts` holds the cutover and, later, join and inbox. One queue (`serial`) runs them
+  one at a time, so the usage flags, card fields and the marker never see a lost update.
+  `flows.ts` can't load under Node (it imports `push.ts`), so the Node-safe flows live in
+  `routing.ts` and `flows.ts` re-exports its types.
+- `cutover.v2` holds the step still to run: `pull` → `delete` → `local` → `done`, plus `notice`.
+  Starting it with v1 data sets `newInstall: "never"`, so an update never counts as a new install
+  (Q2). `takeCutoverNotice()` returns true once, even when a later inbox pull finished the cutover.
+  `App.tsx` runs `runCutover()` before `loadOrCreateDevice()`.
+- While a cutover is pending, `syncPushToken` and `syncLanguage` may still call v1
+  `/update-push-id` (the device still has `subscribedAt`). That keeps v1 delivery alive until the
+  last pull. After the cutover the identity is gone and they never call v1. Chunks 7 and 9 replace them.
+- `clearLocalData` now removes `v2pk.*` for indexed cards, but not `install.secret`,
+  `usage.flags` or `cutover.v2`: deleting the secret before `/v2/forget` would leave slots on the
+  server for 180 days. Chunk 8 owns that order.
+- Not done: the v1 `saveMessages` copy in `flows.ts` is still there, used by the v1 `pullInbox`
+  until Chunk 5 replaces it. An edit that removed it was refused by the edit hook, so it stays
+  for now and is dead code after Chunk 5.
+
 ---
 
 ## Chunk 4 — Scan → `/v2/slots`
@@ -349,7 +374,8 @@ A v2 sender can't reach a tester still on an old build (no slot, nothing stored,
 That's acceptable only because every tester updates (decision above); tell testers to update
 and re-scan together.
 
-Release order: server v2 deployed (migrations 008, 009, 010) → v2 build to TestFlight → every
+Release order: server migrations 008, 009, 010 and **011** (`011_v2_key_box.sql`, the key-box
+column) run, **then** the v2 server code is deployed → v2 build to TestFlight → every
 tester updates and re-scans → backend 2.9 removes v1 (the cutover calls then answer 404, which
 is fine) → a later app build deletes the cutover code.
 

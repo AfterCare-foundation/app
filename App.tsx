@@ -26,6 +26,8 @@ import {
   type PullStats,
   type NotifyOutcome,
 } from "./src/flows";
+import { runCutover, takeCutoverNotice } from "./src/routing";
+import { CUTOVER_NOTICE } from "./src/errorCopy";
 import { cancelAllRetestReminders, scheduleRetestReminders } from "./src/reminders";
 import {
   clearDeliveredPushes,
@@ -183,6 +185,9 @@ export default function App() {
       if (await resumePendingWipe()) {
         void cancelAllRetestReminders();
       }
+      // The one-time move off v1 runs before the identity is loaded, so no fresh identity is
+      // created next to the v1 one. Offline, it stays pending and is retried at the next launch.
+      await runCutover();
       const loaded = await loadOrCreateDevice();
       if (cancelled) {
         return;
@@ -190,6 +195,9 @@ export default function App() {
       setDevice(loaded);
       await reload();
       setDataLoaded(true);
+      if (await takeCutoverNotice()) {
+        say(t(CUTOVER_NOTICE), 15000);
+      }
       // Tell the server if the OS handed out a new push token since the last launch.
       const synced = await syncPushToken(loaded, await currentPushToken(loaded));
       if (!cancelled && synced.pushToken !== loaded.pushToken) {
@@ -201,7 +209,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [reload]);
+  }, [reload, say]);
 
   // Notifications switched off for AfterCare: checked on open, on coming to the front, and after a scan.
   const [pushBlocked, setPushBlocked] = useState(false);
@@ -283,6 +291,14 @@ export default function App() {
         }
         setInboxStatus(result.status);
         setPullStats(result.stats);
+        if (result.cutoverFinished) {
+          // A pull finished the cutover: the v1 cards and identity are gone from the phone.
+          setDevice(await loadOrCreateDevice());
+          await reload();
+          if (await takeCutoverNotice()) {
+            say(t(CUTOVER_NOTICE), 15000);
+          }
+        }
         if (result.received.length > 0) {
           await reload();
           void clearDeliveredPushes();

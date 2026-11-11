@@ -2,8 +2,19 @@
 // and pull the development inbox. Screens call these and render the result.
 
 import { getLang, t } from "./i18n";
-import { ApiError, confirmInbox, deleteDevice, fetchInbox, notify, subscribe, updatePushId, type InboxMessage } from "./api/client";
+import { ApiError, V2Error, confirmInbox, deleteDevice, fetchInbox, notify, subscribe, updatePushId, type InboxMessage } from "./api/client";
 import { ADVICE, retestDueStage } from "./advice";
+import {
+  CutoverPendingError,
+  INBOX_PAGE,
+  MAX_ROUNDS,
+  genericAlert,
+  runCutover,
+  type InboxPull,
+  type InboxStatus,
+  type PullStats,
+} from "./routing";
+import { CUTOVER_PENDING, v2ErrorText } from "./errorCopy";
 import { contactBeforePositive } from "./alertRules";
 import { coverage, isCovered, judgeEntry, testCheck, windowPassed, type TestResult } from "./testRules";
 import { requestPushToken } from "./push";
@@ -43,6 +54,9 @@ export { ApiError };
 export async function subscribeToCard(device: DeviceIdentity, scanned: string): Promise<CardRecord> {
   const token = parseConnectInput(scanned);
   const hash = etHash(token);
+  if ((await runCutover()) === "pending") {
+    throw new CutoverPendingError();
+  }
   // First contact is the moment to ask for notification permission, so subscribe with the real token.
   const current = await syncPushToken(device, (await requestPushToken(true)) ?? device.pushToken);
   await subscribe({
@@ -435,30 +449,7 @@ export async function syncLanguage(device: DeviceIdentity): Promise<void> {
   }
 }
 
-export type InboxStatus = "ok" | "unavailable" | "offline";
-
-/** What the last mailbox fetch did, for the developer panel. No message contents. */
-export interface PullStats {
-  at: string;
-  /** Messages the server returned. */
-  fetched: number;
-  /** Messages no stored card could open. They stay on the server. */
-  unreadable: number;
-  /** Messages saved as new alerts. */
-  saved: number;
-  /** Messages the server was told to delete. */
-  confirmed: number;
-}
-
-export interface InboxPull {
-  status: InboxStatus;
-  received: AlertRecord[];
-  stats: PullStats;
-}
-
-const genericAlert = () => t("You have a new message. Open the app to read it.");
-const INBOX_PAGE = 200;
-const MAX_ROUNDS = 10;
+export type { InboxPull, InboxStatus, PullStats };
 
 let pulling: Promise<unknown> = Promise.resolve();
 
@@ -479,7 +470,13 @@ async function pullInboxNow(device: DeviceIdentity): Promise<InboxPull> {
   const request = { push_id_hash: device.pushIdHash, device_credential: device.credentialHex };
   const received: AlertRecord[] = [];
   const stats: PullStats = { at: new Date().toISOString(), fetched: 0, unreadable: 0, saved: 0, confirmed: 0 };
+  let cutoverFinished = false;
   try {
+    const cutover = await runCutover();
+    if (cutover === "pending") {
+      return { status: "unavailable", received, stats, cutoverFinished };
+    }
+    cutoverFinished = cutover === "finished-now";
     for (let round = 0; round < MAX_ROUNDS; round += 1) {
       const { notifications } = await fetchInbox(request);
       if (notifications.length === 0) {
@@ -502,12 +499,12 @@ async function pullInboxNow(device: DeviceIdentity): Promise<InboxPull> {
     }
   } catch (error) {
     if (error instanceof ApiError && error.status === 0) {
-      return { status: "offline", received, stats };
+      return { status: "offline", received, stats, cutoverFinished };
     }
     // 403: the server does not know this device yet, which is normal before the first subscribe.
-    return { status: "unavailable", received, stats };
+    return { status: "unavailable", received, stats, cutoverFinished };
   }
-  return { status: "ok", received, stats };
+  return { status: "ok", received, stats, cutoverFinished };
 }
 
 /**
@@ -562,6 +559,12 @@ async function saveMessages(messages: InboxMessage[]): Promise<{ saved: AlertRec
 }
 
 export function describeError(error: unknown): string {
+  if (error instanceof V2Error) {
+    return v2ErrorText(error, "scan");
+  }
+  if (error instanceof CutoverPendingError) {
+    return t(CUTOVER_PENDING);
+  }
   if (error instanceof ApiError) {
     if (error.status === 409 && error.detail === "code_in_use") {
       return t("This code is already in use.");
