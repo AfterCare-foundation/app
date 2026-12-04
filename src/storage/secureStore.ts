@@ -10,10 +10,12 @@
 //   alert.<id>             AlertRecord JSON
 //   sent.index             comma-separated sent-log ids, newest last
 //   sent.<id>              SentRecord JSON (when and what, never to whom)
+//   install.secret         32 random bytes, hex. Created once; every v2 slot secret and own seal key derives from it
+//   v2pk.<et_hash>         the partner's seal key for that card, 64 hex. Outside CardRecord on purpose
+//   usage.flags            which usage flags were already sent (UTC day, UTC month, new_install)
+//   cutover.v2             progress of the one-time move off v1 (routing.ts)
 
-import * as SecureStore from "expo-secure-store";
 import type { TestCheck, TestResult } from "../testRules";
-import { Platform } from "react-native";
 
 import {
   credentialHex,
@@ -21,12 +23,47 @@ import {
   pushIdHash,
   type Platform as ApiPlatform,
 } from "../crypto/contract";
+import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { bytesToBase64, base64ToBytes } from "../crypto/encoding";
 import { MAX_RETEST_DELAY_MS } from "../advice";
 import { randomCredential, randomDelayMs, randomUuid } from "../crypto/random";
 
-const OPTIONS: SecureStore.SecureStoreOptions = {
-  keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+/** Where records are kept. The default is the OS keystore; tests swap in a Map. */
+export interface StoreBackend {
+  getItem(key: string): Promise<string | null>;
+  setItem(key: string, value: string): Promise<void>;
+  deleteItem(key: string): Promise<void>;
+}
+
+let nativeBackend: StoreBackend | null = null;
+let testBackend: StoreBackend | null = null;
+
+function native(): StoreBackend {
+  if (!nativeBackend) {
+    // Loaded here so the unit tests (plain Node) can import this file.
+    const SecureStore = require("expo-secure-store") as typeof import("expo-secure-store");
+    const options: import("expo-secure-store").SecureStoreOptions = {
+      keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+    };
+    nativeBackend = {
+      getItem: (key) => SecureStore.getItemAsync(key, options),
+      setItem: (key, value) => SecureStore.setItemAsync(key, value, options),
+      deleteItem: (key) => SecureStore.deleteItemAsync(key, options),
+    };
+  }
+  return nativeBackend;
+}
+
+/** Tests only: `null` restores the OS keystore. Also forgets the remembered install secret. */
+export function setStoreBackendForTesting(backend: StoreBackend | null): void {
+  testBackend = backend;
+  installSecret = null;
+}
+
+const store = {
+  getItem: (key: string) => (testBackend ?? native()).getItem(key),
+  setItem: (key: string, value: string) => (testBackend ?? native()).setItem(key, value),
+  deleteItem: (key: string) => (testBackend ?? native()).deleteItem(key),
 };
 
 const KEY_DEVICE = "device";
@@ -57,6 +94,10 @@ export interface CardRecord {
   /** Every infection this contact was already told about. */
   notifiedStis: string[];
   lastPushed: number | null;
+  /** From the last v2 inbox pull: someone else is on this card. Absent until the first pull. */
+  connected?: boolean;
+  /** A single-card inbox probe answered 403: the slot is gone. Cleared by scanning the card again. */
+  expiredAt?: string;
 }
 
 export interface AlertRecord {
@@ -64,6 +105,8 @@ export interface AlertRecord {
   receivedAt: string;
   alert: string;
   enc: string;
+  /** The message id inside the plaintext (v2 and v1.5 messages). Used with `sti` to drop repeats. */
+  messageId?: string;
   /** Card that decrypted it, or null when no local token fits. */
   etHash: string | null;
   sti: string | null;
@@ -95,7 +138,7 @@ export interface SentRecord {
 }
 
 async function readJson<T>(key: string): Promise<T | null> {
-  const raw = await SecureStore.getItemAsync(key, OPTIONS);
+  const raw = await store.getItem(key);
   if (raw === null) {
     return null;
   }
@@ -107,21 +150,22 @@ async function readJson<T>(key: string): Promise<T | null> {
 }
 
 async function writeJson(key: string, value: unknown): Promise<void> {
-  await SecureStore.setItemAsync(key, JSON.stringify(value), OPTIONS);
+  await store.setItem(key, JSON.stringify(value));
 }
 
 async function readIndex(key: string): Promise<string[]> {
-  const raw = await SecureStore.getItemAsync(key, OPTIONS);
+  const raw = await store.getItem(key);
   return raw ? raw.split(",").filter(Boolean) : [];
 }
 
 async function writeIndex(key: string, ids: string[]): Promise<void> {
-  await SecureStore.setItemAsync(key, ids.join(","), OPTIONS);
+  await store.setItem(key, ids.join(","));
 }
 
 function apiPlatform(): ApiPlatform {
   // The server accepts only ios or android. Web and others map to ios so
   // local development on a Mac still talks to the API.
+  const { Platform } = require("react-native") as typeof import("react-native");
   return Platform.OS === "android" ? "android" : "ios";
 }
 
@@ -142,6 +186,111 @@ export async function loadOrCreateDevice(): Promise<DeviceIdentity> {
   };
   await writeJson(KEY_DEVICE, identity);
   return identity;
+}
+
+/** The stored identity, or null. Unlike `loadOrCreateDevice` it never creates one. */
+export async function loadStoredDevice(): Promise<DeviceIdentity | null> {
+  return readJson<DeviceIdentity>(KEY_DEVICE);
+}
+
+const KEY_INSTALL_SECRET = "install.secret";
+let installSecret: Promise<Uint8Array> | null = null;
+
+/**
+ * The install secret, created once. One in-flight promise is shared, so two callers never make
+ * two secrets (that would orphan every card joined with the first). Only success is remembered.
+ * A read that throws (Keychain locked) throws: a secret is created only when the read says "none".
+ */
+export function loadOrCreateInstallSecret(): Promise<Uint8Array> {
+  if (!installSecret) {
+    const attempt = (async () => {
+      const raw = await store.getItem(KEY_INSTALL_SECRET);
+      if (raw !== null) {
+        if (!/^[0-9a-f]{64}$/.test(raw)) {
+          throw new Error("Stored install secret is unreadable");
+        }
+        return hexToBytes(raw);
+      }
+      const fresh = randomCredential();
+      await store.setItem(KEY_INSTALL_SECRET, bytesToHex(fresh));
+      return fresh;
+    })();
+    installSecret = attempt;
+    attempt.catch(() => {
+      if (installSecret === attempt) {
+        installSecret = null;
+      }
+    });
+  }
+  return installSecret;
+}
+
+/** The partner's seal key for one card, kept apart from the card record. */
+export async function savePartnerKey(hash: string, key: Uint8Array): Promise<void> {
+  await store.setItem(`v2pk.${hash}`, bytesToHex(key));
+}
+
+export async function loadPartnerKey(hash: string): Promise<Uint8Array | null> {
+  const raw = await store.getItem(`v2pk.${hash}`);
+  return raw !== null && /^[0-9a-f]{64}$/.test(raw) ? hexToBytes(raw) : null;
+}
+
+export async function deletePartnerKey(hash: string): Promise<void> {
+  await store.deleteItem(`v2pk.${hash}`);
+}
+
+export interface UsageFlags {
+  /** UTC day (YYYY-MM-DD) `first_open_today` last went out in a request that succeeded. */
+  day: string | null;
+  /** UTC month (YYYY-MM), same for `first_open_this_month`. */
+  month: string | null;
+  /** "due": the next join says `new_install`. "never": this install had v1 data, so it is not new. */
+  newInstall: "due" | "sent" | "never";
+}
+
+const KEY_USAGE = "usage.flags";
+
+export async function loadUsageFlags(): Promise<UsageFlags> {
+  const raw = await readJson<Partial<UsageFlags>>(KEY_USAGE);
+  return {
+    day: typeof raw?.day === "string" ? raw.day : null,
+    month: typeof raw?.month === "string" ? raw.month : null,
+    newInstall: raw?.newInstall === "sent" || raw?.newInstall === "never" ? raw.newInstall : "due",
+  };
+}
+
+export async function saveUsageFlags(flags: UsageFlags): Promise<void> {
+  await writeJson(KEY_USAGE, flags);
+}
+
+export type CutoverStep = "pull" | "delete" | "local" | "done";
+
+/** `step` is the last step finished. `notice` is true while the "scan again" notice is still owed. */
+export interface CutoverState {
+  step: CutoverStep;
+  notice: boolean;
+}
+
+const KEY_CUTOVER = "cutover.v2";
+
+export async function loadCutover(): Promise<CutoverState | null> {
+  const raw = await readJson<Partial<CutoverState>>(KEY_CUTOVER);
+  if (raw?.step === "pull" || raw?.step === "delete" || raw?.step === "local" || raw?.step === "done") {
+    return { step: raw.step, notice: raw.notice === true };
+  }
+  return null;
+}
+
+export async function saveCutover(state: CutoverState): Promise<void> {
+  await writeJson(KEY_CUTOVER, state);
+}
+
+/** Cutover step 3: v1 cards and the v1 identity go. Alerts, tests, the sent log and settings stay. */
+export async function deleteV1Cards(): Promise<void> {
+  const cards = await readIndex(KEY_CARDS);
+  await Promise.all(cards.map((id) => store.deleteItem(`card.${id}`)));
+  await store.deleteItem(KEY_CARDS);
+  await store.deleteItem(KEY_DEVICE);
 }
 
 /** Saves the identity again, after its push token was replaced on the server. */
@@ -238,7 +387,7 @@ export async function saveAlert(
 export async function deleteAlert(id: string): Promise<void> {
   const ids = await readIndex(KEY_ALERTS);
   await writeIndex(KEY_ALERTS, ids.filter((x) => x !== id));
-  await SecureStore.deleteItemAsync(`alert.${id}`, OPTIONS);
+  await store.deleteItem(`alert.${id}`);
 }
 
 export async function acknowledgeAlert(id: string): Promise<AlertRecord | null> {
@@ -342,7 +491,7 @@ export async function saveTest(sti: string, result: TestResult, testedAt: string
 /** "Delete my test results": for a wrong entry. Alerts keep what a test already said about them. */
 export async function deleteTests(): Promise<void> {
   const ids = await readIndex(KEY_TESTS);
-  await Promise.all(ids.map((id) => SecureStore.deleteItemAsync(`test.${id}`, OPTIONS)));
+  await Promise.all(ids.map((id) => store.deleteItem(`test.${id}`)));
   await writeIndex(KEY_TESTS, []);
 }
 
@@ -353,46 +502,47 @@ export async function clearLocalData(): Promise<void> {
   const sent = await readIndex(KEY_SENT);
   const tests = await readIndex(KEY_TESTS);
   await Promise.all([
-    ...cards.map((id) => SecureStore.deleteItemAsync(`card.${id}`, OPTIONS)),
-    ...alerts.map((id) => SecureStore.deleteItemAsync(`alert.${id}`, OPTIONS)),
-    ...sent.map((id) => SecureStore.deleteItemAsync(`sent.${id}`, OPTIONS)),
-    ...tests.map((id) => SecureStore.deleteItemAsync(`test.${id}`, OPTIONS)),
+    ...cards.map((id) => store.deleteItem(`card.${id}`)),
+    ...cards.map((id) => store.deleteItem(`v2pk.${id}`)),
+    ...alerts.map((id) => store.deleteItem(`alert.${id}`)),
+    ...sent.map((id) => store.deleteItem(`sent.${id}`)),
+    ...tests.map((id) => store.deleteItem(`test.${id}`)),
   ]);
-  await SecureStore.deleteItemAsync(KEY_CARDS, OPTIONS);
-  await SecureStore.deleteItemAsync(KEY_ALERTS, OPTIONS);
-  await SecureStore.deleteItemAsync(KEY_SENT, OPTIONS);
-  await SecureStore.deleteItemAsync(KEY_TESTS, OPTIONS);
-  await SecureStore.deleteItemAsync(KEY_DEVICE, OPTIONS);
-  await SecureStore.deleteItemAsync(KEY_ICON, OPTIONS);
-  await SecureStore.deleteItemAsync(KEY_LANGUAGE, OPTIONS);
-  await SecureStore.deleteItemAsync(KEY_FINDER_DISMISSED, OPTIONS);
+  await store.deleteItem(KEY_CARDS);
+  await store.deleteItem(KEY_ALERTS);
+  await store.deleteItem(KEY_SENT);
+  await store.deleteItem(KEY_TESTS);
+  await store.deleteItem(KEY_DEVICE);
+  await store.deleteItem(KEY_ICON);
+  await store.deleteItem(KEY_LANGUAGE);
+  await store.deleteItem(KEY_FINDER_DISMISSED);
 }
 
 const KEY_WIPE_PENDING = "wipe.pending";
 
 /** Written before "Delete my data" starts, removed when it is done, so an interrupted run is finished at the next launch. */
 export async function setWipePending(): Promise<void> {
-  await SecureStore.setItemAsync(KEY_WIPE_PENDING, "1", OPTIONS);
+  await store.setItem(KEY_WIPE_PENDING, "1");
 }
 
 export async function clearWipePending(): Promise<void> {
-  await SecureStore.deleteItemAsync(KEY_WIPE_PENDING, OPTIONS);
+  await store.deleteItem(KEY_WIPE_PENDING);
 }
 
 export async function isWipePending(): Promise<boolean> {
-  return (await SecureStore.getItemAsync(KEY_WIPE_PENDING, OPTIONS)) !== null;
+  return (await store.getItem(KEY_WIPE_PENDING)) !== null;
 }
 
 const KEY_LANGUAGE = "settings.language";
 
 /** The language the user picked in Settings; "auto" follows the phone. */
 export async function loadLanguageChoice(): Promise<"auto" | "en" | "de"> {
-  const raw = await SecureStore.getItemAsync(KEY_LANGUAGE, OPTIONS);
+  const raw = await store.getItem(KEY_LANGUAGE);
   return raw === "en" || raw === "de" ? raw : "auto";
 }
 
 export async function saveLanguageChoice(choice: "auto" | "en" | "de"): Promise<void> {
-  await SecureStore.setItemAsync(KEY_LANGUAGE, choice, OPTIONS);
+  await store.setItem(KEY_LANGUAGE, choice);
 }
 
 export type AppIconChoice = "playful" | "discreet";
@@ -400,12 +550,12 @@ const KEY_ICON = "settings.icon";
 
 /** The icon the user picked. The OS holds the real state; this is what Expo Go (no icon switching) remembers. */
 export async function loadIconChoice(): Promise<AppIconChoice> {
-  const raw = await SecureStore.getItemAsync(KEY_ICON, OPTIONS);
+  const raw = await store.getItem(KEY_ICON);
   return raw === "discreet" ? "discreet" : "playful";
 }
 
 export async function saveIconChoice(choice: AppIconChoice): Promise<void> {
-  await SecureStore.setItemAsync(KEY_ICON, choice, OPTIONS);
+  await store.setItem(KEY_ICON, choice);
 }
 
 /** No longer written: the "Need a test?" block cannot be dismissed. Still wiped, for installs that stored it. */

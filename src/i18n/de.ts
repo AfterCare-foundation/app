@@ -209,6 +209,15 @@ export const de: Record<string, string> = {
     "Deine Partner*innen wurden benachrichtigt. Danke, dass du dich um sie kümmerst.",
   "This code is already in use.": "Dieser Code wird bereits verwendet.",
   "This notification was already sent.": "Diese Benachrichtigung wurde schon gesendet.",
+  // draft, Q4: error copy kept in src/errorCopy.ts
+  "AfterCare is busy right now. Try again in an hour.": "AfterCare ist gerade ausgelastet. Versuche es in einer Stunde noch einmal.",
+  "No connection. Check your internet and try again.": "Keine Verbindung. Prüfe dein Internet und versuche es noch einmal.",
+  "Some of your connections have expired and could not be told.":
+    "Einige deiner Verbindungen sind abgelaufen und konnten nicht benachrichtigt werden.",
+  "AfterCare has been updated. Please scan your connection cards again.":
+    "AfterCare wurde aktualisiert. Bitte scanne deine Verbindungskarten noch einmal.",
+  "AfterCare is finishing an update. Connect to the internet and try again.":
+    "AfterCare schließt gerade ein Update ab. Verbinde dich mit dem Internet und versuche es noch einmal.",
   "The server does not recognise this phone. Delete the app and install it again.":
     "Der Server erkennt dieses Handy nicht. Lösche die App und installiere sie neu.",
   "Your contacts could not be reached. Their connections may have expired.":

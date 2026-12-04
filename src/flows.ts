@@ -1,15 +1,25 @@
-// The three things this version does: subscribe to a card, notify one card,
-// and pull the development inbox. Screens call these and render the result.
+// What the screens call: join a card (v2), notify contacts (still v1, Chunk 6), pull the v2
+// inbox, and "Delete my data" (still v1, Chunk 8). The v2 work lives in routing.ts.
 
 import { getLang, t } from "./i18n";
-import { ApiError, confirmInbox, deleteDevice, fetchInbox, notify, subscribe, updatePushId, type InboxMessage } from "./api/client";
+import { ApiError, V2Error, deleteDevice, notify, subscribe, updatePushId } from "./api/client";
 import { ADVICE, retestDueStage } from "./advice";
+import {
+  CutoverPendingError,
+  genericAlert,
+  joinCard,
+  pullInboxV2,
+  type InboxPull,
+  type InboxStatus,
+  type PullStats,
+} from "./routing";
+import { CUTOVER_PENDING, v2ErrorText } from "./errorCopy";
 import { contactBeforePositive } from "./alertRules";
 import { coverage, isCovered, judgeEntry, testCheck, windowPassed, type TestResult } from "./testRules";
 import { requestPushToken } from "./push";
 import { cancelRetestReminder } from "./reminders";
 import { UNSPECIFIED_STI } from "./sti";
-import { decryptAlertWithKey, encryptAlert, encryptionKey, etHash, parseConnectInput, pushIdHash } from "./crypto/contract";
+import { encryptAlert, pushIdHash } from "./crypto/contract";
 import { randomMessageId, randomNonce, randomUuid } from "./crypto/random";
 import {
   cardToken,
@@ -29,7 +39,6 @@ import {
   setWipePending,
   clearWipePending,
   isWipePending,
-  saveCard,
   saveDevice,
   updateCard,
   type AlertRecord,
@@ -39,24 +48,11 @@ import {
 
 export { ApiError };
 
-/** Scan or paste -> parse -> POST /subscribe -> store the card. */
+/** Scan or paste -> join the card on v2 -> store it (see `joinCard`). */
 export async function subscribeToCard(device: DeviceIdentity, scanned: string): Promise<CardRecord> {
-  const token = parseConnectInput(scanned);
-  const hash = etHash(token);
-  // First contact is the moment to ask for notification permission, so subscribe with the real token.
+  // First contact is the moment to ask for notification permission, so seal the real token.
   const current = await syncPushToken(device, (await requestPushToken(true)) ?? device.pushToken);
-  await subscribe({
-    et_hash: hash,
-    push_id_hash: current.pushIdHash,
-    push_token: current.pushToken,
-    platform: current.platform,
-    device_credential: current.credentialHex,
-    lang: getLang(),
-  });
-  if (!current.subscribedAt) {
-    await saveDevice({ ...(await loadOrCreateDevice()), subscribedAt: new Date().toISOString() });
-  }
-  return saveCard(token);
+  return joinCard(scanned, { pushToken: current.pushToken, platform: current.platform, lang: getLang() });
 }
 
 /**
@@ -435,133 +431,24 @@ export async function syncLanguage(device: DeviceIdentity): Promise<void> {
   }
 }
 
-export type InboxStatus = "ok" | "unavailable" | "offline";
-
-/** What the last mailbox fetch did, for the developer panel. No message contents. */
-export interface PullStats {
-  at: string;
-  /** Messages the server returned. */
-  fetched: number;
-  /** Messages no stored card could open. They stay on the server. */
-  unreadable: number;
-  /** Messages saved as new alerts. */
-  saved: number;
-  /** Messages the server was told to delete. */
-  confirmed: number;
-}
-
-export interface InboxPull {
-  status: InboxStatus;
-  received: AlertRecord[];
-  stats: PullStats;
-}
-
-const genericAlert = () => t("You have a new message. Open the app to read it.");
-const INBOX_PAGE = 200;
-const MAX_ROUNDS = 10;
-
-let pulling: Promise<unknown> = Promise.resolve();
+export type { InboxPull, InboxStatus, PullStats };
 
 /**
- * Fetches the server's mailbox, saves what a stored card can open, and only then confirms those
- * messages so the server deletes them. A message no card opens stays on the server (it is
- * dropped there after 7 days) and comes back on the next fetch. Pushes only wake the app, so
- * this runs on every app open, on a push, and on a timer when real push is not available.
- * Calls run one at a time.
+ * Fetches the v2 mailbox, saves what a stored card can open, then confirms it. Pushes only wake
+ * the app, so this runs on every app open, on a push, and on a timer when real push is not
+ * available. The work and its ordering rules live in `routing.pullInboxV2`.
  */
-export function pullInbox(device: DeviceIdentity): Promise<InboxPull> {
-  const run = pulling.then(() => pullInboxNow(device));
-  pulling = run.catch(() => undefined);
-  return run;
-}
-
-async function pullInboxNow(device: DeviceIdentity): Promise<InboxPull> {
-  const request = { push_id_hash: device.pushIdHash, device_credential: device.credentialHex };
-  const received: AlertRecord[] = [];
-  const stats: PullStats = { at: new Date().toISOString(), fetched: 0, unreadable: 0, saved: 0, confirmed: 0 };
-  try {
-    for (let round = 0; round < MAX_ROUNDS; round += 1) {
-      const { notifications } = await fetchInbox(request);
-      if (notifications.length === 0) {
-        break;
-      }
-      const { saved, confirmIds } = await saveMessages(notifications);
-      received.push(...saved);
-      stats.fetched += notifications.length;
-      stats.saved += saved.length;
-      stats.unreadable += notifications.length - confirmIds.length;
-      if (confirmIds.length > 0) {
-        await confirmInbox({ ...request, ids: confirmIds });
-        stats.confirmed += confirmIds.length;
-      }
-      // A full page means there may be more. If nothing could be confirmed, asking again
-      // would return the same page.
-      if (notifications.length < INBOX_PAGE || confirmIds.length === 0) {
-        break;
-      }
-    }
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 0) {
-      return { status: "offline", received, stats };
-    }
-    // 403: the server does not know this device yet, which is normal before the first subscribe.
-    return { status: "unavailable", received, stats };
-  }
-  return { status: "ok", received, stats };
-}
-
-/**
- * Tries every stored card token on each message. A message that is already saved (a confirm that
- * failed earlier) is confirmed again without saving twice. Several contacts reporting the same
- * infection (or one person reaching you through several cards) become one alert; different infections stay separate.
- */
-async function saveMessages(messages: InboxMessage[]): Promise<{ saved: AlertRecord[]; confirmIds: string[] }> {
-  // One key derivation per card for the whole batch, not one per attempt.
-  const keyed = (await listCards()).map((card) => ({ card, key: encryptionKey(cardToken(card)) }));
-  const known = await listAlerts();
-  const sent = await listSent();
-  const tests = await listTests();
-  const saved: AlertRecord[] = [];
-  const confirmIds: string[] = [];
-  for (const message of messages) {
-    let match: { etHash: string; stis: string[] } | null = null;
-    for (const { card, key } of keyed) {
-      try {
-        match = { etHash: card.etHash, stis: decryptAlertWithKey(key, message.enc).sti };
-        break;
-      } catch {
-        // Not this card.
-      }
-    }
-    if (!match) {
-      continue;
-    }
-    // One alert per infection in the message, so every rule that works per infection stays as it was.
-    for (const sti of match.stis) {
-      if (known.some((a) => (a.enc === message.enc && a.sti === sti) || (a.sti === sti && !a.acknowledgedAt))) {
-        continue;
-      }
-      const scannedAt = keyed.find((k) => k.card.etHash === match.etHash)?.card.scannedAt ?? null;
-      const noAction = contactBeforePositive(sti, scannedAt, sent);
-      // Judged once, on arrival, against the tests stored now.
-      const found = coverage(sti, scannedAt, tests);
-      const record = await saveAlert({
-        alert: genericAlert(),
-        enc: message.enc,
-        etHash: match.etHash,
-        sti,
-        ...(noAction ? { noAction } : {}),
-        ...(found.kind !== "none" ? { testCheck: testCheck(found, found.testedAt) } : {}),
-      });
-      saved.push(record);
-      known.push(record);
-    }
-    confirmIds.push(message.id);
-  }
-  return { saved, confirmIds };
+export function pullInbox(): Promise<InboxPull> {
+  return pullInboxV2();
 }
 
 export function describeError(error: unknown): string {
+  if (error instanceof V2Error) {
+    return v2ErrorText(error, "scan");
+  }
+  if (error instanceof CutoverPendingError) {
+    return t(CUTOVER_PENDING);
+  }
   if (error instanceof ApiError) {
     if (error.status === 409 && error.detail === "code_in_use") {
       return t("This code is already in use.");

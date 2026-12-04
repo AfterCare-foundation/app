@@ -1,6 +1,6 @@
 # App switch to v2.1 routing — plan
 
-Status: **Chunk 1 built (keys, seals, vectors; not wired). Chunk 2's API client built (typed `/v2` calls and `V2Error`, not called by the app).** Written 2026-11-06 against `backend/docs/CRYPTO.md` §4
+Status: **Chunk 1 built (keys, seals, vectors; not wired). Chunk 2's API client built (typed `/v2` calls and `V2Error`). Chunks 3–5 built (local data, the cutover from v1, scan and inbox on v2); next: 6 (except the Q5 retry), 7, 8. Not for testers until Chunks 6 and 8.** Written 2026-11-06 against `backend/docs/CRYPTO.md` §4
 (server side done and unpushed on backend `main`: `/v2/slots`, `/v2/slots/reseal`,
 `/v2/notify`, `/v2/inbox`, `/v2/inbox/confirm`, `/v2/forget`). App baseline: `752ceff`
 (fix-plan step 1.5: v2 padded messages, reader accepts v1 and v2).
@@ -21,9 +21,9 @@ The v2 build makes no v1 calls except a one-time cutover step (Chunk 3), so the 
 v1 and v2 at the same time. This drops the per-card migration, its pacing (old Q6) and the
 moved-card lifetime question (old Q7), and answers Q1.
 
-**Built:** Chunk 1 and the API-client half of Chunk 2. **Waiting for the founders:** user-facing
-error copy (Q3 tone, Q4 wording) and the retry limit for a pending send (Q5). **Can go next:**
-Chunks 3–5, 7 and 8; Chunk 6 except its retry policy.
+**Built:** Chunks 1–5 (Chunk 2 is the API client). **Waiting for the founders:** user-facing
+error copy (Q3 tone, Q4 wording; draft strings live in `src/errorCopy.ts`) and the retry limit for
+a pending send (Q5). **Can go next:** Chunks 7 and 8; Chunk 6 except its retry policy.
 
 ## How to run this plan
 
@@ -202,6 +202,30 @@ posts cards to `/v2/keys/confirm` and returns `{status: "ok"}`.
 does not. Re-scan after an Android reinstall therefore makes a new secret and gets 409. Android
 isn't shipped yet; listed as Q8 and a Check, not designed around.
 
+**Gate 3 (built, 2026-11-11):** what turned out different:
+- `secureStore.ts` loads `expo-secure-store` and `react-native` lazily and routes every read and
+  write through one backend. `setStoreBackendForTesting` swaps in a Map; the ForTesting guard
+  allows that one name in that one file and asserts it is defined there. `randomUuid` builds a v4
+  UUID from the test random source when one is set. Shared harness: `test/support.ts`.
+- `loadOrCreateDevice` still needs `react-native` (for the platform), so tests build a
+  `DeviceIdentity` by hand. `routing.ts` never calls it.
+- `src/routing.ts` holds the cutover and, later, join and inbox. One queue (`serial`) runs them
+  one at a time, so the usage flags, card fields and the marker never see a lost update.
+  `flows.ts` can't load under Node (it imports `push.ts`), so the Node-safe flows live in
+  `routing.ts` and `flows.ts` re-exports its types.
+- `cutover.v2` holds the step still to run: `pull` → `delete` → `local` → `done`, plus `notice`.
+  Starting it with v1 data sets `newInstall: "never"`, so an update never counts as a new install
+  (Q2). `takeCutoverNotice()` returns true once, even when a later inbox pull finished the cutover.
+  `App.tsx` runs `runCutover()` before `loadOrCreateDevice()`.
+- While a cutover is pending, `syncPushToken` and `syncLanguage` may still call v1
+  `/update-push-id` (the device still has `subscribedAt`). That keeps v1 delivery alive until the
+  last pull. After the cutover the identity is gone and they never call v1. Chunks 7 and 9 replace them.
+- `clearLocalData` now removes `v2pk.*` for indexed cards, but not `install.secret`,
+  `usage.flags` or `cutover.v2`: deleting the secret before `/v2/forget` would leave slots on the
+  server for 180 days. Chunk 8 owns that order.
+- The v1 `saveMessages` copy stayed in `flows.ts` through the Chunk 3 and 4 commits (the edit
+  hook refused its removal twice); Chunk 5 removed it with the v1 pull.
+
 ---
 
 ## Chunk 4 — Scan → `/v2/slots`
@@ -219,7 +243,22 @@ normal 200 (sealed push replaced, expiry not extended).
 | Save the card before the server answered | A 409 card would sit on the phone as a contact that can never send | Save after 200, as today |
 | Re-scan as a way to refresh the push token | Expiry isn't extended, and reseal is the documented path | Reseal (Chunk 7) |
 
-**Gate 4:** to be written after building.
+**Gate 4 (built, 2026-11-11):** what turned out different:
+- The work is `routing.joinCard(scanned, {pushToken, platform, lang})`, run inside the queue; it
+  checks the cutover first and throws `CutoverPendingError` while it is pending. `flows.subscribeToCard`
+  keeps only the push permission and `syncPushToken`, then calls it. Reason: `flows.ts` can't load
+  under Node, so the real join is testable only in `routing.ts`.
+- `subscribeToCard` no longer calls v1 `/subscribe` and no longer sets `subscribedAt`, so after
+  the cutover `syncPushToken` and `syncLanguage` never call v1.
+- `new_install` is the `usage.flags` field `newInstall` (`due` / `sent` / `never`), spent only after
+  a 200. A phone with v1 data gets `never` at the cutover (Q2).
+- A re-scan clears `expiredAt` (the join made a live slot again).
+- The install secret is created by the first join, never by a failed read: a Keychain read that
+  throws fails that join and the next one tries again.
+- A push-token or language change does not reach v2 until Chunk 7. Until then a scan seals the
+  token current at that moment, and a later token change leaves the sealed address stale.
+- Tests: `test/scan_v2.test.ts` (409 stores no card, one install secret for two joins, key box
+  opens to the own seal key, the box key does not open the push seal, `new_install` once).
 
 ---
 
@@ -249,9 +288,38 @@ The v1 inbox is pulled only once, in the cutover (Chunk 3); `pullInbox` calls `/
 | Confirm a box that didn't open | The partner key is gone from the server and nothing is stored | Don't store or confirm; dev-log the code only |
 | Ignore a box seen again | A stale key stays after a re-share | Overwrite the stored key and confirm again |
 | Confirm all cards that had a box in one request | Lines this phone's cards up in a backup (the §4.4 reason for one card per request) | One card per `/v2/keys/confirm` |
+| Run the v2 inbox while v1 cards are stored | The v2 server answers 403 for every v1 card, so all are marked expired | Pull only after the cutover is done; a pending cutover answers `offline` with no `/v2` call |
+| Scan and pull write shared state (flags, cards, marker) in parallel | Lost updates: a probe marks a card expired just after a re-scan cleared it, or a flag write erases `newInstall` | One queue in `routing.ts` for cutover, join and pull |
 
 **Gate 5 (folded in now):** `connected` is the only per-card delivery signal v2 gives (the
 notify response is counts only). Chunk 6 uses it.
+
+**Gate 5 (built, 2026-11-11):** what turned out different:
+- **This build is not for testers.** Notify still calls v1 `/notify` with a v1 identity the
+  cutover deletes, so Notify fails until Chunk 6. "Delete my data" still runs the v1 `DELETE` and
+  forgets no v2 card until Chunk 8 (and `clearLocalData` keeps `install.secret`, by design).
+- `pullInboxV2` is in `routing.ts`, inside the queue; `flows.pullInbox()` takes no argument now
+  and the v1 pull and the `pulling` chain are gone. `InboxPull.cutoverFinished` makes `App.tsx`
+  reload and show the notice through `takeCutoverNotice()` (once).
+- The alert field for the message id is `messageId` (the card said `msgId`). Dedupe: same
+  `messageId` and STI, then same `enc` and STI, then an unread alert with the same STI.
+- A pending cutover answers `offline` and makes no `/v2` call.
+- Over 100 cards: groups of 100, each with its own request, confirm and (after a 403) probes.
+  Flags go on the first group's request only and are saved as soon as the flag-bearing
+  `/v2/inbox` request (the first call, or the retry after probes) answers 200, before key boxes,
+  confirms or further pages. If no such request succeeds (for example every card is 403), the
+  flags stay due.
+- 403 rule: probe each card alone (no flags), mark only those that answer 403, then retry the
+  group once. A network error during probes marks nothing. If no probe finds a card, the pull
+  is `unavailable`.
+- A key box is processed in the first response of a group only. A write failure for the key, or
+  a box that does not open, skips the confirm; the server keeps the box and sends it again.
+  A failed key confirm, network included, is dev-logged (code only) and the pull carries on to
+  save and confirm the messages.
+- `PullStats` gained `keysStored` and `keysUnreadable` (counts).
+- Known limit: the pull stops at the first failing group; groups after it wait for the next pull.
+- Tests: `test/inbox_v2.test.ts` (store-then-confirm order, one card per confirm, unopened box,
+  re-sent box, one 403 card, usage flags per day and month, dedupe, 101 cards, pull racing a scan).
 
 ---
 
@@ -349,7 +417,8 @@ A v2 sender can't reach a tester still on an old build (no slot, nothing stored,
 That's acceptable only because every tester updates (decision above); tell testers to update
 and re-scan together.
 
-Release order: server v2 deployed (migrations 008, 009, 010) → v2 build to TestFlight → every
+Release order: server migrations 008, 009, 010 and **011** (`011_v2_key_box.sql`, the key-box
+column) run, **then** the v2 server code is deployed → v2 build to TestFlight → every
 tester updates and re-scans → backend 2.9 removes v1 (the cutover calls then answer 404, which
 is fine) → a later app build deletes the cutover code.
 
