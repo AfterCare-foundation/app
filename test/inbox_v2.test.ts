@@ -364,3 +364,38 @@ async function seedV1Device(): Promise<void> {
     subscribedAt: "2026-10-01T00:00:00.000Z",
   });
 }
+
+test("anti-spam: a fourth message from one card within 24 hours is dropped but confirmed", async () => {
+  const a = await addCard();
+  const b = await addCard();
+  const stis = ["chlamydia", "gonorrhea", "syphilis", "hiv"];
+  server.on(
+    "POST /v2/inbox",
+    reply(
+      [
+        ...stis.map((sti, i) => ({ id: `a${i}`, enc: message(a, sti) })),
+        { id: "b0", enc: message(b, "hiv") },
+      ],
+      [],
+    ),
+  );
+  server.on("POST /v2/inbox/confirm", okConfirm);
+  const pull = await pullInboxV2();
+  const alerts = await listAlerts();
+  assert.equal(alerts.filter((x) => x.etHash === a.hash).length, 3, "card a is capped at 3");
+  assert.equal(alerts.filter((x) => x.etHash === b.hash).length, 1, "another card is not affected");
+  assert.equal(pull.stats.confirmed, 5, "the dropped message is confirmed so it does not come back");
+});
+
+test("anti-spam: the window reopens after 24 hours", async () => {
+  const a = await addCard();
+  server.on("POST /v2/inbox", reply([{ id: "m1", enc: message(a, "chlamydia") }, { id: "m2", enc: message(a, "gonorrhea") }, { id: "m3", enc: message(a, "syphilis") }], []));
+  server.on("POST /v2/inbox/confirm", okConfirm);
+  await pullInboxV2();
+  server.on("POST /v2/inbox", reply([{ id: "m4", enc: message(a, "hiv") }], []));
+  await pullInboxV2();
+  assert.equal((await listAlerts()).length, 3, "still inside the window");
+  server.on("POST /v2/inbox", reply([{ id: "m5", enc: message(a, "hiv") }], []));
+  await pullInboxV2(Date.now() + 25 * 60 * 60 * 1000);
+  assert.equal((await listAlerts()).length, 4, "25 hours later it is shown");
+});

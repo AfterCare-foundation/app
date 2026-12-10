@@ -21,7 +21,7 @@ import {
   type V2Card,
   type V2InboxResponse,
 } from "./api/client";
-import { contactBeforePositive } from "./alertRules";
+import { cardOverLimit, contactBeforePositive } from "./alertRules";
 import { decryptAlertWithKey, encryptionKey, parseConnectInput } from "./crypto/contract";
 import type { AlertPayload, Platform } from "./crypto/contract";
 import { boxKey, decryptMessage, makeKeyBox, msgKey, openKeyBox, ownSealKey, routeId, sealPush, slotSecret } from "./crypto/v2";
@@ -119,6 +119,7 @@ export interface KeyedCard {
 export async function saveMessages(
   messages: readonly InboxMessage[],
   keyed: readonly KeyedCard[],
+  now: number = Date.now(),
 ): Promise<{ saved: AlertRecord[]; confirmIds: string[] }> {
   const known = await listAlerts();
   const sent = await listSent();
@@ -139,6 +140,12 @@ export async function saveMessages(
       continue;
     }
     const { card, payload } = match;
+    // Anti-spam: a card that already showed its share in the last 24 hours is dropped. The message is
+    // still confirmed (below), so the server deletes it and it does not come back.
+    if (cardOverLimit(known, card.etHash, now)) {
+      confirmIds.push(message.id);
+      continue;
+    }
     // One alert per infection in the message, so every rule that works per infection stays as it was.
     for (const sti of payload.sti) {
       const repeat = known.some(
@@ -472,7 +479,7 @@ async function pullGroup(
       return;
     }
     const keyed: KeyedCard[] = alive.map((p) => ({ card: p.card, open: (enc: string) => decryptMessage(p.msg, enc) }));
-    const { saved, confirmIds } = await saveMessages(notifications, keyed);
+    const { saved, confirmIds } = await saveMessages(notifications, keyed, now);
     received.push(...saved);
     stats.fetched += notifications.length;
     stats.saved += saved.length;
