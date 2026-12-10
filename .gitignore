@@ -49,3 +49,4 @@ GoogleService-Info.plist
 
 # Unfixed security findings (see CLAUDE.md)
 notes/private/
+CLAUDE.md
