@@ -4,7 +4,7 @@ Mobile app for [AfterCare](https://after-care.eu/): anonymous STI exposure notif
 
 This repo is the **mobile app** (Expo / React Native / TypeScript). The notification server is a separate repo, [AfterCare backend](https://github.com/AfterCare-foundation/backend). Both are open source under [AGPL-3.0](LICENSE).
 
-**Status:** club (paper card) flow only. In development, not production-ready.
+**Status:** club (paper card) flow only. In development, not production-ready. The app is **part-way through a switch to the v2.1 routing protocol** (plan: `plans/V2_ROUTING_PLAN.md`). Scanning a card and the inbox already use `/v2`. Notify partners, push-token and language sync, and "Delete my data" still use the v1 calls until Chunks 6 to 8 land, and Notify does not work on a v2 install until Chunk 6. **Don't hand this build to testers yet.**
 
 ## What the app does
 
@@ -17,7 +17,18 @@ This repo is the **mobile app** (Expo / React Native / TypeScript). The notifica
 - **To-do** (`src/screens/TodoScreen.tsx`, rules in `src/todo.ts`): one item per exposure that still needs action: an alert you have seen, not marked "No action needed", not covered by a test and not removed. The tab shows a count. An item shows the infection, when the alert arrived (never the contact day) and "Not tested yet" or "Last test: <date>", with "I've been tested recently" while no test has been entered on it. A row says "Not tested yet" ("Retest: not tested yet" when its newest alert is a retest; "Still needs a test" after a test that did not cover it) and when the last alert arrived ("Reminder received <date>" for a retest); tapping it opens the test form. Tapping anywhere on a row does the same as its circle; "Remove from list" is at the bottom of the test form. A covering test takes the row off the list with the tick animation, a too-early negative leaves it there with its date (it takes another, later test), and a positive result offers Notify partners. The row shows the newest stored test for the infection. **Remove** (with a confirmation) closes it without a result and stops its retest reminders. An alert and the retests raised after it are one item.
 - **Test finder**: an alert points to the European Test Finder. The same link is on Info, which is always there.
 
-Keys and connection codes stay on the phone (in the secure store). Only hashes and encrypted payloads are sent to the server. The cryptographic contract is documented in the backend repo (`docs/CRYPTO.md`); the app side is in `src/crypto/`.
+Keys and connection codes stay on the phone (in the secure store). Only hashes and encrypted payloads are sent to the server. The cryptographic contract is documented in the backend repo (`docs/CRYPTO.md`, §4 for v2.1); the app side is in `src/crypto/` (`v2.ts` for v2.1).
+
+### How v2.1 routing works, and why
+
+- **Derived, not stored.** From the card's token and a random per-install secret (`install_secret`, created by the first scan) the phone derives the card's `route_id`, `slot_secret`, message key and key-box key on demand. Only the local card id (`etHash`) and each partner's seal key are stored. *Why:* less secret material at rest, and the server sees a route and a slot instead of the card itself.
+- **Own seal key per card.** The phone seals its push address with its own key for that card and hands the key to its partner once, in a key box locked with a key from the card. The server deletes the box when the partner confirms (`/v2/keys/confirm`, one card per request). *Why:* with the old shared, card-derived seal key, someone holding a card and a copy of the server database could open the partner's push address. Now they can't. The founders decided this on 2026-11-07.
+- **Cutover, not migration.** The first launch of a v2 build on a phone with v1 data does one last v1 inbox pull, tells the server to drop the v1 subscriptions, deletes the v1 cards and identity, and shows "Please scan your connection cards again". Alerts, test results and the sent log are kept. If that step fails offline, it resumes at the next launch and scanning is not offered until it is done. *Why:* the app is only tested internally, so moving v1 cards to v2 would cost a per-card migration, its pacing and a lifetime question for nothing. The app never needs v1 and v2 side by side.
+- **One queue.** Cutover, scan and inbox pull run one at a time in `src/routing.ts`, so the usage flags, cards and cutover marker never see a lost update. *Why:* a scan and a pull racing could mark a just-rescanned card expired or erase the new-install flag.
+- **Store, then confirm.** A partner key is saved before `/v2/keys/confirm`, and messages are saved before `/v2/inbox/confirm`. *Why:* the server deletes on confirm, so a crash in between would lose the key for good.
+- **Usage flags.** `first_open_today`, `first_open_this_month` and `new_install` go on `/v2/inbox` or `/v2/slots` only when due, are saved right after the request that carried them answers 200, and a phone updated from v1 never sends `new_install`. *Why:* the phone does the deduplication, so the stats count installs and days, not opens, and an update doesn't inflate installs.
+- **Expired cards.** If `/v2/inbox` answers 403, the app probes each card alone, marks only the ones that answer 403 as expired and retries. *Why:* one card older than 180 days must not stop every alert.
+- **Error wording** the user sees for `/v2` errors and the cutover is all in `src/errorCopy.ts`, with German in `src/i18n/de.ts`. The founders still decide the wording.
 
 ## Who gets notified
 
@@ -117,7 +128,7 @@ You need two installs (two phones, or a phone and a simulator), one acting as ea
 | --- | --- |
 | `npm start` | Start Metro / Expo dev server |
 | `npm run ios` / `npm run android` | Start and open in a simulator / emulator |
-| `npm test` | Unit tests (crypto contract vectors, notify windows, timing advice) |
+| `npm test` | Unit tests (crypto contract vectors for v1 and v2.1, v2 client, cutover, scan and inbox flows against an in-memory store, notify windows, timing advice) |
 | `npm run typecheck` | TypeScript check for the app and tests |
 
 Run `npm test` and `npm run typecheck` before sending changes.
@@ -128,9 +139,12 @@ Run `npm test` and `npm run typecheck` before sending changes.
 App.tsx            navigation and app-level state
 src/screens/       Home, Add (Scan), Create (Generate), Notify, Tested (last test), To-do, Info, Settings
 src/components/    shared UI (buttons, panels, logo, exposure card)
-src/crypto/        hashing and encryption (must match the backend contract)
+src/crypto/        hashing and encryption (must match the backend contract; v2.ts is v2.1 keys and seals)
 src/storage/       secure on-device storage
-src/api/           server client
+src/api/           server client (v1 calls and the typed /v2 calls)
+src/routing.ts     v2 cutover from v1, join a card, inbox (one queue; loads under plain Node, so it is tested)
+src/errorCopy.ts   every sentence shown for a /v2 error or the cutover
+plans/             V2_ROUTING_PLAN.md: the v2 switch, chunk by chunk, with the reasons
 src/sti.ts         list of infections shown in the app
 src/windows.ts     which contacts to notify, lookback periods and their sources
 src/testRules.ts   whether a recorded test covers an alert (once per alert)
@@ -143,13 +157,13 @@ test/              unit tests
 iOS builds from EAS (`eas build --platform ios --profile testflight`) use real push through `expo-notifications` and the native APNs token (`src/push.ts`). Expo Go and Android keep a stub push token, because real push needs a build with the push entitlement, and ask the server's mailbox on a timer while the app is open. Android (FCM) is not set up. Don't commit Apple or Google credentials.
 
 - **Permission:** iOS asks when the user first scans a code (`subscribeToCard`), not at launch. A short message explains why first, because iOS shows its own prompt only once. If notifications are off for AfterCare, Home shows a banner that opens iOS Settings. It is rechecked when the app comes to the front.
-- **Mailbox:** a push is only a wake-up with generic lock-screen text. The messages wait on the server. The app calls `POST /inbox` when it opens, comes to the front, or a push arrives or is tapped, decrypts each message with the matching card, saves it on the phone, and only then calls `POST /inbox/confirm`. A message no card can open stays on the server (the server keeps them 30 days) and is fetched again. See `pullInbox` in `src/flows.ts`.
+- **Mailbox:** a push is only a wake-up with generic lock-screen text. The messages wait on the server. The app calls `POST /v2/inbox` (all stored cards in one request, in groups of 100) when it opens, comes to the front, or a push arrives or is tapped, decrypts each message with the matching card, saves it on the phone, and only then calls `POST /v2/inbox/confirm`. A message no card can open stays on the server (the server keeps them 30 days) and is fetched again. The same pull stores partner keys from key boxes. See `pullInboxV2` in `src/routing.ts`; `pullInbox` in `src/flows.ts` calls it.
 - **Dismissed pushes:** nothing is lost, because the ciphertext is in the mailbox, not in the push.
 - **HIV helpline:** an open HIV alert shows a "Want to talk to someone?" block above the "Need a test?" block (`HelplineBlock` in `src/components/ExposureCard.tsx`): the Deutsche Aidshilfe number 0180 33 19411, the Berliner Aids-Hilfe 030 19411 and a link to the Gay Health Chat (gayhealthchat.de), with their opening hours. The buttons only open the dialer or the browser; nothing is sent and no location is read. No call costs are written, because they can change; check the numbers and hours against aidshilfe.de and berlin-aidshilfe.de before each release.
 - **Language:** English and German (`src/i18n/`). `t("English text")` looks the text up in `src/i18n/de.ts` and falls back to English; dates use `dayMonth`. A fresh install follows the phone's language; Settings has a Language dropdown (English or Deutsch) whose pick is stored on the phone. The German medical wording must be reviewed by a native speaker with medical knowledge before release. The server picks the language of the lock-screen push from an optional `lang` ("en" or "de") sent with `/subscribe`, `/update-push-id` and, when the language changes, `syncLanguage` in `src/flows.ts` (an update with old and new id equal). The server never returns or logs it.
-- **Token changes:** `syncPushToken` in `src/flows.ts` compares the OS token with the one the server last accepted, at launch and when the OS reports a new one, and calls `POST /update-push-id`. It is skipped until the first successful `/subscribe`. After a reinstall that kept the Keychain (see the reinstall note below), this runs before any `/subscribe`, so the phone moves back into its pairings instead of getting `409 code_in_use`.
-- **Code in use:** a code holds two devices at a time. `409 code_in_use` on a scan is a final answer: the scan screen shows "This code is already in use." and does not send that code again (`refusedRef` in `src/screens/ScanScreen.tsx`).
-- **Re-joining codes:** a dead device keeps its subscriptions until the normal 180 days after the scan (the server only erases the dead push token after 30 days). `/update-push-id` moves them with their original date, so a token change needs no `/subscribe`. The app joins a code again (`resubscribe` in `src/flows.ts`) only when Notify says the server no longer has it (deliberate delete-all, expiry, or a row removed by an older cleanup).
+- **Token changes (still v1, to be replaced by reseal in Chunk 7):** `syncPushToken` in `src/flows.ts` compares the OS token with the one the server last accepted, at launch and when the OS reports a new one, and calls `POST /update-push-id`. After the cutover the phone has no v1 identity, so it never calls v1. Until Chunk 7, a card seals the push token current at the scan, and a later token change leaves the sealed address stale.
+- **Code in use:** a code holds two devices at a time. `409 code_in_use` from `/v2/slots` is a final answer: no card is stored, the scan screen shows "This code is already in use." and does not send that code again (`refusedRef` in `src/screens/ScanScreen.tsx`). A re-scan of a card the phone already holds is a normal 200 and clears its "expired" mark.
+- **Re-joining codes (v1 behaviour, `resubscribe` in `src/flows.ts`, goes with Notify in Chunk 6):** a dead device keeps its subscriptions until the normal 180 days after the scan. The app joins a code again only when Notify says the server no longer has it.
 - **Notify results:** `POST /notify` delivers to the valid contacts and returns `skipped` (`not_subscribed` or `no_recipient`). Only the contacts actually reached are marked as notified. `no_recipient` contacts stay unmarked ("not reached yet"). `not_subscribed` ones are joined again and sent once more in a second campaign (it counts toward the campaign limits, so there is no loop); a code someone else took (`409 code_in_use`) stays out. If nobody is reached, the user is told so ("Nobody has scanned these cards yet…"). Such an attempt still uses the campaign id and one slot of the budget (3 per 24 hours, 6 per 30 days), so a run of empty attempts can end in `429` ("You have reached the limit for notifications for now."). The app neither retries nor suggests it.
 - **Reinstall:** codes live only on the phone. On Android they go with the app; on iOS the Keychain keeps them after the app is deleted (confirmed on TestFlight: to-do item and notifying a scanned partner both worked after a reinstall). A new phone starts fresh (`THIS_DEVICE_ONLY`). The Info FAQ matches this. The app cannot warn before it is deleted. The aim is that codes survive a reinstall on both platforms; a warning is added only if that cannot be done. "Delete my data" in Settings always removes everything.
 

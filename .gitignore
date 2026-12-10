@@ -46,3 +46,6 @@ GoogleService-Info.plist
 
 # Local simulator screenshots
 /attachments/
+
+# Unfixed security findings (see CLAUDE.md)
+notes/private/
