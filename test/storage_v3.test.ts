@@ -13,7 +13,6 @@ import {
   loadMatchDevice,
   loadOrCreateInstallSecret,
   loadOrCreateMatchDevice,
-  loadPartnerKey,
   loadSenderLog,
   loadUsageFlags,
   recordSentCampaign,
@@ -21,10 +20,8 @@ import {
   resetOldDataOnce,
   saveAlert,
   saveCard,
-  saveCutover,
   saveMatchCard,
   saveMatchDevice,
-  savePartnerKey,
   saveSent,
   saveTest,
   saveUsageFlags,
@@ -44,16 +41,20 @@ afterEach(reset);
 const HEX64 = /^[0-9a-f]{64}$/;
 const INBOX = { inboxIdHex: "a".repeat(64), inboxSecretHex: "b".repeat(64) };
 
-/** What a v2 phone held: cards, a partner key, an alert, a test, a sent line, secrets, flags, the marker. */
+/**
+ * What a phone from before v3 held: cards, a partner key, an alert, a test, a sent line, secrets, flags,
+ * the old identity and the cutover marker. The three legacy keys are written raw: nothing writes them any more.
+ */
 async function seedV2(): Promise<string> {
   const card = await saveCard(randomToken());
-  await savePartnerKey(card.etHash, new Uint8Array(32).fill(7));
+  store.data.set(`v2pk.${card.etHash}`, "07".repeat(32));
+  store.data.set("device", JSON.stringify({ credentialHex: "c".repeat(64), pushToken: "stub", pushIdHash: "d".repeat(64) }));
+  store.data.set("cutover.v2", JSON.stringify({ step: "done", notice: false }));
   await saveAlert({ alert: "x", enc: "e", etHash: card.etHash, sti: "hiv" });
   await saveTest("hiv", "negative", "2026-12-01");
   await saveSent("hiv");
   await loadOrCreateInstallSecret();
-  await saveUsageFlags({ day: "2026-12-01", month: "2026-12", newInstall: "sent" });
-  await saveCutover({ step: "done", notice: false });
+  await saveUsageFlags({ day: "2026-12-01", month: "2026-12" });
   return card.etHash;
 }
 
@@ -118,12 +119,11 @@ test("a card moves through paired to done with the partner's address", async () 
   assert.deepEqual(done?.partner, partner);
 });
 
-test("deleting a card removes it and its partner key but keeps the alerts that came through it", async () => {
+test("deleting a card removes it but keeps the alerts that came through it", async () => {
   const hash = await seedV2();
   const other = await saveMatchCard(randomToken(), INBOX);
   await deleteCard(hash);
   assert.equal(await getCard(hash), null);
-  assert.equal(await loadPartnerKey(hash), null);
   assert.deepEqual((await listCards()).map((c) => c.etHash), [other.etHash]);
   assert.equal((await listAlerts()).length, 1);
 });
@@ -139,7 +139,7 @@ test("clearLocalData removes every record and secret and keeps only the sender l
   assert.deepEqual([...store.data.keys()].sort(), ["sender.log"]);
   assert.equal(store.data.get("sender.log"), before);
   assert.equal((await loadSenderLog()).length, 1);
-  assert.equal((await loadUsageFlags()).newInstall, "due", "usage flags are gone");
+  assert.deepEqual(await loadUsageFlags(), { day: null, month: null }, "usage flags are gone");
   assert.equal(await loadMatchDevice(), null);
   assert.equal(await loadLanguageChoice(), "auto");
 });
@@ -156,10 +156,11 @@ test("the reset on a fresh install removes nothing and writes only its marker", 
   assert.deepEqual([...store.data.keys()], ["schema"]);
 });
 
-test("the reset removes v2 data once, and keeps settings and the sender log", async () => {
+test("the reset removes the data of older builds once, including their legacy keys, and keeps settings and the sender log", async () => {
   await seedV2();
   await saveLanguageChoice("de");
   await recordSentCampaign();
+  assert.ok(store.data.has("device") && store.data.has("cutover.v2"));
   assert.equal(await resetOldDataOnce(), true);
   assert.deepEqual([...store.data.keys()].filter((k) => k !== "schema" && k !== "sender.log" && !k.startsWith("settings.")), []);
   assert.equal(await loadLanguageChoice(), "de", "the language setting is kept");

@@ -1,4 +1,4 @@
-// App <-> server crypto contract, v2 messages (v1 still readable).
+// App <-> server crypto contract: the padded alert message (CRYPTO.md section 2) and the card code.
 // Source of truth: backend/docs/CRYPTO.md. Every value here must match it
 // byte for byte or the two phones will not interoperate.
 //
@@ -22,7 +22,7 @@ export const CREDENTIAL_BYTES = 32;
 export const NONCE_BYTES = 12;
 export const TAG_BYTES = 16;
 export const MESSAGE_ID_BYTES = 16;
-/** Every v2 message pads its plaintext to this size so ciphertext length reveals nothing. */
+/** Every message pads its plaintext to this size so ciphertext length reveals nothing. */
 export const PLAINTEXT_BYTES = 256;
 export const PAYLOAD_BYTES = NONCE_BYTES + PLAINTEXT_BYTES + TAG_BYTES;
 export const PAYLOAD_B64_CHARS = Math.ceil(PAYLOAD_BYTES / 3) * 4;
@@ -30,15 +30,13 @@ export const CONNECT_URL_PREFIX = "https://after-care.eu/connect#et=";
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
-const ENC_KEY_LABEL = utf8Encode("aftercare-enc-v1");
-
 export type Platform = "ios" | "android";
 
-/** A decoded message. `id` and `d` are null for legacy v1 messages. */
+/** A decoded message: the plaintext inside the padded, encrypted payload. */
 export interface AlertPayload {
-  v: 1 | 2;
-  id: string | null;
-  d: string | null;
+  v: 2;
+  id: string;
+  d: string;
   sti: string[];
 }
 
@@ -52,23 +50,6 @@ function assertLength(bytes: Uint8Array, expected: number, what: string): void {
 export function etHash(token: Uint8Array): string {
   assertLength(token, TOKEN_BYTES, "TOKEN");
   return bytesToHex(sha256(token));
-}
-
-/** `push_id_hash`: SHA-256 of the UTF-8 push token string, lowercase hex. */
-export function pushIdHash(pushToken: string): string {
-  return bytesToHex(sha256(utf8Encode(pushToken)));
-}
-
-/** `device_credential`: the 32 secret bytes as lowercase hex. */
-export function credentialHex(secret: Uint8Array): string {
-  assertLength(secret, CREDENTIAL_BYTES, "device_credential");
-  return bytesToHex(secret);
-}
-
-/** `enc_key = SHA-256("aftercare-enc-v1" || TOKEN)`. Never `SHA-256(TOKEN)`. */
-export function encryptionKey(token: Uint8Array): Uint8Array {
-  assertLength(token, TOKEN_BYTES, "TOKEN");
-  return sha256(concatBytes(ENC_KEY_LABEL, token));
 }
 
 function assertDate(date: string): void {
@@ -85,7 +66,7 @@ function assertStiList(sti: unknown): asserts sti is string[] {
 }
 
 /**
- * v2 plaintext: UTF-8 JSON with no whitespace, `{"v":2,"id":"...","d":"YYYY-MM-DD","sti":[...]}`,
+ * Message plaintext: UTF-8 JSON with no whitespace, `{"v":2,"id":"...","d":"YYYY-MM-DD","sti":[...]}`,
  * followed by 0x00 bytes up to exactly PLAINTEXT_BYTES. Throws rather than truncating.
  */
 export function alertPlaintext(messageId: Uint8Array, date: string, sti: readonly string[]): Uint8Array {
@@ -132,29 +113,8 @@ export function encryptAlertWithKey(
 }
 
 /**
- * `encrypted_payload` for one card: Base64 of `nonce || ciphertext || tag`, always
- * PAYLOAD_B64_CHARS characters. AES-256-GCM, 12-byte nonce, no AAD. The nonce and message id
- * are passed in so tests are deterministic; callers in the app must supply fresh random bytes
- * for both, and `date` is the UTC send date.
- */
-export function encryptAlert(
-  token: Uint8Array,
-  sti: readonly string[],
-  date: string,
-  messageId: Uint8Array,
-  nonce: Uint8Array,
-): string {
-  return encryptAlertWithKey(encryptionKey(token), sti, date, messageId, nonce);
-}
-
-/** Reverse of `encryptAlert`. Throws if the token is wrong or data is bad. */
-export function decryptAlert(token: Uint8Array, encryptedPayload: string): AlertPayload {
-  return decryptAlertWithKey(encryptionKey(token), encryptedPayload);
-}
-
-/**
- * Same as `decryptAlert` with the key already derived. Trying one message against many cards
- * derives each card's key once and calls this for every attempt.
+ * Opens one message with an already derived key (`msg_key` of the card). Throws for anything that
+ * is not a padded v2 plaintext with a valid id, date and infection list.
  */
 export function decryptAlertWithKey(key: Uint8Array, encryptedPayload: string): AlertPayload {
   const blob = base64ToBytes(encryptedPayload);
@@ -181,10 +141,6 @@ export function decryptAlertWithKey(key: Uint8Array, encryptedPayload: string): 
     assertDate(parsed.d);
     assertStiList(parsed.sti);
     return { v: 2, id: parsed.id, d: parsed.d, sti: parsed.sti };
-  }
-  // Legacy v1 is only accepted unpadded.
-  if (parsed.v === 1 && end === plain.length && typeof parsed.sti === "string") {
-    return { v: 1, id: null, d: null, sti: [parsed.sti] };
   }
   throw new Error("Unexpected alert payload");
 }
@@ -229,9 +185,4 @@ export function parseConnectInput(raw: string): Uint8Array {
     throw new Error("Card code has the wrong length");
   }
   return token;
-}
-
-/** Short label for a card in lists. Never the raw token. */
-export function shortHash(hashHex: string): string {
-  return `${hashHex.slice(0, 4)} ${hashHex.slice(4, 8)} ${hashHex.slice(8, 12)}`;
 }

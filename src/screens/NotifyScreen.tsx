@@ -14,7 +14,7 @@ import { ReportedText, stiTitle } from "../components/ExposureCard";
 import { STI_OPTIONS, UNSPECIFIED_STI, chipText, findSti, stiLabel } from "../sti";
 import { Panel } from "../components/Panel";
 import { describeError, notifyContacts, type NotifyOutcome } from "../flows";
-import { saveTest, type CardRecord, type DeviceIdentity, type TestRecord } from "../storage/secureStore";
+import { saveTest, type CardRecord, type TestRecord } from "../storage/secureStore";
 import { startOfLocalDay } from "../testRules";
 import { colors, fonts, gradients, radius, type } from "../theme";
 import { lookbackSource, notifyFrom, selectContacts, windowBasis } from "../windows";
@@ -31,7 +31,6 @@ function formatDay(ms: number, withYear = false): string {
 }
 
 interface NotifyScreenProps {
-  device: DeviceIdentity;
   cards: CardRecord[];
   /** Tests the user recorded: the newest one for the infection is where the contact period starts. */
   tests: TestRecord[];
@@ -54,7 +53,7 @@ function Chip({ label, selected, onPress }: { label: string; selected: boolean; 
   );
 }
 
-export function NotifyScreen({ device, cards, tests, initialSti, onBack, onSent }: NotifyScreenProps) {
+export function NotifyScreen({ cards, tests, initialSti, onBack, onSent }: NotifyScreenProps) {
   const [choice, setChoice] = useState<Choice>(
     initialSti !== undefined && STI_OPTIONS.some((option) => option.id === initialSti) ? initialSti : null,
   );
@@ -104,7 +103,7 @@ export function NotifyScreen({ device, cards, tests, initialSti, onBack, onSent 
         // Scan times only (no hashes or tokens), to see where the contacts came from.
         console.log(`[notify] scanned at: ${contacts.map((c) => c.scannedAt.slice(0, 16)).join(", ")}`);
       }
-      const outcome = await notifyContacts(device, contacts, stiValue);
+      const outcome = await notifyContacts(contacts, stiValue);
       // A changed date becomes the stored test (a negative, taken before today's result).
       if (choice !== null && lastNegative !== null && lastNegative !== storedMs) {
         await saveTest(stiValue, "negative", new Date(lastNegative).toISOString());

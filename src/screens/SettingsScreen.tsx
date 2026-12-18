@@ -10,7 +10,7 @@ import { Header } from "../components/Chrome";
 import { ArrowRightIcon, CheckIcon } from "../components/Icons";
 import { Panel } from "../components/Panel";
 import type { InboxStatus, PullStats } from "../flows";
-import type { AppIconChoice, DeviceIdentity } from "../storage/secureStore";
+import type { AppIconChoice } from "../storage/secureStore";
 import { colors, fonts, radius, type } from "../theme";
 
 // The language names are written in their own language. Automatic (the phone's language) applies
@@ -28,7 +28,6 @@ const ICONS: readonly { id: AppIconChoice; label: string; image: ImageSourceProp
 ];
 
 interface SettingsScreenProps {
-  device: DeviceIdentity | null;
   serverOk: boolean | null;
   serverUrl: string;
   inboxStatus: InboxStatus | null;
@@ -42,7 +41,6 @@ interface SettingsScreenProps {
 }
 
 export function SettingsScreen({
-  device,
   serverOk,
   serverUrl,
   inboxStatus,
@@ -204,8 +202,7 @@ export function SettingsScreen({
               Server {serverUrl} · {serverOk === null ? "checking" : serverOk ? "reachable" : "unreachable"}
             </Text>
             <Text style={styles.devLine}>
-              Inbox {inboxStatus ?? "idle"} · device {device ? device.pushIdHash.slice(0, 8) : "…"} ·{" "}
-              {device?.platform ?? ""}
+              Inbox {inboxStatus ?? "idle"}
             </Text>
             <Text style={styles.devLine}>
               Last fetch{" "}

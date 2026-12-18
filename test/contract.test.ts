@@ -1,4 +1,5 @@
-// Locks src/crypto/contract.ts to backend/docs/CRYPTO.md.
+// Locks the padded alert message and the card code (src/crypto/contract.ts) to backend/docs/CRYPTO.md §2.
+// The message key is any 32-byte key here; how v3 derives it is tested in contract_v3.test.ts.
 // Node's own `crypto` module is the independent reference for SHA-256 and
 // AES-256-GCM. The hex/Base64 constants were also checked against Python's
 // hashlib, which is what the server uses.
@@ -15,14 +16,10 @@ import {
 import {
   alertPlaintext,
   connectUrl,
-  credentialHex,
-  decryptAlert,
   decryptAlertWithKey,
-  encryptAlert,
-  encryptionKey,
+  encryptAlertWithKey,
   etHash,
   parseConnectInput,
-  pushIdHash,
   PAYLOAD_B64_CHARS,
   PAYLOAD_BYTES,
   PLAINTEXT_BYTES,
@@ -34,10 +31,8 @@ const NONCE = Uint8Array.from({ length: 12 }, (_, i) => 0xa0 + i);
 
 const EXPECTED = {
   etHash: "be45cb2605bf36bebde684841a28f0fd43c69850a3dce5fedba69928ee3a8991",
-  encKey: "c29c9b7d2767a42d6beeb84e5ea783cc3c3e0aa8f640e135d4095abfc5ed3200",
   payload: "oKGio6SlpqeoqaqrHjn3jZsT/uuC5x2HKoIiF3ToefNRDYWGSZXGPG7hRCUtbMhbJvsr15lj",
   url: "https://after-care.eu/connect#et=AAECAwQFBgcICQoLDA0ODw",
-  pushIdHash: "aae09fe46a90f4ab4a612a138040c44f96e9668dcfba2585a86ec52153bdf4fb",
 };
 
 function nodeKey(token: Uint8Array): Buffer {
@@ -57,29 +52,12 @@ test("et_hash refuses anything but 16 bytes", () => {
   assert.throws(() => etHash(new Uint8Array(32)));
 });
 
-test("push_id_hash is SHA-256 of the UTF-8 push token", () => {
-  assert.equal(pushIdHash("stub-ios-alice"), EXPECTED.pushIdHash);
-});
-
-test("device_credential is 32 bytes as 64 lowercase hex", () => {
-  const secret = Uint8Array.from({ length: 32 }, (_, i) => 255 - i);
-  const hex = credentialHex(secret);
-  assert.match(hex, /^[0-9a-f]{64}$/);
-  assert.equal(hex.slice(0, 4), "fffe");
-  assert.throws(() => credentialHex(new Uint8Array(16)));
-});
-
-test("enc_key is SHA-256(label || TOKEN) and is not et_hash", () => {
-  const key = Buffer.from(encryptionKey(TOKEN)).toString("hex");
-  assert.equal(key, EXPECTED.encKey);
-  assert.equal(key, nodeKey(TOKEN).toString("hex"));
-  assert.notEqual(key, etHash(TOKEN));
-});
-
 const ALL_STI = [...STI_OPTIONS.map((o) => o.id), UNSPECIFIED_STI];
 const MSG_ID = Uint8Array.from({ length: 16 }, (_, i) => 0x40 + i);
 const DATE = "2026-11-04";
-const seal = (sti: readonly string[], id = MSG_ID, nonce = NONCE) => encryptAlert(TOKEN, sti, DATE, id, nonce);
+const KEY = new Uint8Array(nodeKey(TOKEN));
+const seal = (sti: readonly string[], id = MSG_ID, nonce = NONCE) => encryptAlertWithKey(KEY, sti, DATE, id, nonce);
+const open = (enc: string) => decryptAlertWithKey(KEY, enc);
 
 // Sealed with Node, so the tests can build plaintexts the app itself would never send.
 function sealRaw(plain: Buffer): string {
@@ -109,7 +87,7 @@ test("plaintext is padded compact JSON, exactly 256 bytes", () => {
   assert.deepEqual(Buffer.from(plain), padTo256(V2_VECTOR.jsonText));
 });
 
-test("v2 fixed vector matches and Node AES-256-GCM opens it", () => {
+test("fixed vector matches and Node AES-256-GCM opens it", () => {
   const payload = seal(V2_VECTOR.stis);
   assert.equal(payload, V2_VECTOR.payload);
 
@@ -146,11 +124,11 @@ test("worst case: all STI ids in one message still fits 256 bytes", () => {
   assert.ok(bytes <= PLAINTEXT_BYTES);
   const payload = seal(ALL_STI);
   assert.equal(payload.length, PAYLOAD_B64_CHARS);
-  assert.deepEqual(decryptAlert(TOKEN, payload).sti, ALL_STI);
+  assert.deepEqual(open(payload).sti, ALL_STI);
 });
 
-test("v2 round trip returns id, date and the STI list", () => {
-  assert.deepEqual(decryptAlert(TOKEN, seal(V2_VECTOR.stis)), {
+test("round trip returns id, date and the STI list", () => {
+  assert.deepEqual(open(seal(V2_VECTOR.stis)), {
     v: 2,
     id: bytesToBase64Url(MSG_ID),
     d: DATE,
@@ -159,70 +137,56 @@ test("v2 round trip returns id, date and the STI list", () => {
   assert.equal(bytesToBase64Url(MSG_ID).length, 22);
 });
 
-test("v2 encrypt refuses bad input", () => {
+test("encrypt refuses bad input", () => {
   assert.throws(() => seal([]), /non-empty/);
   assert.throws(() => seal(["hiv", "hiv"]), /duplicates/);
   assert.throws(() => seal([1 as unknown as string]));
-  assert.throws(() => encryptAlert(TOKEN, ["hiv"], "2026-13-01", MSG_ID, NONCE));
-  assert.throws(() => encryptAlert(TOKEN, ["hiv"], "2026-2-1", MSG_ID, NONCE));
-  assert.throws(() => encryptAlert(TOKEN, ["hiv"], DATE, new Uint8Array(15), NONCE));
+  assert.throws(() => encryptAlertWithKey(KEY, ["hiv"], "2026-13-01", MSG_ID, NONCE));
+  assert.throws(() => encryptAlertWithKey(KEY, ["hiv"], "2026-2-1", MSG_ID, NONCE));
+  assert.throws(() => encryptAlertWithKey(KEY, ["hiv"], DATE, new Uint8Array(15), NONCE));
 });
 
-test("v2 encrypt throws when the JSON is over 256 bytes, never truncates", () => {
+test("encrypt throws when the JSON is over 256 bytes, never truncates", () => {
   assert.throws(() => seal(["x".repeat(200)]), /limit is 256/);
   assert.throws(() => seal([...ALL_STI, "x".repeat(40)]), /limit is 256/);
 });
 
-test("decryptAlert refuses malformed v2 plaintexts", () => {
+test("opening a message refuses malformed plaintexts", () => {
   const good = '{"v":2,"id":"QEFCQ0RFRkdISUpLTE1OTw","d":"2026-11-04","sti":["hiv"]}';
-  assert.deepEqual(decryptAlert(TOKEN, sealRaw(padTo256(good))).sti, ["hiv"]);
+  assert.deepEqual(open(sealRaw(padTo256(good))).sti, ["hiv"]);
 
   const junk = padTo256(good);
   junk[200] = 0x41; // non-zero byte after the JSON
-  assert.throws(() => decryptAlert(TOKEN, sealRaw(junk)));
-  assert.throws(() => decryptAlert(TOKEN, sealRaw(Buffer.from(good)))); // unpadded v2
+  assert.throws(() => open(sealRaw(junk)));
+  assert.throws(() => open(sealRaw(Buffer.from(good)))); // unpadded v2
   const longer = Buffer.alloc(300);
   longer.write(good);
-  assert.throws(() => decryptAlert(TOKEN, sealRaw(longer))); // padded past 256
-  assert.throws(() => decryptAlert(TOKEN, sealRaw(padTo256(good.replace('"v":2', '"v":3')))));
-  assert.throws(() => decryptAlert(TOKEN, sealRaw(padTo256(good.replace('"sti":["hiv"]', '"sti":"hiv"')))));
-  assert.throws(() => decryptAlert(TOKEN, sealRaw(padTo256(good.replace('["hiv"]', "[1]")))));
-  assert.throws(() => decryptAlert(TOKEN, sealRaw(padTo256(good.replace('["hiv"]', "[]")))));
-  assert.throws(() => decryptAlert(TOKEN, sealRaw(padTo256(good.replace("2026-11-04", "2026-11-4")))));
-  assert.throws(() => decryptAlert(TOKEN, sealRaw(padTo256(good.replace("QEFCQ0RFRkdISUpLTE1OTw", "short")))));
+  assert.throws(() => open(sealRaw(longer))); // padded past 256
+  assert.throws(() => open(sealRaw(padTo256(good.replace('"v":2', '"v":3')))));
+  assert.throws(() => open(sealRaw(padTo256(good.replace('"sti":["hiv"]', '"sti":"hiv"')))));
+  assert.throws(() => open(sealRaw(padTo256(good.replace('["hiv"]', "[1]")))));
+  assert.throws(() => open(sealRaw(padTo256(good.replace('["hiv"]', "[]")))));
+  assert.throws(() => open(sealRaw(padTo256(good.replace("2026-11-04", "2026-11-4")))));
+  assert.throws(() => open(sealRaw(padTo256(good.replace("QEFCQ0RFRkdISUpLTE1OTw", "short")))));
 });
 
-test("decryptAlert keeps unknown STI ids as received", () => {
+test("opening a message keeps unknown STI ids as received", () => {
   const json = '{"v":2,"id":"QEFCQ0RFRkdISUpLTE1OTw","d":"2026-11-04","sti":["hiv","future_sti"]}';
-  assert.deepEqual(decryptAlert(TOKEN, sealRaw(padTo256(json))).sti, ["hiv", "future_sti"]);
+  assert.deepEqual(open(sealRaw(padTo256(json))).sti, ["hiv", "future_sti"]);
 });
 
-test("legacy v1 still decrypts to a one-item list", () => {
-  assert.deepEqual(decryptAlert(TOKEN, EXPECTED.payload), { v: 1, id: null, d: null, sti: ["gonorrhoea"] });
-  assert.deepEqual(decryptAlert(TOKEN, sealRaw(Buffer.from('{"v":1,"sti":"syphilis"}'))), {
-    v: 1,
-    id: null,
-    d: null,
-    sti: ["syphilis"],
-  });
-});
-
-test("v1 is refused when padded", () => {
-  assert.throws(() => decryptAlert(TOKEN, sealRaw(padTo256('{"v":1,"sti":"hiv"}'))));
-});
-
-test("decryptAlert fails with another card's token", () => {
+test("opening a message fails with another card's token", () => {
   const payload = seal(["hiv"]);
   const other = Uint8Array.from({ length: 16 }, (_, i) => i + 1);
-  assert.throws(() => decryptAlert(other, payload));
+  assert.throws(() => decryptAlertWithKey(new Uint8Array(nodeKey(other)), payload));
 });
 
-test("decryptAlert rejects tampered bytes and short input", () => {
+test("opening a message rejects tampered bytes and short input", () => {
   const payload = seal(["mpox"]);
   const blob = Buffer.from(payload, "base64");
   blob[20] = blob[20]! ^ 0x01;
-  assert.throws(() => decryptAlert(TOKEN, blob.toString("base64")));
-  assert.throws(() => decryptAlert(TOKEN, Buffer.alloc(20).toString("base64")));
+  assert.throws(() => open(blob.toString("base64")));
+  assert.throws(() => open(Buffer.alloc(20).toString("base64")));
 });
 
 test("connectUrl encodes the token as base64url in the fragment", () => {
@@ -267,16 +231,16 @@ test("Base64 helpers round-trip and match Node", () => {
 test("random nonces produce different ciphertexts for the same STI", () => {
   const nonce2 = Uint8Array.from({ length: 12 }, (_, i) => 0x10 + i);
   assert.notEqual(seal(["hpv"]), seal(["hpv"], MSG_ID, nonce2));
-  assert.deepEqual(decryptAlert(TOKEN, seal(["hpv"], MSG_ID, nonce2)).sti, ["hpv"]);
+  assert.deepEqual(open(seal(["hpv"], MSG_ID, nonce2)).sti, ["hpv"]);
 });
 
 test("worst case: 200 messages tried against 100 cards with cached keys", () => {
   const tokens = Array.from({ length: 100 }, (_, c) => Uint8Array.from({ length: 16 }, (_, i) => (c * 7 + i) & 0xff));
   const messages = Array.from({ length: 200 }, (_, m) =>
-    encryptAlert(tokens[m % 100]!, ["chlamydia"], DATE, MSG_ID, Uint8Array.from({ length: 12 }, (_, i) => (m + i) & 0xff)),
+    encryptAlertWithKey(new Uint8Array(nodeKey(tokens[m % 100]!)), ["chlamydia"], DATE, MSG_ID, Uint8Array.from({ length: 12 }, (_, i) => (m + i) & 0xff)),
   );
   const started = performance.now();
-  const keys = tokens.map((token) => encryptionKey(token));
+  const keys = tokens.map((token) => new Uint8Array(nodeKey(token)));
   let opened = 0;
   for (const enc of messages) {
     for (const key of keys) {

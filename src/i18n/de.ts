@@ -214,12 +214,6 @@ export const de: Record<string, string> = {
   "No connection. Check your internet and try again.": "Keine Verbindung. Prüfe dein Internet und versuche es noch einmal.",
   "Some of your connections have expired and could not be told.":
     "Einige deiner Verbindungen sind abgelaufen und konnten nicht benachrichtigt werden.",
-  "AfterCare has been updated. Please scan your connection cards again.":
-    "AfterCare wurde aktualisiert. Bitte scanne deine Verbindungskarten noch einmal.",
-  "AfterCare is finishing an update. Connect to the internet and try again.":
-    "AfterCare schließt gerade ein Update ab. Verbinde dich mit dem Internet und versuche es noch einmal.",
-  "The server does not recognise this phone. Delete the app and install it again.":
-    "Der Server erkennt dieses Handy nicht. Lösche die App und installiere sie neu.",
   "Your contacts could not be reached. Their connections may have expired.":
     "Deine Kontakte konnten nicht erreicht werden. Die Verbindungen sind möglicherweise abgelaufen.",
   "You have reached the limit for notifications for now.": "Du hast das Limit für Benachrichtigungen vorerst erreicht.",
@@ -231,8 +225,6 @@ export const de: Record<string, string> = {
     "Du hast das Limit für Benachrichtigungen erreicht. Versuche es morgen noch einmal.",
   "Your alert is on its way. Anyone who hasn't scanned their card yet will get it as soon as they do.":
     "Deine Benachrichtigung ist unterwegs. Wer seine Karte noch nicht gescannt hat, bekommt sie, sobald er oder sie es tut.",
-  "You have added the most new codes allowed for today.": "Du hast heute die höchste Zahl neuer Codes erreicht.",
-  "Refused. {detail}": "Abgelehnt. {detail}",
 
   // Scan and create
   "Add a code": "Code hinzufügen",

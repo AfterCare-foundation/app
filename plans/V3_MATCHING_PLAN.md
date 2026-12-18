@@ -1,6 +1,6 @@
 # Plan: the app on the v3 matching contract
 
-Status: **Chunks 1–7 built (v3 crypto and client; local data, sender limit, one-time reset; device registration; scan and pairing; inbox; notify with the sender limit, pending sends and alerts saved for partners who have not scanned yet; Delete my data, all wired in), 2026-12-18; the rest is plan.** Written 2026-12-18 against `../backend` at `780bdfe`
+Status: **All eight chunks built (v3 crypto and client; local data, sender limit, one-time reset; device registration; scan and pairing; inbox; notify with the sender limit, pending sends and alerts saved for partners who have not scanned yet; Delete my data, and the v1/v2 code removed with a guard test, all wired in), 2026-12-18; the rest is plan.** Written 2026-12-18 against `../backend` at `780bdfe`
 (README "How a card becomes a notification", `docs/CRYPTO.md` §2 and §5). Supersedes
 `V2_ROUTING_PLAN.md`: the server no longer has `/v2` or v1 routes, so v2.1 Chunks 6–8 are dropped.
 
@@ -182,11 +182,25 @@ Residual: rows whose secret the phone no longer holds expire after 180 days.
 
 ### Chunk 8 — remove v1/v2, guard test, docs
 
-- Delete every v1 and v2 call, type, crypto function and test that no longer applies
-  (`pushIdHash`, `encryptionKey`, v1 decrypt, `routing.ts` cutover, `crypto/v2.ts`).
-- A test that fails if the app requests any path not under `/v3/` (whole-path match).
-- README: the new flow, what the phone stores and sends, the sender limit and its honest
-  limits, the residuals below.
+Built 2026-12-18.
+
+- Deleted `src/routing.ts` (the v2 cutover and inbox), `src/crypto/v2.ts`, every v1 and v2 call
+  and type in `src/api/client.ts` (the client now holds `/v3` and `GET /health`), `pushIdHash`,
+  `encryptionKey`, the v1 and v2.1 encrypt and decrypt helpers, the v1 `DeviceIdentity` and the
+  screens' `device` prop, the v2 partner-key and cutover records, `PullStats.keys*`, the "scan
+  again" notice and its German, and the tests of all of these (`client_v2`, `contract_v2`,
+  `cutover`, `inbox_v2`, `scan_v2`).
+- Kept on purpose: the three legacy storage keys (`device`, `v2pk.*`, `cutover.v2`) as names only,
+  so the one-time reset can tell an old install from a new one and remove what is left.
+- `test/only_v3.test.ts`: a full lifetime (register, scan, pair, collect, notify, retry, inbox,
+  health, erase) must make only requests whose whole path matches `/v3/<name>[/<name>]`, or
+  `GET /health`; the pattern is tested against look-alikes; and the source is read so that only
+  the API client calls `fetch` and names only such paths. `/health` is the one exception to
+  "not under /v3": it is the reachability line in Settings.
+- The test project's type check had never covered the tests (it inherited the app's `exclude`).
+  It does now (`test/tsconfig.json`), with indexing allowed to be undefined.
+- README brought into step: the model, what the phone stores and sends, the sender limit, and
+  what the design does not hide.
 
 ## Things the founders should know (not blockers)
 

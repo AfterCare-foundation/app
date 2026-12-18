@@ -27,8 +27,7 @@ import {
   type PullStats,
   type NotifyOutcome,
 } from "./src/flows";
-import { runCutover, takeCutoverNotice } from "./src/routing";
-import { CUTOVER_NOTICE, DELETE_LATER, onItsWayText, sendPendingText } from "./src/errorCopy";
+import { DELETE_LATER, onItsWayText, sendPendingText } from "./src/errorCopy";
 import { cancelAllRetestReminders, scheduleRetestReminders } from "./src/reminders";
 import {
   clearDeliveredPushes,
@@ -58,11 +57,9 @@ import {
   listTests,
   deleteTests,
   loadLanguageChoice,
-  loadOrCreateDevice,
   saveLanguageChoice,
   type AlertRecord,
   type CardRecord,
-  type DeviceIdentity,
   type SentRecord,
   type TestRecord,
 } from "./src/storage/secureStore";
@@ -109,7 +106,8 @@ export default function App() {
     [fonts.semibold]: require("./assets/fonts/Poppins-SemiBold.ttf"),
   });
 
-  const [device, setDevice] = useState<DeviceIdentity | null>(null);
+  // False until the one-time reset and any unfinished "Delete my data" are done and the records are loaded.
+  const [ready, setReady] = useState(false);
   const [cards, setCards] = useState<CardRecord[]>([]);
   const [alerts, setAlerts] = useState<AlertRecord[]>([]);
   const [sent, setSent] = useState<SentRecord[]>([]);
@@ -143,10 +141,10 @@ export default function App() {
     setLang(resolveChoice(choice));
     setLangTick((n) => n + 1);
     void saveLanguageChoice(choice);
-    if (device) {
-      void syncLanguage(device);
+    if (ready) {
+      void syncLanguage();
     }
-  }, [device]);
+  }, [ready]);
   const lock = useAppLock(dataLoaded ? cards.length + alerts.length + sent.length + tests.length > 0 : null);
   const [serverOk, setServerOk] = useState<boolean | null>(null);
   const [inboxStatus, setInboxStatus] = useState<InboxStatus | null>(null);
@@ -195,26 +193,17 @@ export default function App() {
       if (await resumePendingWipe()) {
         void cancelAllRetestReminders();
       }
-      // The one-time move off v1 runs before the identity is loaded, so no fresh identity is
-      // created next to the v1 one. Offline, it stays pending and is retried at the next launch.
-      await runCutover();
-      const loaded = await loadOrCreateDevice();
       if (cancelled) {
         return;
       }
-      setDevice(loaded);
+      setReady(true);
       await reload();
       setDataLoaded(true);
-      if (await takeCutoverNotice()) {
-        say(t(CUTOVER_NOTICE), 15000);
-      }
-      // Tell the server if the OS handed out a new push token since the last launch.
-      const synced = await syncPushToken(loaded, await currentPushToken(loaded));
-      if (!cancelled && synced.pushToken !== loaded.pushToken) {
-        setDevice(synced);
-      }
-      // The server picks the push text language from this; a failure is retried at the next launch.
-      void syncLanguage(synced);
+      // Tell the server if the OS handed out a new push token since the last launch. The same
+      // registration carries the language the push text is written in; a failure is retried at
+      // the next launch.
+      await syncPushToken(await currentPushToken());
+      void syncLanguage();
     })();
     return () => {
       cancelled = true;
@@ -251,17 +240,13 @@ export default function App() {
 
   // The OS replacing the push token: tell the server.
   useEffect(() => {
-    if (!device) {
+    if (!ready) {
       return;
     }
     return onPushTokenChange((token) => {
-      void syncPushToken(device, token).then((next) => {
-        if (next.pushToken !== device.pushToken) {
-          setDevice(next);
-        }
-      });
+      void syncPushToken(token);
     });
-  }, [device]);
+  }, [ready]);
 
   // Server reachability.
   useEffect(() => {
@@ -284,7 +269,7 @@ export default function App() {
   // opens or comes to the front and when a push arrives or is tapped. Without real push
   // (Expo Go, Android) a timer keeps asking while the app is open.
   useEffect(() => {
-    if (!device) {
+    if (!ready) {
       return;
     }
     let active = true;
@@ -301,14 +286,6 @@ export default function App() {
         }
         setInboxStatus(result.status);
         setPullStats(result.stats);
-        if (result.cutoverFinished) {
-          // A pull finished the cutover: the v1 cards and identity are gone from the phone.
-          setDevice(await loadOrCreateDevice());
-          await reload();
-          if (await takeCutoverNotice()) {
-            say(t(CUTOVER_NOTICE), 15000);
-          }
-        }
         if (result.received.length > 0) {
           await reload();
           void clearDeliveredPushes();
@@ -343,13 +320,13 @@ export default function App() {
       stopWake();
       sub.remove();
     };
-  }, [device, reload, say]);
+  }, [ready, reload, say]);
 
   // Alerts saved but not yet sent (busy server, no connection, partner not scanned yet): tried
   // again at launch, when the app comes to the front, after each inbox check and every few minutes
   // while it is open. Agreed with the founders.
   useEffect(() => {
-    if (!device) {
+    if (!ready) {
       return;
     }
     let active = true;
@@ -385,13 +362,10 @@ export default function App() {
       clearInterval(id);
       sub.remove();
     };
-  }, [device, reload, say]);
+  }, [ready, reload, say]);
 
   const onSubscribed = useCallback(
     async (card: CardRecord, alreadyKnown: boolean, typed: boolean) => {
-      // The scan may have moved the device to the real push token and marked it subscribed; the
-      // copy in memory must follow, or later calls (notify, delete, inbox) use a stale identity.
-      setDevice(await loadOrCreateDevice());
       await reload();
       checkPush();
       setRoute({ name: "home" });
@@ -504,7 +478,7 @@ export default function App() {
   }, [reload, say]);
 
   const onDeleteData = useCallback(async () => {
-    if (!device) {
+    if (!ready) {
       return;
     }
     try {
@@ -518,11 +492,10 @@ export default function App() {
     void cancelAllRetestReminders();
     // A phone with no cards is not registered (flows.syncPushToken); the next scan registers a
     // fresh device id.
-    setDevice(await loadOrCreateDevice());
     await reload();
     setTab("home");
     say(t("Your data was deleted."));
-  }, [device, reload, say]);
+  }, [ready, reload, say]);
 
   const onResetInstall = useCallback(() => {
     Alert.alert(
@@ -538,7 +511,6 @@ export default function App() {
             // unseen. The sender log stays, as it does across a reinstall on iOS.
             await clearLocalData();
             void cancelAllRetestReminders();
-            setDevice(await loadOrCreateDevice());
             await reload();
             say("Fresh install. A new device id is made at the next scan.");
           },
@@ -547,7 +519,7 @@ export default function App() {
     );
   }, [reload, say]);
 
-  if (!fontsLoaded || !device) {
+  if (!fontsLoaded || !ready) {
     return (
       <Screen>
         <View style={styles.center}>
@@ -579,10 +551,10 @@ export default function App() {
 
   let detailBody = null;
   if (detail.name === "scan") {
-    detailBody = <ScanScreen device={device} onBack={() => setRoute({ name: "home" })} onSubscribed={onSubscribed} />;
+    detailBody = <ScanScreen onBack={() => setRoute({ name: "home" })} onSubscribed={onSubscribed} />;
   } else if (detail.name === "generate") {
     detailBody = (
-      <GenerateScreen device={device} onBack={() => setRoute({ name: "home" })} onGenerated={() => void reload()} />
+      <GenerateScreen onBack={() => setRoute({ name: "home" })} onGenerated={() => void reload()} />
     );
   } else if (detail.name === "tested") {
     const testedAlerts = detail.alerts;
@@ -606,7 +578,7 @@ export default function App() {
     ) : null;
   } else if (detail.name === "notify") {
     detailBody = (
-      <NotifyScreen device={device} cards={cards} tests={tests} initialSti={detail.sti} onBack={() => setRoute({ name: "home" })} onSent={onSent} />
+      <NotifyScreen cards={cards} tests={tests} initialSti={detail.sti} onBack={() => setRoute({ name: "home" })} onSent={onSent} />
     );
   }
 
@@ -627,7 +599,6 @@ export default function App() {
   } else if (tab === "settings") {
     body = (
       <SettingsScreen
-        device={device}
         serverOk={serverOk}
         serverUrl={apiBaseUrl()}
         inboxStatus={inboxStatus}

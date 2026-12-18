@@ -1,9 +1,8 @@
 // What the screens call: scan a card, notify contacts, pull the inbox, keep the push token and
-// language current, and "Delete my data". The v3 work lives in matching.ts; the old v1 identity
-// (DeviceIdentity) is still passed around until Chunk 8 removes it.
+// language current, and "Delete my data". The v3 work lives in matching.ts.
 
 import { getLang, t } from "./i18n";
-import { ApiError, V2Error, V3Error } from "./api/client";
+import { V3Error } from "./api/client";
 import {
   eraseAllData,
   pullInbox as pullInboxV3,
@@ -17,14 +16,8 @@ import {
 } from "./matching";
 import { SenderLimitError } from "./senderLimit";
 import { ADVICE, retestDueStage } from "./advice";
-import {
-  CutoverPendingError,
-  genericAlert,
-  type InboxPull,
-  type InboxStatus,
-  type PullStats,
-} from "./routing";
-import { CUTOVER_PENDING, senderLimitText, v2ErrorText, v3ErrorText } from "./errorCopy";
+import { genericAlert, type InboxPull, type InboxStatus, type PullStats } from "./incoming";
+import { senderLimitText, v3ErrorText } from "./errorCopy";
 import { contactBeforePositive } from "./alertRules";
 import { coverage, isCovered, judgeEntry, testCheck, windowPassed, type TestResult } from "./testRules";
 import { requestPushToken } from "./push";
@@ -43,7 +36,7 @@ import {
   saveAlert,
   saveTest,
   setAlertTestCheck,
-  loadOrCreateDevice,
+  devicePlatform,
   clearLocalData,
   setWipePending,
   clearWipePending,
@@ -51,19 +44,16 @@ import {
   updateCard,
   type AlertRecord,
   type CardRecord,
-  type DeviceIdentity,
 } from "./storage/secureStore";
-
-export { ApiError };
 
 /**
  * Scan or paste, or the code this phone just created -> join the card on v3 and store it (see
  * `scanCard`). First contact is the moment to ask for notification permission, so the real token
  * is requested here; without one the registration keeps the last accepted token or a stub.
  */
-export async function subscribeToCard(device: DeviceIdentity, scanned: string): Promise<CardRecord> {
+export async function subscribeToCard(scanned: string): Promise<CardRecord> {
   const token = await requestPushToken(true);
-  return scanCard(scanned, { token, platform: device.platform, lang: getLang() });
+  return scanCard(scanned, { token, platform: devicePlatform(), lang: getLang() });
 }
 
 export type { NotifyOutcome } from "./matching";
@@ -84,7 +74,6 @@ const notifyHooks: NotifyHooks = {
  * their card yet get a saved alert that goes out once they have; expired connections are left out.
  */
 export async function notifyContacts(
-  _device: DeviceIdentity,
   contacts: readonly CardRecord[],
   sti: string,
 ): Promise<NotifyOutcome> {
@@ -267,26 +256,25 @@ async function settleRetests(sti: string): Promise<void> {
 }
 
 /**
- * The push token the OS hands out right now, without prompting. Without real push (Expo Go,
- * Android, or notifications not allowed yet) it is the stored token, which never changes.
+ * The push token the OS hands out right now, without prompting. Null without real push (Expo Go,
+ * Android builds without it, or notifications not allowed yet): registration then keeps the token
+ * the server last accepted, or a stand-in.
  */
-export async function currentPushToken(device: DeviceIdentity): Promise<string> {
-  return (await requestPushToken(false)) ?? device.pushToken;
+export function currentPushToken(): Promise<string | null> {
+  return requestPushToken(false);
 }
 
 /**
  * Keeps the server's copy of this phone's push token and language fresh (`POST /v3/devices`, see
  * `registerDevice` in matching.ts). Run at every launch and on every token refresh. `current` is
- * the token the OS reports now; one that is not a real push token (Expo Go, notifications off) is
- * ignored there. What the server accepted is stored only after it answered 200, so a failure is
- * simply tried again at the next launch. Returns the local identity, which this does not change.
+ * the token the OS reports now; one that is not a real push token is ignored there. What the
+ * server accepted is stored only after it answered 200, so a failure is simply tried again at the
+ * next launch.
  */
-export async function syncPushToken(passed: DeviceIdentity, current: string): Promise<DeviceIdentity> {
-  const device = await loadOrCreateDevice(); // the caller's copy may predate the first launch
+export async function syncPushToken(current: string | null): Promise<void> {
   if (await hasCards()) {
-    await registerDevice({ token: current, platform: device.platform, lang: getLang() });
+    await registerDevice({ token: current, platform: devicePlatform(), lang: getLang() });
   }
-  return device;
 }
 
 /**
@@ -302,10 +290,10 @@ async function hasCards(): Promise<boolean> {
  * Tells the server the language of the push text: the same registration with the token it
  * already holds. Failing is harmless: the next launch or language change tries again.
  */
-export async function syncLanguage(device: DeviceIdentity): Promise<void> {
+export async function syncLanguage(): Promise<void> {
   try {
     if (await hasCards()) {
-      await registerDevice({ token: null, platform: device.platform, lang: getLang() });
+      await registerDevice({ token: null, platform: devicePlatform(), lang: getLang() });
     }
   } catch {
     // retried later
@@ -329,36 +317,6 @@ export function describeError(error: unknown): string {
   }
   if (error instanceof V3Error) {
     return v3ErrorText(error, "scan");
-  }
-  if (error instanceof V2Error) {
-    return v2ErrorText(error, "scan");
-  }
-  if (error instanceof CutoverPendingError) {
-    return t(CUTOVER_PENDING);
-  }
-  if (error instanceof ApiError) {
-    if (error.status === 409 && error.detail === "code_in_use") {
-      return t("This code is already in use.");
-    }
-    if (error.status === 409 && error.detail === "campaign_already_used") {
-      return t("This notification was already sent.");
-    }
-    if (error.status === 429 && /campaigns/i.test(error.detail)) {
-      return t("You have reached the limit for notifications for now.");
-    }
-    if (error.status === 429 && /connections/i.test(error.detail)) {
-      return t("You have added the most new codes allowed for today.");
-    }
-    if (error.status === 429) {
-      return error.detail;
-    }
-    if (error.status === 403 && /credential/i.test(error.detail)) {
-      return t("The server does not recognise this phone. Delete the app and install it again.");
-    }
-    if (error.status === 403) {
-      return t("Refused. {detail}", { detail: error.detail });
-    }
-    return error.detail;
   }
   if (error instanceof Error) {
     return error.message;

@@ -61,7 +61,7 @@ export interface FakeServer {
   count(route: string): number;
 }
 
-/** A `fetch` stub. Routes look like `POST /v2/slots`. An unrouted call answers 599. */
+/** A `fetch` stub. Routes look like `POST /v3/cards`. An unrouted call answers 599. */
 export function fakeServer(events: string[]): FakeServer {
   const queues = new Map<string, Reply[]>();
   const handlers = new Map<string, (body: unknown) => Reply>();

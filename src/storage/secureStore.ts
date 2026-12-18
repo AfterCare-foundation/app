@@ -3,33 +3,25 @@
 //
 // Layout (one key per record so no single value grows past the 2 KB
 // SecureStore limit):
-//   device                 DeviceIdentity JSON
 //   cards.index            comma-separated et_hash list, newest last
 //   card.<et_hash>         CardRecord JSON (includes the raw token)
 //   alerts.index           comma-separated alert ids, newest last
 //   alert.<id>             AlertRecord JSON
 //   sent.index             comma-separated sent-log ids, newest last
 //   sent.<id>              SentRecord JSON (when and what, never to whom)
-//   install.secret         32 random bytes, hex. Created once; every v2 slot secret and own seal key derives from it
-//   v2pk.<et_hash>         the partner's seal key for that card, 64 hex. Outside CardRecord on purpose
-//   usage.flags            which usage flags were already sent (UTC day, UTC month, new_install)
-//   cutover.v2             progress of the one-time move off v1 (routing.ts)
+//   install.secret         32 random bytes, hex. Created once; every card's pickup secret derives from it
+//   usage.flags            which usage flags were already sent (UTC day, UTC month)
 //   match.device           MatchDevice JSON: this phone's v3 device id and credential
 //   sender.log             whole hours of the campaigns sent in the last 30 days (senderLimit.ts).
 //                          The only record that survives "Delete my data" and the reset
-//   schema                 "matching" once the v2 data was cleared (resetOldDataOnce)
+//   schema                 "matching" once the data of older builds was cleared (resetOldDataOnce)
 //   sends.index / send.<id>            one alert still to be sent: the exact request body, so a retry
 //                                      replays it byte for byte. Holds the partner's address and a payload
 //   sendgroups.index / sendgroup.<id>  one Notify tap: its infection, and whether it was counted
 
 import type { TestCheck, TestResult } from "../testRules";
 
-import {
-  credentialHex,
-  etHash,
-  pushIdHash,
-  type Platform as ApiPlatform,
-} from "../crypto/contract";
+import { etHash, type Platform as ApiPlatform } from "../crypto/contract";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { bytesToBase64, base64ToBytes } from "../crypto/encoding";
 import { MAX_RETEST_DELAY_MS } from "../advice";
@@ -75,7 +67,11 @@ const store = {
   deleteItem: (key: string) => (testBackend ?? native()).deleteItem(key),
 };
 
-const KEY_DEVICE = "device";
+// Keys that builds before v3 wrote. Nothing writes them any more. They are only looked for, so the
+// one-time reset (resetOldDataOnce) can tell an old install from a new one and remove what is left.
+const LEGACY_KEY_DEVICE = "device";
+const LEGACY_KEY_CUTOVER = "cutover.v2";
+const LEGACY_PARTNER_KEY_PREFIX = "v2pk.";
 const KEY_CARDS = "cards.index";
 const KEY_ALERTS = "alerts.index";
 const KEY_SENT = "sent.index";
@@ -83,18 +79,6 @@ const KEY_TESTS = "tests.index";
 const KEY_SENDER_LOG = "sender.log";
 const KEY_SENDS = "sends.index";
 const KEY_SEND_GROUPS = "sendgroups.index";
-
-export interface DeviceIdentity {
-  /** 32 random bytes, hex. Sent on every mutating request. */
-  credentialHex: string;
-  /** Stub push token. Stays fixed for this install so push_id_hash is stable. */
-  pushToken: string;
-  pushIdHash: string;
-  platform: ApiPlatform;
-  createdAt: string;
-  /** Set after the first successful /subscribe. Until then the server has never heard of this device. */
-  subscribedAt?: string;
-}
 
 export interface CardRecord {
   etHash: string;
@@ -106,9 +90,7 @@ export interface CardRecord {
   /** Every infection this contact was already told about. */
   notifiedStis: string[];
   lastPushed: number | null;
-  /** From the last v2 inbox pull: someone else is on this card. Absent until the first pull. */
-  connected?: boolean;
-  /** A single-card inbox probe answered 403: the slot is gone. Cleared by scanning the card again. */
+  /** A single-card probe answered 403: the server row is gone. Cleared by scanning the card again. */
   expiredAt?: string;
   /** v3: this phone's inbox for this pairing (created before the scan). The secret never leaves the phone except to the server. */
   inbox?: { inboxIdHex: string; inboxSecretHex: string };
@@ -167,7 +149,7 @@ export interface AlertRecord {
   receivedAt: string;
   alert: string;
   enc: string;
-  /** The message id inside the plaintext (v2 and v1.5 messages). Used with `sti` to drop repeats. */
+  /** The message id inside the plaintext. Used with `sti` to drop repeats. */
   messageId?: string;
   /** Card that decrypted it, or null when no local token fits. */
   etHash: string | null;
@@ -224,35 +206,11 @@ async function writeIndex(key: string, ids: string[]): Promise<void> {
   await store.setItem(key, ids.join(","));
 }
 
-function apiPlatform(): ApiPlatform {
-  // The server accepts only ios or android. Web and others map to ios so
-  // local development on a Mac still talks to the API.
+/** The platform the server is told about. Web and others count as ios, so development on a Mac still works. */
+export function devicePlatform(): ApiPlatform {
+  // Loaded here so the unit tests (plain Node) can import this file.
   const { Platform } = require("react-native") as typeof import("react-native");
   return Platform.OS === "android" ? "android" : "ios";
-}
-
-/** Creates the device identity on first launch, then reuses it forever. */
-export async function loadOrCreateDevice(): Promise<DeviceIdentity> {
-  const existing = await readJson<DeviceIdentity>(KEY_DEVICE);
-  if (existing) {
-    return existing;
-  }
-  const platform = apiPlatform();
-  const pushToken = `stub-${platform}-${randomUuid()}`;
-  const identity: DeviceIdentity = {
-    credentialHex: credentialHex(randomCredential()),
-    pushToken,
-    pushIdHash: pushIdHash(pushToken),
-    platform,
-    createdAt: new Date().toISOString(),
-  };
-  await writeJson(KEY_DEVICE, identity);
-  return identity;
-}
-
-/** The stored identity, or null. Unlike `loadOrCreateDevice` it never creates one. */
-export async function loadStoredDevice(): Promise<DeviceIdentity | null> {
-  return readJson<DeviceIdentity>(KEY_DEVICE);
 }
 
 const KEY_MATCH_DEVICE = "match.device";
@@ -366,27 +324,11 @@ export function loadOrCreateInstallSecret(): Promise<Uint8Array> {
   return installSecret;
 }
 
-/** The partner's seal key for one card, kept apart from the card record. */
-export async function savePartnerKey(hash: string, key: Uint8Array): Promise<void> {
-  await store.setItem(`v2pk.${hash}`, bytesToHex(key));
-}
-
-export async function loadPartnerKey(hash: string): Promise<Uint8Array | null> {
-  const raw = await store.getItem(`v2pk.${hash}`);
-  return raw !== null && /^[0-9a-f]{64}$/.test(raw) ? hexToBytes(raw) : null;
-}
-
-export async function deletePartnerKey(hash: string): Promise<void> {
-  await store.deleteItem(`v2pk.${hash}`);
-}
-
 export interface UsageFlags {
   /** UTC day (YYYY-MM-DD) `first_open_today` last went out in a request that succeeded. */
   day: string | null;
   /** UTC month (YYYY-MM), same for `first_open_this_month`. */
   month: string | null;
-  /** "due": the next join says `new_install`. "never": this install had v1 data, so it is not new. */
-  newInstall: "due" | "sent" | "never";
 }
 
 const KEY_USAGE = "usage.flags";
@@ -396,47 +338,11 @@ export async function loadUsageFlags(): Promise<UsageFlags> {
   return {
     day: typeof raw?.day === "string" ? raw.day : null,
     month: typeof raw?.month === "string" ? raw.month : null,
-    newInstall: raw?.newInstall === "sent" || raw?.newInstall === "never" ? raw.newInstall : "due",
   };
 }
 
 export async function saveUsageFlags(flags: UsageFlags): Promise<void> {
   await writeJson(KEY_USAGE, flags);
-}
-
-export type CutoverStep = "pull" | "delete" | "local" | "done";
-
-/** `step` is the last step finished. `notice` is true while the "scan again" notice is still owed. */
-export interface CutoverState {
-  step: CutoverStep;
-  notice: boolean;
-}
-
-const KEY_CUTOVER = "cutover.v2";
-
-export async function loadCutover(): Promise<CutoverState | null> {
-  const raw = await readJson<Partial<CutoverState>>(KEY_CUTOVER);
-  if (raw?.step === "pull" || raw?.step === "delete" || raw?.step === "local" || raw?.step === "done") {
-    return { step: raw.step, notice: raw.notice === true };
-  }
-  return null;
-}
-
-export async function saveCutover(state: CutoverState): Promise<void> {
-  await writeJson(KEY_CUTOVER, state);
-}
-
-/** Cutover step 3: v1 cards and the v1 identity go. Alerts, tests, the sent log and settings stay. */
-export async function deleteV1Cards(): Promise<void> {
-  const cards = await readIndex(KEY_CARDS);
-  await Promise.all(cards.map((id) => store.deleteItem(`card.${id}`)));
-  await store.deleteItem(KEY_CARDS);
-  await store.deleteItem(KEY_DEVICE);
-}
-
-/** Saves the identity again, after its push token was replaced on the server. */
-export async function saveDevice(identity: DeviceIdentity): Promise<void> {
-  await writeJson(KEY_DEVICE, identity);
 }
 
 /** Older saves kept one `notifiedSti`; turn it into the list. */
@@ -463,7 +369,7 @@ export function cardToken(card: CardRecord): Uint8Array {
   return base64ToBytes(card.tokenB64);
 }
 
-/** Stores a scanned card. Call only after POST /subscribe returned 200. */
+/** Stores a scanned card without its inbox. The app calls `saveMatchCard`, which adds the inbox. */
 export async function saveCard(token: Uint8Array): Promise<CardRecord> {
   const hash = etHash(token);
   const existing = await getCard(hash);
@@ -504,12 +410,11 @@ export async function saveMatchCard(
   return (await updateCard(record.etHash, { inbox, pairing: "waiting" })) ?? record;
 }
 
-/** Removes one card and its partner key from the phone. Alerts that came through it stay. */
+/** Removes one card from the phone. Alerts that came through it stay. */
 export async function deleteCard(hash: string): Promise<void> {
   const ids = await readIndex(KEY_CARDS);
   await writeIndex(KEY_CARDS, ids.filter((id) => id !== hash));
   await store.deleteItem(`card.${hash}`);
-  await store.deleteItem(`v2pk.${hash}`);
 }
 
 export async function updateCard(
@@ -676,7 +581,7 @@ async function wipeRecords(): Promise<void> {
     ...sends.map((id) => store.deleteItem(`send.${id}`)),
     ...groups.map((id) => store.deleteItem(`sendgroup.${id}`)),
     ...cards.map((id) => store.deleteItem(`card.${id}`)),
-    ...cards.map((id) => store.deleteItem(`v2pk.${id}`)),
+    ...cards.map((id) => store.deleteItem(`${LEGACY_PARTNER_KEY_PREFIX}${id}`)),
     ...alerts.map((id) => store.deleteItem(`alert.${id}`)),
     ...sent.map((id) => store.deleteItem(`sent.${id}`)),
     ...tests.map((id) => store.deleteItem(`test.${id}`)),
@@ -688,11 +593,11 @@ async function wipeRecords(): Promise<void> {
     KEY_TESTS,
     KEY_SENDS,
     KEY_SEND_GROUPS,
-    KEY_DEVICE,
+    LEGACY_KEY_DEVICE,
     KEY_MATCH_DEVICE,
     KEY_INSTALL_SECRET,
     KEY_USAGE,
-    KEY_CUTOVER,
+    LEGACY_KEY_CUTOVER,
   ]) {
     await store.deleteItem(key);
   }
@@ -716,7 +621,7 @@ const KEY_SCHEMA = "schema";
 const SCHEMA_MATCHING = "matching";
 
 /**
- * Runs once on the first launch of a build that speaks v3. Data from v1 and v2.1 builds cannot be
+ * Runs once on the first launch of a build that speaks v3. Data from builds before v3 cannot be
  * carried over (the server dropped those tables), so it is removed here without a notice: the
  * cards are gone for good. Settings and the sender log stay. Returns true when it removed
  * something, so the caller can cancel the scheduled reminders. Safe to run again after a crash:
@@ -727,7 +632,7 @@ export async function resetOldDataOnce(): Promise<boolean> {
     return false;
   }
   let hadData = false;
-  for (const key of [KEY_CARDS, KEY_ALERTS, KEY_SENT, KEY_TESTS, KEY_DEVICE, KEY_INSTALL_SECRET, KEY_USAGE, KEY_CUTOVER]) {
+  for (const key of [KEY_CARDS, KEY_ALERTS, KEY_SENT, KEY_TESTS, LEGACY_KEY_DEVICE, KEY_INSTALL_SECRET, KEY_USAGE, LEGACY_KEY_CUTOVER]) {
     if ((await store.getItem(key)) !== null) {
       hadData = true;
     }

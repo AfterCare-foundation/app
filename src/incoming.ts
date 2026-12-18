@@ -1,4 +1,4 @@
-// What arrives in an inbox, shared by the v3 pull (matching.ts) and the old v2 code (routing.ts).
+// What arrives in an inbox: decides what the v3 pull (matching.ts) saves and what it drops.
 // Plain TypeScript with no network: it only decides what to save and what to drop.
 //
 // Never log keys, ciphertext, message ids or contents.
@@ -15,7 +15,7 @@ import {
   type AlertRecord,
   type CardRecord,
 } from "./storage/secureStore";
-import type { InboxMessage } from "./api/client";
+import type { V3Message } from "./api/client";
 
 export type InboxStatus = "ok" | "unavailable" | "offline";
 
@@ -24,24 +24,18 @@ export interface PullStats {
   at: string;
   /** Messages the server returned. */
   fetched: number;
-  /** Messages no stored card could open. They stay on the server. */
+  /** Messages no stored card could open. They are deleted from the server too, so junk cannot fill the page. */
   unreadable: number;
   /** Messages saved as new alerts. */
   saved: number;
   /** Messages the server was told to delete. */
   confirmed: number;
-  /** Partner keys stored from key boxes. */
-  keysStored: number;
-  /** Key boxes that did not open. Not stored, not confirmed. */
-  keysUnreadable: number;
 }
 
 export interface InboxPull {
   status: InboxStatus;
   received: AlertRecord[];
   stats: PullStats;
-  /** This pull finished the cutover from v1: cards and identity on the phone changed, show the notice. */
-  cutoverFinished: boolean;
 }
 
 export const genericAlert = () => t("You have a new message. Open the app to read it.");
@@ -61,7 +55,7 @@ export interface KeyedCard {
  * separate. Dedupe is by the message id inside the plaintext plus the infection, then by `enc`.
  */
 export async function saveMessages(
-  messages: readonly InboxMessage[],
+  messages: readonly V3Message[],
   keyed: readonly KeyedCard[],
   now: number = Date.now(),
 ): Promise<{ saved: AlertRecord[]; confirmIds: string[] }> {
@@ -94,7 +88,7 @@ export async function saveMessages(
     for (const sti of payload.sti) {
       const repeat = known.some(
         (a) =>
-          (payload.id !== null && a.messageId === payload.id && a.sti === sti) ||
+          (a.messageId === payload.id && a.sti === sti) ||
           (a.enc === message.enc && a.sti === sti) ||
           (a.sti === sti && !a.acknowledgedAt),
       );
@@ -107,7 +101,7 @@ export async function saveMessages(
       const record = await saveAlert({
         alert: genericAlert(),
         enc: message.enc,
-        ...(payload.id !== null ? { messageId: payload.id } : {}),
+        messageId: payload.id,
         etHash: card.etHash,
         sti,
         ...(noAction ? { noAction } : {}),

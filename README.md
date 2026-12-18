@@ -4,11 +4,11 @@ Mobile app for [AfterCare](https://after-care.eu/): anonymous STI exposure notif
 
 This repo is the **mobile app** (Expo / React Native / TypeScript). The notification server is a separate repo, [AfterCare backend](https://github.com/AfterCare-foundation/backend). Both are open source under [AGPL-3.0](LICENSE).
 
-**Status:** club (paper card) flow only. In development, not production-ready. The app is **part-way through a switch to the v3 matching contract** (plan: `plans/V3_MATCHING_PLAN.md`). Scanning, pairing, the inbox, Notify, push-token and language sync, and "Delete my data" use `/v3`. The old v1 and v2 code is still in the repo until Chunk 8 removes it. **Don't hand this build to testers yet.**
+**Status:** club (paper card) flow only. In development, not production-ready. The app speaks the **v3 matching contract** only (plan: `plans/V3_MATCHING_PLAN.md`, all eight chunks built). Not yet done: a test on real devices with real pushes, and the founders' review of the draft wording. **Don't hand this build to testers before that.**
 
-## v3 matching (switch in progress)
+## v3 matching
 
-The backend now forgets the link between two people as soon as both have scanned a card, swapped contact data and confirmed. The contract is `docs/CRYPTO.md` §5 in the backend repo. The app's plan, chunk by chunk, is `plans/V3_MATCHING_PLAN.md`.
+The backend now forgets the link between two people as soon as both have scanned a card, swapped contact data and confirmed. The contract is `docs/CRYPTO.md` §5 in the backend repo. The app's plan, chunk by chunk, is `plans/V3_MATCHING_PLAN.md`. Every request the app makes is under `/v3/` (plus `GET /health` for the reachability line in Settings); `test/only_v3.test.ts` fails if any other path appears.
 
 **What the model means for the phone**
 
@@ -51,7 +51,36 @@ The saved alerts hold the partner's address and an encrypted payload, so they ar
 
 Every step is safe to repeat. A marker (`wipe.pending`) is written before the first request and removed after the wipe. If the server cannot be reached part-way, nothing on the phone is deleted, the user is told "AfterCare could not reach the server. Your data will be deleted the next time you open the app." (draft), and the whole erase runs again at the next launch. Rows whose secret the phone no longer holds cannot be removed by any route and expire after 180 days. Partners keep the alerts they already received; new ones from them land nowhere.
 
-**What is built so far:** the crypto and the typed client for every `/v3` route (`src/crypto/v3.ts`, `src/api/client.ts`), the local records, the sender limit, the reset, device registration, scanning and pairing, the inbox, notify with the sender limit, and "Delete my data" (`src/matching.ts`, `src/incoming.ts`). Chunk 8 removes the v1 and v2 code.
+**What the phone stores, and what it sends.**
+
+| On the phone (secure store) | Why | Removed by |
+| --- | --- | --- |
+| `match.device`: device id and credential (random), the token and language the server last accepted | to register and to prove it is the same phone | Delete my data |
+| `install.secret`: 32 random bytes | the card's pickup secret derives from it, so nothing per card is stored for it | Delete my data |
+| one record per card: the card's code, this phone's inbox id and secret, the partner's device and inbox id, the pairing state | to open the partner's messages and to notify | Delete my data, or removing the card |
+| alerts, the "I notified people" log, test results, saved alerts and their taps | what the app is for; saved alerts hold the partner's address and an encrypted payload | Delete my data (saved alerts also expire after 7 and 28 days) |
+| `sender.log`: whole hours of the campaigns sent in the last 30 days | the sender limit | **kept** by Delete my data; entries expire after 30 days |
+| settings (language, icon), usage flags, the reset marker, the "delete in progress" marker | their own purpose | Delete my data (the reset marker stays: it only says that the one-time reset ran) |
+
+| What the phone sends | To |
+| --- | --- |
+| device id, credential, push token, platform, language | `POST /v3/devices`; the token is the one thing Apple and Google need |
+| a fresh inbox id and secret per pairing | `POST /v3/inboxes` |
+| the card's `route_id`, a pickup secret derived from the install secret, and a **box** (device id and inbox id, encrypted with a key only the two card holders can derive) | `POST /v3/cards`, pickup, confirm, withdraw |
+| a campaign id, the partner's device id and inbox id, and an encrypted alert | `POST /v3/notify`, one per contact; no sender credential |
+| all of its inboxes with their secrets, and two "first open today / this month" flags, when due | `POST /v3/inbox`, then `POST /v3/inbox/confirm` per inbox |
+
+Never sent: the card's code, a name, an infection in plain text, a test result, a date of contact, a location. The infection travels only inside the encrypted alert.
+
+**What the design does not hide** (the founders should know these):
+
+- **The server's router sees IP addresses** (Scalingo); the backend itself neither stores nor logs them. Whether the hosting agreement covers that is a founders' question.
+- **A partner knows this phone's device id**, which sits in the box it received, and every partner of the same phone holds the same one. Two partners who compare notes can tell they met the same phone. The inbox ids differ per pairing, so they cannot link their own inboxes.
+- **Alerts for one tap go out back to back**, so a copy of the server's database can show several inboxes receiving a message at the same moment (plan Q7: left as decided).
+- **The sender limit stops only the official app**; a script can call `/v3/notify` directly. The server's own brakes are hourly circuit breakers, which one script can also use up (see the backend note on this).
+- **Delivery of a saved alert needs the sender to open the app** after the partner has scanned (plan Q8).
+- **Rows whose secret the phone no longer holds** (after a lost install secret, say) cannot be removed by any route and expire on the server after 180 days.
+- **iOS keeps the push token across "Delete my data"**, so a copy of the database from before the deletion and one from after a later scan could be matched by it.
 
 ## What the app does
 
@@ -64,18 +93,17 @@ Every step is safe to repeat. A marker (`wipe.pending`) is written before the fi
 - **To-do** (`src/screens/TodoScreen.tsx`, rules in `src/todo.ts`): one item per exposure that still needs action: an alert you have seen, not marked "No action needed", not covered by a test and not removed. The tab shows a count. An item shows the infection, when the alert arrived (never the contact day) and "Not tested yet" or "Last test: <date>", with "I've been tested recently" while no test has been entered on it. A row says "Not tested yet" ("Retest: not tested yet" when its newest alert is a retest; "Still needs a test" after a test that did not cover it) and when the last alert arrived ("Reminder received <date>" for a retest); tapping it opens the test form. Tapping anywhere on a row does the same as its circle; "Remove from list" is at the bottom of the test form. A covering test takes the row off the list with the tick animation, a too-early negative leaves it there with its date (it takes another, later test), and a positive result offers Notify partners. The row shows the newest stored test for the infection. **Remove** (with a confirmation) closes it without a result and stops its retest reminders. An alert and the retests raised after it are one item.
 - **Test finder**: an alert points to the European Test Finder. The same link is on Info, which is always there.
 
-Keys and connection codes stay on the phone (in the secure store). Only hashes and encrypted payloads are sent to the server. The cryptographic contract is documented in the backend repo (`docs/CRYPTO.md`, §4 for v2.1); the app side is in `src/crypto/` (`v2.ts` for v2.1).
+Keys and connection codes stay on the phone (in the secure store). Only hashes and encrypted payloads are sent to the server. The cryptographic contract is documented in the backend repo (`docs/CRYPTO.md`, §5 for v3); the app side is in `src/crypto/` (`v3.ts`: the keys, the box and the messages; `contract.ts`: the padded message and the card code).
 
-### How v2.1 routing works, and why
+### How the matching code works, and why
 
-- **Derived, not stored.** From the card's token and a random per-install secret (`install_secret`, created by the first scan) the phone derives the card's `route_id`, `slot_secret`, message key and key-box key on demand. Only the local card id (`etHash`) and each partner's seal key are stored. *Why:* less secret material at rest, and the server sees a route and a slot instead of the card itself.
-- **Own seal key per card.** The phone seals its push address with its own key for that card and hands the key to its partner once, in a key box locked with a key from the card. The server deletes the box when the partner confirms (`/v2/keys/confirm`, one card per request). *Why:* with the old shared, card-derived seal key, someone holding a card and a copy of the server database could open the partner's push address. Now they can't. The founders decided this on 2026-11-07.
-- **Cutover, not migration.** The first launch of a v2 build on a phone with v1 data does one last v1 inbox pull, tells the server to drop the v1 subscriptions, deletes the v1 cards and identity, and shows "Please scan your connection cards again". Alerts, test results and the sent log are kept. If that step fails offline, it resumes at the next launch and scanning is not offered until it is done. *Why:* the app is only tested internally, so moving v1 cards to v2 would cost a per-card migration, its pacing and a lifetime question for nothing. The app never needs v1 and v2 side by side.
-- **One queue.** Cutover, scan and inbox pull run one at a time in `src/routing.ts`, so the usage flags, cards and cutover marker never see a lost update. *Why:* a scan and a pull racing could mark a just-rescanned card expired or erase the new-install flag.
-- **Store, then confirm.** A partner key is saved before `/v2/keys/confirm`, and messages are saved before `/v2/inbox/confirm`. *Why:* the server deletes on confirm, so a crash in between would lose the key for good.
-- **Usage flags.** `first_open_today`, `first_open_this_month` and `new_install` go on `/v2/inbox` or `/v2/slots` only when due, are saved right after the request that carried them answers 200, and a phone updated from v1 never sends `new_install`. *Why:* the phone does the deduplication, so the stats count installs and days, not opens, and an update doesn't inflate installs.
-- **Expired cards.** If `/v2/inbox` answers 403, the app probes each card alone, marks only the ones that answer 403 as expired and retries. *Why:* one card older than 180 days must not stop every alert.
-- **Error wording** the user sees for `/v2` errors and the cutover is all in `src/errorCopy.ts`, with German in `src/i18n/de.ts`. The founders still decide the wording.
+- **Derived, not stored.** From the card's code and a random per-install secret the phone derives the card's `route_id`, pickup secret, match key and message key on demand (HKDF, `src/crypto/v3.ts`). Only the card record itself is stored. *Why:* less secret material at rest, and the server sees a route and a pickup secret, never the card.
+- **One queue.** Registration, scanning, the inbox pull, notify and the erase run one at a time in `src/matching.ts`, so cards, flags and saved alerts never see a lost update. *Why:* a scan and a pull racing could mark a just-scanned card expired.
+- **Store, then confirm.** A partner's box is saved before it is confirmed, and messages are saved before `/v3/inbox/confirm`. *Why:* the server deletes on confirm, so a crash in between would lose the contact or the alert for good. A card's inbox is also saved before the server hears of it, so a crash leaves an inbox that is removed again, not a pairing nobody can open.
+- **Usage flags.** `first_open_today` and `first_open_this_month` go on the first inbox request of a pull, only when due, and are saved right after the request that carried them answers 200. *Why:* the phone does the deduplication, so the stats count days, not opens.
+- **Expired cards.** If `/v3/inbox` answers 403, the app probes each inbox alone, marks only the ones that answer 403 as expired and retries. *Why:* one card older than 180 days must not stop every alert.
+- **Junk is deleted too.** A message no card can open is confirmed (deleted) like the others. *Why:* otherwise a flood of junk into one inbox would fill the page and block real alerts.
+- **Error wording** the user sees is all in `src/errorCopy.ts`, with German in `src/i18n/de.ts`. The founders still decide the wording.
 
 ## Who gets notified
 
@@ -175,8 +203,8 @@ You need two installs (two phones, or a phone and a simulator), one acting as ea
 | --- | --- |
 | `npm start` | Start Metro / Expo dev server |
 | `npm run ios` / `npm run android` | Start and open in a simulator / emulator |
-| `npm test` | Unit tests (crypto contract vectors for v1 and v2.1, v2 client, cutover, scan and inbox flows against an in-memory store, notify windows, timing advice) |
-| `npm run typecheck` | TypeScript check for the app and tests |
+| `npm test` | Unit tests (the v3 contract vectors, the v3 client, registration, pairing, inbox, notify, the sender limit and Delete my data against a model of the server and an in-memory store, the guard that the app calls only `/v3/`, notify windows, timing advice) |
+| `npm run typecheck` | TypeScript check for the app and for the tests (the tests are checked with the same settings, except that indexing may be undefined) |
 
 Run `npm test` and `npm run typecheck` before sending changes.
 
@@ -186,14 +214,13 @@ Run `npm test` and `npm run typecheck` before sending changes.
 App.tsx            navigation and app-level state
 src/screens/       Home, Add (Scan), Create (Generate), Notify, Tested (last test), To-do, Info, Settings
 src/components/    shared UI (buttons, panels, logo, exposure card)
-src/crypto/        hashing and encryption (must match the backend contract; v3.ts is the v3 keys, boxes and messages, v2.ts the old v2.1 ones)
+src/crypto/        hashing and encryption (must match the backend contract; v3.ts is the keys, boxes and messages, contract.ts the padded message and the card code)
 src/storage/       secure on-device storage
-src/api/           server client (typed /v3 calls; the v1 and /v2 calls go when the switch is done)
-src/matching.ts    v3 flows through one queue (loads under plain Node, so it is tested): device registration; pairing, inbox and notify follow
+src/api/           server client (typed /v3 calls and the health check)
+src/matching.ts    the v3 flows through one queue (loads under plain Node, so it is tested): registration, pairing, inbox, notify, retries, Delete my data
 src/senderLimit.ts the app-side sender limit (3 per 24 hours, 6 per 30 days, 100 contacts per campaign)
 src/incoming.ts    what is saved and what is dropped when messages arrive (repeats, the per-card limit, junk)
-src/routing.ts     the v2 cutover and v2 inbox (the inbox is no longer called; deleted when the switch is done)
-src/errorCopy.ts   every sentence shown for a /v2 error or the cutover
+src/errorCopy.ts   every sentence shown for a server error or a refused send
 plans/             V3_MATCHING_PLAN.md: the v3 switch, chunk by chunk (V2_ROUTING_PLAN.md is its history)
 src/sti.ts         list of infections shown in the app
 src/windows.ts     which contacts to notify, lookback periods and their sources

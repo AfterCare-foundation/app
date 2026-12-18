@@ -254,6 +254,6 @@ test("each pickup and confirm request names one card and carries only its proof"
 
 test("a card that was updated by hand keeps its pairing fields", async () => {
   const { card } = await aCreates();
-  await updateCard(card.etHash, { connected: true });
+  await updateCard(card.etHash, { notifiedAt: "2026-12-01T00:00:00.000Z" });
   assert.equal((await getCard(card.etHash))?.pairing, "waiting");
 });

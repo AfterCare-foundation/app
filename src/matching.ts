@@ -369,10 +369,8 @@ async function pullNow(now: number): Promise<InboxPull> {
     unreadable: 0,
     saved: 0,
     confirmed: 0,
-    keysStored: 0,
-    keysUnreadable: 0,
   };
-  const done = (status: InboxStatus): InboxPull => ({ status, received, stats, cutoverFinished: false });
+  const done = (status: InboxStatus): InboxPull => ({ status, received, stats });
   try {
     // The first scanner is not woken when the partner scans; a failure here is not the inbox's.
     await collectNow();

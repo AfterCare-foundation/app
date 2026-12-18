@@ -1,6 +1,6 @@
-// Home flow: no paper card. Make a fresh token on this phone, subscribe to it
-// right away (so this phone is one half of the pair), and show it as a QR
-// code for the other person to scan. Same token, same /subscribe as a card.
+// Home flow: no paper card. Make a fresh token on this phone, join it
+// right away (so this phone is the first scanner of the pair), and show it as a QR
+// code for the other person to scan. Same token, same join as a paper card.
 
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, Share, StyleSheet, Text, View } from "react-native";
@@ -13,16 +13,15 @@ import { Panel } from "../components/Panel";
 import { connectUrl } from "../crypto/contract";
 import { randomToken } from "../crypto/random";
 import { describeError, subscribeToCard } from "../flows";
-import type { CardRecord, DeviceIdentity } from "../storage/secureStore";
+import type { CardRecord } from "../storage/secureStore";
 import { colors, fonts, radius, type } from "../theme";
 
 interface GenerateScreenProps {
-  device: DeviceIdentity;
   onBack: () => void;
   onGenerated: (card: CardRecord) => void;
 }
 
-export function GenerateScreen({ device, onBack, onGenerated }: GenerateScreenProps) {
+export function GenerateScreen({ onBack, onGenerated }: GenerateScreenProps) {
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -33,7 +32,7 @@ export function GenerateScreen({ device, onBack, onGenerated }: GenerateScreenPr
     setError(null);
     try {
       const link = connectUrl(randomToken());
-      const saved = await subscribeToCard(device, link);
+      const saved = await subscribeToCard(link);
       setUrl(link);
       onGenerated(saved);
     } catch (e) {

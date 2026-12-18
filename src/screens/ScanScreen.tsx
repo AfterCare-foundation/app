@@ -24,13 +24,12 @@ import { t } from "../i18n";
 import { GhostButton, GradientButton } from "../components/Buttons";
 import { SubHeader } from "../components/Chrome";
 import { Panel } from "../components/Panel";
-import { V2Error, V3Error } from "../api/client";
-import { ApiError, describeError, subscribeToCard } from "../flows";
-import type { CardRecord, DeviceIdentity } from "../storage/secureStore";
+import { V3Error } from "../api/client";
+import { describeError, subscribeToCard } from "../flows";
+import type { CardRecord } from "../storage/secureStore";
 import { colors, fonts, radius, type } from "../theme";
 
 interface ScanScreenProps {
-  device: DeviceIdentity;
   onBack: () => void;
   /** `typed`: the code was entered by hand, not scanned. */
   onSubscribed: (card: CardRecord, alreadyKnown: boolean, typed: boolean) => void;
@@ -113,7 +112,7 @@ const cornerPos = StyleSheet.create({
   br: { bottom: 0, right: 0 },
 });
 
-export function ScanScreen({ device, onBack, onSubscribed }: ScanScreenProps) {
+export function ScanScreen({ onBack, onSubscribed }: ScanScreenProps) {
   const [permission, requestPermission] = useCameraPermissions();
   const [mode, setMode] = useState<AddMode>("scan");
   const [pasted, setPasted] = useState("");
@@ -134,16 +133,12 @@ export function ScanScreen({ device, onBack, onSubscribed }: ScanScreenProps) {
       setError(null);
       try {
         const before = Date.now();
-        const card = await subscribeToCard(device, raw);
+        const card = await subscribeToCard(raw);
         const alreadyKnown = new Date(card.scannedAt).getTime() < before - 1000;
         onSubscribed(card, alreadyKnown, typed);
       } catch (e) {
         setError(describeError(e));
-        if (
-          (e instanceof V3Error && e.code === "code_in_use") ||
-          (e instanceof V2Error && e.code === "code_in_use") ||
-          (e instanceof ApiError && e.status === 409 && e.detail === "code_in_use")
-        ) {
+        if (e instanceof V3Error && e.code === "code_in_use") {
           refusedRef.current.add(raw.trim());
         }
         // Allow another attempt after a short pause so one bad frame does
@@ -155,7 +150,7 @@ export function ScanScreen({ device, onBack, onSubscribed }: ScanScreenProps) {
         setBusy(false);
       }
     },
-    [device, onSubscribed],
+    [onSubscribed],
   );
 
   // Sauna reader codes are short numbers; anything else (link or card token) goes to the card parser.
