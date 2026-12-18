@@ -10,7 +10,7 @@
 // Infections without a window (mpox: no test without symptoms) are never cleared by a negative.
 // An unknown infection type names nothing, so nothing can be compared.
 
-import { ADVICE } from "./advice";
+import { adviceFor } from "./advice";
 import { UNSPECIFIED_STI } from "./sti";
 
 export type TestResult = "negative" | "positive";
@@ -65,7 +65,7 @@ export function coverage(sti: string | null, contactAt: string | null, tests: re
   if (negative) {
     const testDay = startOfLocalDay(new Date(negative.testedAt).getTime());
     if (contactDay < testDay) {
-      const windowDays = ADVICE[sti]?.windowDays ?? null;
+      const windowDays = adviceFor(sti)?.windowDays ?? null;
       const waited = Math.round((testDay - contactDay) / DAY_MS);
       return windowDays !== null && waited >= windowDays
         ? { kind: "negative", testedAt: negative.testedAt }
@@ -127,7 +127,7 @@ export function judgeEntry(
   if (entry.result === "positive") {
     return { kind: "positive", testedAt: entry.testedAt };
   }
-  const windowDays = ADVICE[entry.sti]?.windowDays ?? null;
+  const windowDays = adviceFor(entry.sti)?.windowDays ?? null;
   const waited = Math.round((testDay - contactDay) / DAY_MS);
   return { kind: windowDays !== null && waited >= windowDays ? "negative" : "early", testedAt: entry.testedAt };
 }
@@ -138,7 +138,7 @@ export function judgeEntry(
  */
 export function windowPassed(sti: string, testedAt: string, contactAt: string | null): boolean {
   const contactMs = contactAt === null ? NaN : new Date(contactAt).getTime();
-  const windowDays = ADVICE[sti]?.windowDays ?? null;
+  const windowDays = adviceFor(sti)?.windowDays ?? null;
   if (Number.isNaN(contactMs) || windowDays === null) {
     return false;
   }

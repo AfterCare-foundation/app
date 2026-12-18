@@ -91,6 +91,15 @@ export const ADVICE: Record<string, AdviceEntry> = {
   },
 };
 
+/**
+ * The advice entry for an infection id, or undefined. The id can come from a partner's message,
+ * and `ADVICE["constructor"]` or `ADVICE["__proto__"]` would find a member of every object, so
+ * only the entries defined above count.
+ */
+export function adviceFor(sti: string): AdviceEntry | undefined {
+  return Object.prototype.hasOwnProperty.call(ADVICE, sti) ? ADVICE[sti] : undefined;
+}
+
 const disclaimer = () => t("This is general guidance, not a diagnosis. Please see a doctor or a sexual health clinic.");
 
 function startOfUtcDay(iso: string): number | null {
@@ -107,7 +116,7 @@ function startOfUtcDay(iso: string): number | null {
  * deadline counts from the save time, the latest the contact can have been. Otherwise null.
  */
 export function pepLine(sti: string, scannedAt: string | null, now: number = Date.now()): string | null {
-  const entry = ADVICE[sti];
+  const entry = adviceFor(sti);
   const saved = scannedAt === null ? NaN : new Date(scannedAt).getTime();
   if (!entry || entry.deadlineHours === null || Number.isNaN(saved)) {
     return null;
@@ -129,7 +138,7 @@ export function pepLine(sti: string, scannedAt: string | null, now: number = Dat
  * arrives. A card with no date, or an infection without an entry, gets the general line only.
  */
 export function adviceLines(sti: string, scannedAt: string | null, now: number = Date.now()): string[] {
-  const entry = ADVICE[sti];
+  const entry = adviceFor(sti);
   const day = scannedAt === null ? null : startOfUtcDay(scannedAt);
   if (!entry || day === null) {
     return [disclaimer()];
@@ -193,7 +202,7 @@ interface RetestStage {
  * the saved day, as in `adviceLines`.
  */
 function retestStages(sti: string, scannedAt: string | null, acknowledgedAt: string | null): RetestStage[] {
-  const entry = ADVICE[sti];
+  const entry = adviceFor(sti);
   const day = scannedAt === null ? null : startOfUtcDay(scannedAt);
   if (!entry?.retestDays || day === null || acknowledgedAt === null) {
     return [];
