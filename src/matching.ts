@@ -14,15 +14,27 @@ import {
   v3ConfirmCard,
   v3CreateInbox,
   v3DeleteInboxes,
+  v3ConfirmMessages,
+  v3Inbox,
   v3JoinCard,
   v3PickupCard,
   v3RegisterDevice,
   v3WithdrawCard,
   type V3CardProof,
+  type V3Inbox,
+  type V3Message,
 } from "./api/client";
 import { etHash, parseConnectInput, type Platform } from "./crypto/contract";
 import { randomCredential } from "./crypto/random";
-import { makeBox, matchKey, openBox, pickupSecret, routeId } from "./crypto/v3";
+import { decryptMessage, makeBox, matchKey, msgKey, openBox, pickupSecret, routeId } from "./crypto/v3";
+import {
+  INBOX_PAGE,
+  MAX_ROUNDS,
+  saveMessages,
+  type InboxPull,
+  type InboxStatus,
+  type PullStats,
+} from "./incoming";
 import {
   cardToken,
   deleteCard,
@@ -30,9 +42,11 @@ import {
   listCards,
   loadOrCreateInstallSecret,
   loadOrCreateMatchDevice,
+  loadUsageFlags,
   replaceMatchDevice,
   saveMatchCard,
   saveMatchDevice,
+  saveUsageFlags,
   updateCard,
   type CardRecord,
   type MatchDevice,
@@ -306,4 +320,166 @@ async function collectNow(): Promise<CollectResult> {
     }
   }
   return { status: "ok", paired };
+}
+
+// ---- Inbox (CRYPTO.md §5.3 step 7, Chunk 5) ----
+
+const GROUP_SIZE = 100;
+
+interface Held {
+  card: CardRecord;
+  inbox: V3Inbox;
+}
+
+const inboxOf = (card: CardRecord): V3Inbox | null =>
+  card.inbox ? { inbox_id: card.inbox.inboxIdHex, inbox_secret: card.inbox.inboxSecretHex } : null;
+
+/**
+ * Collects the partners of cards still waiting, then fetches every inbox in as few requests as the
+ * server allows (100 per request, one request for most phones) and saves what opens. Order that
+ * matters: a message is saved before it is confirmed, and a confirm names one inbox. Each message
+ * names its inbox, so only that card's key is tried. A message that card cannot open is junk (only
+ * someone who knows the inbox id but not the card can send one): it is confirmed too, so a flood
+ * of junk can never fill the page and hide real alerts. Runs one pull at a time.
+ */
+export function pullInbox(now: number = Date.now()): Promise<InboxPull> {
+  return serial(() => pullNow(now));
+}
+
+async function pullNow(now: number): Promise<InboxPull> {
+  const received: InboxPull["received"] = [];
+  const stats: PullStats = {
+    at: new Date(now).toISOString(),
+    fetched: 0,
+    unreadable: 0,
+    saved: 0,
+    confirmed: 0,
+    keysStored: 0,
+    keysUnreadable: 0,
+  };
+  const done = (status: InboxStatus): InboxPull => ({ status, received, stats, cutoverFinished: false });
+  try {
+    // The first scanner is not woken when the partner scans; a failure here is not the inbox's.
+    await collectNow();
+    const held: Held[] = [];
+    for (const card of await listCards()) {
+      const inbox = inboxOf(card);
+      if (inbox && card.expiredAt === undefined) {
+        held.push({ card, inbox });
+      }
+    }
+    if (held.length === 0) {
+      return done("ok");
+    }
+    const flags = await loadUsageFlags();
+    const day = new Date(now).toISOString().slice(0, 10);
+    const month = day.slice(0, 7);
+    const due = { firstOpenToday: flags.day !== day, firstOpenThisMonth: flags.month !== month };
+    for (let start = 0; start < held.length; start += GROUP_SIZE) {
+      // The usage flags go on the first request of the pull only.
+      const sendFlags = start === 0 && (due.firstOpenToday || due.firstOpenThisMonth) ? due : undefined;
+      const markSent = async (): Promise<void> => {
+        if (!sendFlags) {
+          return;
+        }
+        const current = await loadUsageFlags();
+        await saveUsageFlags({
+          ...current,
+          day: sendFlags.firstOpenToday ? day : current.day,
+          month: sendFlags.firstOpenThisMonth ? month : current.month,
+        });
+      };
+      await pullGroup(held.slice(start, start + GROUP_SIZE), sendFlags, now, received, stats, markSent);
+    }
+    return done("ok");
+  } catch (error) {
+    const code = error instanceof V3Error ? error.code : "storage";
+    devLog(`[inbox] pull failed: ${code}`);
+    return done(code === "network" ? "offline" : "unavailable");
+  }
+}
+
+const inboxes = (group: readonly Held[]): V3Inbox[] => group.map((h) => h.inbox);
+const isUnknownInbox = (error: unknown): boolean => error instanceof V3Error && error.code === "unknown_inbox";
+
+async function pullGroup(
+  group: readonly Held[],
+  flags: { firstOpenToday: boolean; firstOpenThisMonth: boolean } | undefined,
+  now: number,
+  received: InboxPull["received"],
+  stats: PullStats,
+  onFlagsAccepted: () => Promise<void>,
+): Promise<void> {
+  let alive = group;
+  let page: { messages: V3Message[] };
+  try {
+    page = await v3Inbox(inboxes(alive), flags);
+    await onFlagsAccepted();
+  } catch (error) {
+    if (!isUnknownInbox(error)) {
+      throw error;
+    }
+    // One or more inboxes are not proven. Probe each alone (a read, it changes nothing) to find them.
+    const dead: Held[] = [];
+    for (const h of group) {
+      try {
+        await v3Inbox([h.inbox]);
+      } catch (probe) {
+        if (!isUnknownInbox(probe)) {
+          throw probe; // offline or a server fault: mark nothing
+        }
+        dead.push(h);
+      }
+    }
+    if (dead.length === 0) {
+      throw error;
+    }
+    for (const h of dead) {
+      await updateCard(h.card.etHash, { expiredAt: new Date(now).toISOString() });
+    }
+    devLog(`[inbox] expired inboxes: ${dead.length}`);
+    alive = group.filter((h) => !dead.includes(h));
+    if (alive.length === 0) {
+      return;
+    }
+    page = await v3Inbox(inboxes(alive), flags);
+    await onFlagsAccepted();
+  }
+
+  for (let round = 0; round < MAX_ROUNDS; round += 1) {
+    if (round > 0) {
+      page = await v3Inbox(inboxes(alive));
+    }
+    const { messages } = page;
+    if (messages.length === 0) {
+      return;
+    }
+    stats.fetched += messages.length;
+    let confirmed = 0;
+    for (const h of alive) {
+      const mine = messages.filter((m) => m.inbox_id === h.inbox.inbox_id);
+      if (mine.length === 0) {
+        continue;
+      }
+      const key = msgKey(cardToken(h.card));
+      const keyed = [{ card: h.card, open: (enc: string) => decryptMessage(key, enc) }];
+      const { saved, confirmIds } = await saveMessages(mine, keyed, now);
+      received.push(...saved);
+      stats.saved += saved.length;
+      // What this card cannot open is junk: delete it too.
+      const handled = new Set(confirmIds);
+      const junk = mine.filter((m) => !handled.has(m.id)).map((m) => m.id);
+      stats.unreadable += junk.length;
+      const ids = [...confirmIds, ...junk];
+      for (let i = 0; i < ids.length; i += 200) {
+        await v3ConfirmMessages(h.inbox, ids.slice(i, i + 200));
+      }
+      confirmed += ids.length;
+      stats.confirmed += ids.length;
+    }
+    // A full page means there may be more. If nothing could be confirmed, asking again returns the same page.
+    if (messages.length < INBOX_PAGE || confirmed === 0) {
+      return;
+    }
+  }
 }

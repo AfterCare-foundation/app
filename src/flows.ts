@@ -3,12 +3,11 @@
 
 import { getLang, t } from "./i18n";
 import { ApiError, V2Error, V3Error, deleteDevice, notify, subscribe } from "./api/client";
-import { collectPartners, registerDevice, scanCard } from "./matching";
+import { pullInbox as pullInboxV3, registerDevice, scanCard } from "./matching";
 import { ADVICE, retestDueStage } from "./advice";
 import {
   CutoverPendingError,
   genericAlert,
-  pullInboxV2,
   type InboxPull,
   type InboxStatus,
   type PullStats,
@@ -399,14 +398,12 @@ export async function syncLanguage(device: DeviceIdentity): Promise<void> {
 export type { InboxPull, InboxStatus, PullStats };
 
 /**
- * Fetches the v2 mailbox, saves what a stored card can open, then confirms it. Pushes only wake
+ * Fetches the v3 inboxes, saves what a stored card can open, then confirms it. Pushes only wake
  * the app, so this runs on every app open, on a push, and on a timer when real push is not
- * available. The work and its ordering rules live in `routing.pullInboxV2`.
+ * available. The work and its ordering rules live in `matching.pullInbox`.
  */
-export async function pullInbox(): Promise<InboxPull> {
-  // The first scanner of a card is not woken when the partner scans: ask for the partner's box here.
-  await collectPartners().catch(() => undefined);
-  return pullInboxV2();
+export function pullInbox(): Promise<InboxPull> {
+  return pullInboxV3();
 }
 
 export function describeError(error: unknown): string {

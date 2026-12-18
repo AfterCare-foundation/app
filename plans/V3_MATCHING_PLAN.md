@@ -1,6 +1,6 @@
 # Plan: the app on the v3 matching contract
 
-Status: **Chunks 1–4 built (v3 crypto and client; local data, sender limit, one-time reset; device registration; scan and pairing, wired into the scan screens), 2026-12-18; the rest is plan.** Written 2026-12-18 against `../backend` at `780bdfe`
+Status: **Chunks 1–5 built (v3 crypto and client; local data, sender limit, one-time reset; device registration; scan and pairing; inbox, all wired in), 2026-12-18; the rest is plan.** Written 2026-12-18 against `../backend` at `780bdfe`
 (README "How a card becomes a notification", `docs/CRYPTO.md` §2 and §5). Supersedes
 `V2_ROUTING_PLAN.md`: the server no longer has `/v2` or v1 routes, so v2.1 Chunks 6–8 are dropped.
 
@@ -94,6 +94,9 @@ Scan (and Create, which joins its own generated code the same way):
 - Save, then `POST /v3/inbox/confirm`, **one inbox per request** (a confirm is a write).
 - `403 unknown_inbox` fails the whole request: probe each inbox alone (same idea as the v2
   probe), mark the dead ones `expired`, retry without them.
+- A message that card's `msg_key` cannot open is junk and is confirmed (deleted) too, as the
+  contract says to drop it: otherwise a flood of junk fills the 200-message page and hides real
+  alerts. Messages for an inbox that was not asked about are ignored.
 - Usage booleans `first_open_today` / `first_open_this_month` on the first request of a pull,
   as now.
 

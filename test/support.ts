@@ -112,9 +112,17 @@ interface WaitingRow {
   pick2: string | null;
 }
 
+export interface StoredMessage {
+  id: string;
+  inbox_id: string;
+  payload: string;
+}
+
 export interface MatchingServer {
   devices: Map<string, string>;
   inboxes: Map<string, string>;
+  /** Messages waiting, oldest first. */
+  messages: StoredMessage[];
   rows: Map<string, WaitingRow>;
   burned: Set<string>;
 }
@@ -124,7 +132,8 @@ const forbidden = (detail: string): Reply => ({ status: 403, body: { detail } })
 
 /** Registers the v3 card-swap routes on a fake server. Phones are told apart by their own store, not by the server. */
 export function matchingServer(server: FakeServer): MatchingServer {
-  const state: MatchingServer = { devices: new Map(), inboxes: new Map(), rows: new Map(), burned: new Set() };
+  const state: MatchingServer = { devices: new Map(), inboxes: new Map(), messages: [], rows: new Map(), burned: new Set() };
+  let counter = 0;
   server.handle("POST /v3/devices", (b) => {
     const { device_id, device_credential } = body(b);
     const known = state.devices.get(device_id);
@@ -215,6 +224,40 @@ export function matchingServer(server: FakeServer): MatchingServer {
     } else {
       row!.box2 = null;
       row!.pick2 = null;
+    }
+    return { status: 200, body: { status: "ok" } };
+  });
+  const proven = (list: { inbox_id: string; inbox_secret: string }[]) =>
+    list.every((i) => state.inboxes.get(i.inbox_id) === i.inbox_secret);
+  server.handle("POST /v3/inbox", (b) => {
+    const { inboxes } = b as { inboxes: { inbox_id: string; inbox_secret: string }[] };
+    if (!proven(inboxes)) {
+      return forbidden("unknown_inbox");
+    }
+    const ids = new Set(inboxes.map((i) => i.inbox_id));
+    const messages = state.messages
+      .filter((m) => ids.has(m.inbox_id))
+      .slice(0, 200)
+      .map((m) => ({ id: m.id, inbox_id: m.inbox_id, enc: m.payload }));
+    return { status: 200, body: { messages } };
+  });
+  server.handle("POST /v3/inbox/confirm", (b) => {
+    const { inboxes, ids } = b as { inboxes: { inbox_id: string; inbox_secret: string }[]; ids: string[] };
+    if (!proven(inboxes)) {
+      return forbidden("unknown_inbox");
+    }
+    const mine = new Set(inboxes.map((i) => i.inbox_id));
+    const before = state.messages.length;
+    state.messages = state.messages.filter((m) => !(ids.includes(m.id) && mine.has(m.inbox_id)));
+    return { status: 200, body: { status: "ok", deleted: before - state.messages.length } };
+  });
+  server.handle("POST /v3/notify", (b) => {
+    const { deliveries } = b as { deliveries: { inbox_id: string; payload: string }[] };
+    for (const d of deliveries) {
+      if (state.inboxes.has(d.inbox_id)) {
+        counter += 1;
+        state.messages.push({ id: `00000000-0000-4000-8000-${String(counter).padStart(12, "0")}`, inbox_id: d.inbox_id, payload: d.payload });
+      }
     }
     return { status: 200, body: { status: "ok" } };
   });
