@@ -14,6 +14,10 @@
 //   v2pk.<et_hash>         the partner's seal key for that card, 64 hex. Outside CardRecord on purpose
 //   usage.flags            which usage flags were already sent (UTC day, UTC month, new_install)
 //   cutover.v2             progress of the one-time move off v1 (routing.ts)
+//   match.device           MatchDevice JSON: this phone's v3 device id and credential
+//   sender.log             whole hours of the campaigns sent in the last 30 days (senderLimit.ts).
+//                          The only record that survives "Delete my data" and the reset
+//   schema                 "matching" once the v2 data was cleared (resetOldDataOnce)
 
 import type { TestCheck, TestResult } from "../testRules";
 
@@ -27,6 +31,7 @@ import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 import { bytesToBase64, base64ToBytes } from "../crypto/encoding";
 import { MAX_RETEST_DELAY_MS } from "../advice";
 import { randomCredential, randomDelayMs, randomUuid } from "../crypto/random";
+import { pruneLog, withCampaign } from "../senderLimit";
 
 /** Where records are kept. The default is the OS keystore; tests swap in a Map. */
 export interface StoreBackend {
@@ -58,6 +63,7 @@ function native(): StoreBackend {
 export function setStoreBackendForTesting(backend: StoreBackend | null): void {
   testBackend = backend;
   installSecret = null;
+  matchDevice = null;
 }
 
 const store = {
@@ -71,6 +77,7 @@ const KEY_CARDS = "cards.index";
 const KEY_ALERTS = "alerts.index";
 const KEY_SENT = "sent.index";
 const KEY_TESTS = "tests.index";
+const KEY_SENDER_LOG = "sender.log";
 
 export interface DeviceIdentity {
   /** 32 random bytes, hex. Sent on every mutating request. */
@@ -98,6 +105,27 @@ export interface CardRecord {
   connected?: boolean;
   /** A single-card inbox probe answered 403: the slot is gone. Cleared by scanning the card again. */
   expiredAt?: string;
+  /** v3: this phone's inbox for this pairing (created before the scan). The secret never leaves the phone except to the server. */
+  inbox?: { inboxIdHex: string; inboxSecretHex: string };
+  /** v3: where to notify the partner, from their box. Absent until the box arrived and was stored. */
+  partner?: { deviceIdHex: string; inboxIdHex: string };
+  /**
+   * v3: "waiting" = our box is on the server, no partner box yet; "paired" = the partner's box is
+   * stored but not yet confirmed to the server; "done" = confirmed, the server holds nothing more.
+   */
+  pairing?: "waiting" | "paired" | "done";
+}
+
+/** This phone's v3 identity on the server. The ids are random; the server stores only their hashes. */
+export interface MatchDevice {
+  deviceIdHex: string;
+  credentialHex: string;
+  createdAt: string;
+  /** Token and language the server last accepted on `POST /v3/devices`; null before the first success. */
+  acceptedToken: string | null;
+  acceptedLang: "en" | "de" | null;
+  /** UTC day (YYYY-MM-DD) of the last successful registration, so it runs at most once a day. */
+  registeredOn: string | null;
 }
 
 export interface AlertRecord {
@@ -191,6 +219,85 @@ export async function loadOrCreateDevice(): Promise<DeviceIdentity> {
 /** The stored identity, or null. Unlike `loadOrCreateDevice` it never creates one. */
 export async function loadStoredDevice(): Promise<DeviceIdentity | null> {
   return readJson<DeviceIdentity>(KEY_DEVICE);
+}
+
+const KEY_MATCH_DEVICE = "match.device";
+let matchDevice: Promise<MatchDevice> | null = null;
+
+function newMatchDevice(): MatchDevice {
+  return {
+    deviceIdHex: bytesToHex(randomCredential()),
+    credentialHex: bytesToHex(randomCredential()),
+    createdAt: new Date().toISOString(),
+    acceptedToken: null,
+    acceptedLang: null,
+    registeredOn: null,
+  };
+}
+
+function validMatchDevice(raw: Partial<MatchDevice> | null): raw is MatchDevice {
+  return (
+    raw !== null &&
+    typeof raw.deviceIdHex === "string" &&
+    /^[0-9a-f]{64}$/.test(raw.deviceIdHex) &&
+    typeof raw.credentialHex === "string" &&
+    /^[0-9a-f]{64}$/.test(raw.credentialHex)
+  );
+}
+
+/** The stored v3 identity, or null. Never creates one. */
+export async function loadMatchDevice(): Promise<MatchDevice | null> {
+  const raw = await readJson<Partial<MatchDevice>>(KEY_MATCH_DEVICE);
+  if (!validMatchDevice(raw)) {
+    return null;
+  }
+  return {
+    ...raw,
+    acceptedToken: typeof raw.acceptedToken === "string" ? raw.acceptedToken : null,
+    acceptedLang: raw.acceptedLang === "en" || raw.acceptedLang === "de" ? raw.acceptedLang : null,
+    registeredOn: typeof raw.registeredOn === "string" ? raw.registeredOn : null,
+  };
+}
+
+/**
+ * The v3 identity, created once. One in-flight promise is shared, so two callers never make two
+ * identities (the second would orphan the first on the server). Only success is remembered.
+ */
+export function loadOrCreateMatchDevice(): Promise<MatchDevice> {
+  if (!matchDevice) {
+    const attempt = (async () => {
+      const existing = await loadMatchDevice();
+      if (existing) {
+        return existing;
+      }
+      const fresh = newMatchDevice();
+      await writeJson(KEY_MATCH_DEVICE, fresh);
+      return fresh;
+    })();
+    matchDevice = attempt;
+    attempt.catch(() => {
+      if (matchDevice === attempt) {
+        matchDevice = null;
+      }
+    });
+  }
+  return matchDevice;
+}
+
+export async function saveMatchDevice(device: MatchDevice): Promise<void> {
+  await writeJson(KEY_MATCH_DEVICE, device);
+  matchDevice = null;
+}
+
+/**
+ * A brand-new identity, for `403 device_mismatch`: the server has no device with this id and
+ * credential. Partners hold the old id in their boxes and can no longer wake this phone; their
+ * messages still land in this phone's inboxes.
+ */
+export async function replaceMatchDevice(): Promise<MatchDevice> {
+  const fresh = newMatchDevice();
+  await saveMatchDevice(fresh);
+  return fresh;
 }
 
 const KEY_INSTALL_SECRET = "install.secret";
@@ -346,6 +453,31 @@ export async function saveCard(token: Uint8Array): Promise<CardRecord> {
   return record;
 }
 
+/**
+ * Stores a card for the v3 pairing, with this phone's inbox, before the scan goes to the server.
+ * `etHash` is only the local id of the record (a hash of the token); v3 never sends it. A card
+ * already held is returned unchanged.
+ */
+export async function saveMatchCard(
+  token: Uint8Array,
+  inbox: { inboxIdHex: string; inboxSecretHex: string },
+): Promise<CardRecord> {
+  const existing = await getCard(etHash(token));
+  if (existing) {
+    return existing;
+  }
+  const record = await saveCard(token);
+  return (await updateCard(record.etHash, { inbox, pairing: "waiting" })) ?? record;
+}
+
+/** Removes one card and its partner key from the phone. Alerts that came through it stay. */
+export async function deleteCard(hash: string): Promise<void> {
+  const ids = await readIndex(KEY_CARDS);
+  await writeIndex(KEY_CARDS, ids.filter((id) => id !== hash));
+  await store.deleteItem(`card.${hash}`);
+  await store.deleteItem(`v2pk.${hash}`);
+}
+
 export async function updateCard(
   hash: string,
   patch: Partial<Omit<CardRecord, "etHash" | "tokenB64">>,
@@ -495,8 +627,11 @@ export async function deleteTests(): Promise<void> {
   await writeIndex(KEY_TESTS, []);
 }
 
-/** Local wipe for development. Does not call DELETE /subscribe. */
-export async function clearLocalData(): Promise<void> {
+/**
+ * Removes every record this app keeps, except the settings and the sender log. Does not talk to
+ * the server: "Delete my data" asks the server first (flows.ts) and wipes only after it agreed.
+ */
+async function wipeRecords(): Promise<void> {
   const cards = await readIndex(KEY_CARDS);
   const alerts = await readIndex(KEY_ALERTS);
   const sent = await readIndex(KEY_SENT);
@@ -508,14 +643,73 @@ export async function clearLocalData(): Promise<void> {
     ...sent.map((id) => store.deleteItem(`sent.${id}`)),
     ...tests.map((id) => store.deleteItem(`test.${id}`)),
   ]);
-  await store.deleteItem(KEY_CARDS);
-  await store.deleteItem(KEY_ALERTS);
-  await store.deleteItem(KEY_SENT);
-  await store.deleteItem(KEY_TESTS);
-  await store.deleteItem(KEY_DEVICE);
+  for (const key of [
+    KEY_CARDS,
+    KEY_ALERTS,
+    KEY_SENT,
+    KEY_TESTS,
+    KEY_DEVICE,
+    KEY_MATCH_DEVICE,
+    KEY_INSTALL_SECRET,
+    KEY_USAGE,
+    KEY_CUTOVER,
+  ]) {
+    await store.deleteItem(key);
+  }
+  installSecret = null;
+  matchDevice = null;
+}
+
+/**
+ * Local wipe: everything above plus the settings. The sender log stays on purpose: it holds only
+ * the whole hours of campaigns sent in the last 30 days (senderLimit.ts), so that deleting the
+ * data cannot be used to send again at once.
+ */
+export async function clearLocalData(): Promise<void> {
+  await wipeRecords();
   await store.deleteItem(KEY_ICON);
   await store.deleteItem(KEY_LANGUAGE);
   await store.deleteItem(KEY_FINDER_DISMISSED);
+}
+
+const KEY_SCHEMA = "schema";
+const SCHEMA_MATCHING = "matching";
+
+/**
+ * Runs once on the first launch of a build that speaks v3. Data from v1 and v2.1 builds cannot be
+ * carried over (the server dropped those tables), so it is removed here without a notice: the
+ * cards are gone for good. Settings and the sender log stay. Returns true when it removed
+ * something, so the caller can cancel the scheduled reminders. Safe to run again after a crash:
+ * the marker is written last.
+ */
+export async function resetOldDataOnce(): Promise<boolean> {
+  if ((await store.getItem(KEY_SCHEMA)) === SCHEMA_MATCHING) {
+    return false;
+  }
+  let hadData = false;
+  for (const key of [KEY_CARDS, KEY_ALERTS, KEY_SENT, KEY_TESTS, KEY_DEVICE, KEY_INSTALL_SECRET, KEY_USAGE, KEY_CUTOVER]) {
+    if ((await store.getItem(key)) !== null) {
+      hadData = true;
+    }
+  }
+  if (hadData) {
+    await wipeRecords();
+  }
+  await store.setItem(KEY_SCHEMA, SCHEMA_MATCHING);
+  return hadData;
+}
+
+// ---- Sender log (senderLimit.ts) ----
+
+/** Whole hours of the campaigns sent in the last 30 days. Expired entries are dropped on every read. */
+export async function loadSenderLog(now: number = Date.now()): Promise<number[]> {
+  const raw = await readJson<unknown>(KEY_SENDER_LOG);
+  return Array.isArray(raw) ? pruneLog(raw.filter((n): n is number => typeof n === "number"), now) : [];
+}
+
+/** Call once per campaign, when its first request was accepted. Retries of the same campaign never call it. */
+export async function recordSentCampaign(now: number = Date.now()): Promise<void> {
+  await writeJson(KEY_SENDER_LOG, withCampaign(await loadSenderLog(now), now));
 }
 
 const KEY_WIPE_PENDING = "wipe.pending";
