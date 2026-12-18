@@ -32,6 +32,9 @@ const EXPIRED = "Some of your connections have expired and could not be told.";
 // draft, Q4 (existing string)
 const ALREADY_SENT = "This notification was already sent.";
 
+// draft, founders: "Delete my data" could not finish; it is finished at the next launch
+export const DELETE_LATER = "AfterCare could not reach the server. Your data will be deleted the next time you open the app.";
+
 // draft, Q4
 export const CUTOVER_NOTICE = "AfterCare has been updated. Please scan your connection cards again.";
 // draft, Q4
@@ -51,6 +54,7 @@ export const ALL_COPY: readonly string[] = [
   SEND_LIMIT_MONTH,
   SEND_LIMIT_MONTH_TOMORROW,
   ON_ITS_WAY,
+  DELETE_LATER,
   CUTOVER_NOTICE,
   CUTOVER_PENDING,
 ];

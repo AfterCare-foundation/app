@@ -287,10 +287,14 @@ export const de: Record<string, string> = {
   "Delete my data": "Meine Daten löschen",
   "Delete my data?": "Meine Daten löschen?",
   "Deleting…": "Wird gelöscht…",
-  "Removes everything from this phone and from the server.": "Entfernt alles von diesem Handy und vom Server.",
-  "This removes your codes, contacts, alerts and test dates from this phone, and your device from the server. It cannot be undone.":
-    "Dadurch werden deine Codes, Kontakte, Meldungen und Testdaten von diesem Handy und dein Gerät vom Server entfernt. Das lässt sich nicht rückgängig machen.",
-  "Could not delete your data": "Deine Daten konnten nicht gelöscht werden",
+  // draft, founders: the sender log stays after "Delete my data" (plan Q2)
+  "Removes everything from this phone and from the server, except the sending limit.":
+    "Entfernt alles von diesem Handy und vom Server, außer dem Sendelimit.",
+  "This removes your codes, contacts, alerts and test dates from this phone, and your device from the server. Only the times of your recent notifications stay on this phone, so the sending limit still applies. It cannot be undone.":
+    "Dadurch werden deine Codes, Kontakte, Meldungen und Testdaten von diesem Handy und dein Gerät vom Server entfernt. Nur die Zeitpunkte deiner letzten Benachrichtigungen bleiben auf diesem Handy, damit das Sendelimit weiter gilt. Das lässt sich nicht rückgängig machen.",
+  "Could not delete your data yet": "Deine Daten konnten noch nicht gelöscht werden",
+  "AfterCare could not reach the server. Your data will be deleted the next time you open the app.":
+    "AfterCare konnte den Server nicht erreichen. Deine Daten werden gelöscht, wenn du die App das nächste Mal öffnest.",
   "Your data was deleted.": "Deine Daten wurden gelöscht.",
   "Your test results were deleted.": "Deine Testergebnisse wurden gelöscht.",
   "For your privacy, set a device passcode. Without one, anyone who picks up your phone can open AfterCare.":

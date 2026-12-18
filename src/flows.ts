@@ -1,9 +1,11 @@
-// What the screens call: join a card (v2), notify contacts (still v1, Chunk 6), pull the v2
-// inbox, and "Delete my data" (still v1, Chunk 8). The v2 work lives in routing.ts.
+// What the screens call: scan a card, notify contacts, pull the inbox, keep the push token and
+// language current, and "Delete my data". The v3 work lives in matching.ts; the old v1 identity
+// (DeviceIdentity) is still passed around until Chunk 8 removes it.
 
 import { getLang, t } from "./i18n";
-import { ApiError, V2Error, V3Error, deleteDevice } from "./api/client";
+import { ApiError, V2Error, V3Error } from "./api/client";
 import {
+  eraseAllData,
   pullInbox as pullInboxV3,
   registerDevice,
   retryPendingSends,
@@ -281,8 +283,19 @@ export async function currentPushToken(device: DeviceIdentity): Promise<string> 
  */
 export async function syncPushToken(passed: DeviceIdentity, current: string): Promise<DeviceIdentity> {
   const device = await loadOrCreateDevice(); // the caller's copy may predate the first launch
-  await registerDevice({ token: current, platform: device.platform, lang: getLang() });
+  if (await hasCards()) {
+    await registerDevice({ token: current, platform: device.platform, lang: getLang() });
+  }
   return device;
+}
+
+/**
+ * A phone with no card has nothing the server needs, so it is not registered: a scan registers it
+ * first. Right after "Delete my data" this also keeps the same push token from showing up at once
+ * under a new device id.
+ */
+async function hasCards(): Promise<boolean> {
+  return (await listCards()).length > 0;
 }
 
 /**
@@ -291,7 +304,9 @@ export async function syncPushToken(passed: DeviceIdentity, current: string): Pr
  */
 export async function syncLanguage(device: DeviceIdentity): Promise<void> {
   try {
-    await registerDevice({ token: null, platform: device.platform, lang: getLang() });
+    if (await hasCards()) {
+      await registerDevice({ token: null, platform: device.platform, lang: getLang() });
+    }
   } catch {
     // retried later
   }
@@ -352,23 +367,15 @@ export function describeError(error: unknown): string {
 }
 
 /**
- * "Delete my data": the server first, then this phone. A marker is written before the first step
- * and removed after the last, so if the app is killed in between, `resumePendingWipe` finishes the
- * job at the next launch instead of leaving cards that the server no longer knows. A 403 from the
- * server means it has already forgotten this device, which is what we want. Any other failure
- * (offline, server error) throws and leaves the marker for the caller to deal with.
+ * "Delete my data": the server first, then this phone (`matching.eraseAllData`). A marker is
+ * written before the first request and removed only after the phone is wiped. If the app is
+ * killed or the server cannot be reached, the marker stays and `resumePendingWipe` runs the
+ * whole erase again at the next launch: every step is safe to repeat. A failure throws and
+ * leaves the marker; the caller tells the user the deletion will be finished later.
  */
 export async function deleteAllData(): Promise<void> {
-  const stored = await loadOrCreateDevice();
   await setWipePending();
-  try {
-    await deleteDevice({ push_id_hash: stored.pushIdHash, device_credential: stored.credentialHex });
-  } catch (error) {
-    if (!(error instanceof ApiError && error.status === 403)) {
-      throw error;
-    }
-  }
-  await clearLocalData();
+  await eraseAllData();
   await clearWipePending();
 }
 

@@ -13,6 +13,7 @@ import {
   V3Error,
   v3ConfirmCard,
   v3CreateInbox,
+  v3DeleteDevice,
   v3DeleteInboxes,
   v3ConfirmMessages,
   v3Inbox,
@@ -39,12 +40,14 @@ import {
 } from "./incoming";
 import {
   cardToken,
+  clearLocalData,
   deleteCard,
   deletePendingGroup,
   getCard,
   listCards,
   listPendingGroups,
   listPendingSends,
+  loadMatchDevice,
   loadOrCreateInstallSecret,
   loadOrCreateMatchDevice,
   loadSenderLog,
@@ -751,3 +754,63 @@ async function markDelivered(group: PendingGroup, item: PendingSend, hooks: Noti
     await savePendingGroup(group);
   }
 }
+
+// ---- Delete my data (CRYPTO.md §5.4, Chunk 7) ----
+
+/** The server takes at most this many inboxes in one `DELETE /v3/inboxes`. */
+export const ERASE_INBOX_BATCH = 100;
+
+/**
+ * "Delete my data": erases this phone's rows on the server, then everything on the phone except
+ * the sender log (`clearLocalData`). Server order, as the backend asks:
+ *
+ * 1. `POST /v3/cards/withdraw` for every card whose connection has not expired, one per request.
+ *    This takes back our box and pickup hash; `403 unknown_card` means the row is already gone.
+ * 2. `DELETE /v3/inboxes` for every inbox the phone holds, at most 100 per request. A wrong or
+ *    unknown entry counts 0 and is no error.
+ * 3. `DELETE /v3/devices` last, with `inboxes: []`. `403 device_mismatch` means already gone.
+ *
+ * Every step is safe to repeat, so a run that was cut off is simply run again from the start
+ * (the caller keeps a marker for that). Any other failure throws before the phone is touched.
+ * Runs in the matching queue, so no scan, inbox check or send runs in between.
+ */
+export function eraseAllData(): Promise<void> {
+  return serial(async () => {
+    const cards = await listCards();
+    for (const card of cards) {
+      if (card.inbox === undefined || card.expiredAt !== undefined) {
+        continue;
+      }
+      try {
+        await v3WithdrawCard(await proofFor(cardToken(card)));
+      } catch (error) {
+        if (!(error instanceof V3Error && error.code === "unknown_card")) {
+          devLog(`[erase] withdraw failed: ${error instanceof V3Error ? error.code : "storage"}`);
+          throw error;
+        }
+      }
+    }
+    const inboxes = cards.flatMap((c) => (c.inbox ? [{ inbox_id: c.inbox.inboxIdHex, inbox_secret: c.inbox.inboxSecretHex }] : []));
+    for (let i = 0; i < inboxes.length; i += ERASE_INBOX_BATCH) {
+      try {
+        await v3DeleteInboxes(inboxes.slice(i, i + ERASE_INBOX_BATCH));
+      } catch (error) {
+        devLog(`[erase] inboxes failed: ${error instanceof V3Error ? error.code : "storage"}`);
+        throw error;
+      }
+    }
+    const device = await loadMatchDevice();
+    if (device !== null) {
+      try {
+        await v3DeleteDevice({ device_id: device.deviceIdHex, device_credential: device.credentialHex }, []);
+      } catch (error) {
+        if (!(error instanceof V3Error && error.code === "device_mismatch")) {
+          devLog(`[erase] device failed: ${error instanceof V3Error ? error.code : "storage"}`);
+          throw error;
+        }
+      }
+    }
+    await clearLocalData();
+  });
+}
+

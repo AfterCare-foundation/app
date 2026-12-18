@@ -4,7 +4,7 @@ Mobile app for [AfterCare](https://after-care.eu/): anonymous STI exposure notif
 
 This repo is the **mobile app** (Expo / React Native / TypeScript). The notification server is a separate repo, [AfterCare backend](https://github.com/AfterCare-foundation/backend). Both are open source under [AGPL-3.0](LICENSE).
 
-**Status:** club (paper card) flow only. In development, not production-ready. The app is **part-way through a switch to the v2.1 routing protocol** (plan: `plans/V2_ROUTING_PLAN.md`). Scanning a card and the inbox already use `/v2`. Notify partners, push-token and language sync, and "Delete my data" still use the v1 calls until Chunks 6 to 8 land, and Notify does not work on a v2 install until Chunk 6. **Don't hand this build to testers yet.**
+**Status:** club (paper card) flow only. In development, not production-ready. The app is **part-way through a switch to the v3 matching contract** (plan: `plans/V3_MATCHING_PLAN.md`). Scanning, pairing, the inbox, Notify, push-token and language sync, and "Delete my data" use `/v3`. The old v1 and v2 code is still in the repo until Chunk 8 removes it. **Don't hand this build to testers yet.**
 
 ## v3 matching (switch in progress)
 
@@ -12,7 +12,7 @@ The backend now forgets the link between two people as soon as both have scanned
 
 **What the model means for the phone**
 
-- Each install has one **device id** and credential (random, kept in the secure store). The phone registers them with the server together with its push token and language (`POST /v3/devices`: at a new device, when the token or language changes, and at most once a UTC day otherwise). Only what the server accepted is remembered. If the server has lost the device (`403 device_mismatch`, for example after 180 days unseen) the phone makes a new identity and registers that. Partners then hold the old id and can no longer wake it; their messages still wait in its inboxes and are fetched when the app opens.
+- Each install has one **device id** and credential (random, kept in the secure store). The phone registers them with the server together with its push token and language (`POST /v3/devices`: at a new device, when the token or language changes, and at most once a UTC day otherwise). A phone **with no card is not registered**: it has nothing the server needs, and the first scan registers it. After "Delete my data" this also keeps the same push token from appearing at once under a new device id. The token itself cannot be changed on iOS, so a copy of the database from before the deletion and one from after a later scan can still be matched by it. Only what the server accepted is remembered. If the server has lost the device (`403 device_mismatch`, for example after 180 days unseen) the phone makes a new identity and registers that. Partners then hold the old id and can no longer wake it; their messages still wait in its inboxes and are fetched when the app opens.
 - Each pairing has its own **inbox** (random id and secret). A card is only a meeting point: each phone leaves a **box** (its device id and inbox id, locked with a key only the two card holders can derive), takes the other's, stores it and confirms. After that the server holds nothing that links the two.
 - The server **does not know who sends** a notification: notify carries no sender credential and the server keeps no sender counts. The app therefore carries its own limits, below.
 - The app knows which card a message came through (each message names the inbox it landed in). That is by design; only the server must not know.
@@ -38,11 +38,20 @@ The backend now forgets the link between two people as soon as both have scanned
 
 What the user sees after the tap: "Your partners have been notified. Thanks for taking care of them." when every alert went out; "Your alert is on its way. Anyone who hasn't scanned their card yet will get it as soon as they do." when someone has still to scan (also when some went out already); "Your alert is saved. It will be sent as soon as AfterCare can reach the server." when the server could not be reached; "Your contacts could not be reached. Their connections may have expired." when every connection had expired.
 
-**Delivery needs the sender's app to open.** The first scanner is not woken when the partner scans, so a saved alert goes out the next time the sender opens AfterCare. A sender who never opens the app again never sends it. Background refresh or a silent push on pairing would close that gap; neither is built yet (plan Q8).
+**Delivery needs the sender's app to open.** The first scanner is not woken when the partner scans, so a saved alert goes out the next time the sender opens AfterCare. A sender who never opens the app again never sends it. OS background refresh would close that gap at no cost to the server's knowledge. A silent push on pairing would too, but the server cannot tell whose phone to wake without a new link between the card and that phone. Neither is built yet (plan Q8).
 
 The saved alerts hold the partner's address and an encrypted payload, so they are in the secure store and are removed by "Delete my data".
 
-**What is built so far:** the crypto and the typed client for every `/v3` route (`src/crypto/v3.ts`, `src/api/client.ts`), the local records, the sender limit, the reset, device registration, scanning and pairing, the inbox, and notify with the sender limit (`src/matching.ts`, `src/incoming.ts`). "Delete my data" still calls a route the server removed and is the next chunk; the sections below describe the older behaviour until it lands.
+**Delete my data (built).** In Settings. The server first, then the phone (`eraseAllData` in `src/matching.ts`, in the same queue as scans, inbox checks and sends, so none runs in between):
+
+1. `POST /v3/cards/withdraw` for every card whose connection has not expired, one per request. This takes back this phone's box and pickup hash. A card nobody else has scanned can be used by others again; one the partner has scanned stays burned. `403 unknown_card` means already gone.
+2. `DELETE /v3/inboxes` for every inbox the phone holds, at most 100 per request.
+3. `DELETE /v3/devices` **last**, with `inboxes: []`. `403 device_mismatch` means already gone.
+4. Only then the phone is wiped: cards, inboxes, partner addresses, alerts, tests, saved alerts, the device id and credential, the install secret, settings, and scheduled reminders. **The sender log stays** (above), and so does the one-time reset marker (it holds the word `matching`).
+
+Every step is safe to repeat. A marker (`wipe.pending`) is written before the first request and removed after the wipe. If the server cannot be reached part-way, nothing on the phone is deleted, the user is told "AfterCare could not reach the server. Your data will be deleted the next time you open the app." (draft), and the whole erase runs again at the next launch. Rows whose secret the phone no longer holds cannot be removed by any route and expire after 180 days. Partners keep the alerts they already received; new ones from them land nowhere.
+
+**What is built so far:** the crypto and the typed client for every `/v3` route (`src/crypto/v3.ts`, `src/api/client.ts`), the local records, the sender limit, the reset, device registration, scanning and pairing, the inbox, notify with the sender limit, and "Delete my data" (`src/matching.ts`, `src/incoming.ts`). Chunk 8 removes the v1 and v2 code.
 
 ## What the app does
 

@@ -76,7 +76,7 @@ export function SettingsScreen({
   const confirmDelete = () => {
     Alert.alert(
       t("Delete my data?"),
-      t("This removes your codes, contacts, alerts and test dates from this phone, and your device from the server. It cannot be undone."),
+      t("This removes your codes, contacts, alerts and test dates from this phone, and your device from the server. Only the times of your recent notifications stay on this phone, so the sending limit still applies. It cannot be undone."),
       [
         { text: t("Cancel"), style: "cancel" },
         {
@@ -191,7 +191,7 @@ export function SettingsScreen({
         <Panel style={deleting ? styles.rowSoon : styles.row}>
           <View style={styles.rowBody}>
             <Text style={styles.dangerTitle}>{deleting ? t("Deleting…") : t("Delete my data")}</Text>
-            <Text style={styles.rowDesc}>{t("Removes everything from this phone and from the server.")}</Text>
+            <Text style={styles.rowDesc}>{t("Removes everything from this phone and from the server, except the sending limit.")}</Text>
           </View>
         </Panel>
       </Pressable>

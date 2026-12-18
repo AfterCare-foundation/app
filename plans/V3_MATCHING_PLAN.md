@@ -1,6 +1,6 @@
 # Plan: the app on the v3 matching contract
 
-Status: **Chunks 1–6 built (v3 crypto and client; local data, sender limit, one-time reset; device registration; scan and pairing; inbox; notify with the sender limit, pending sends and alerts saved for partners who have not scanned yet, all wired in), 2026-12-18; the rest is plan.** Written 2026-12-18 against `../backend` at `780bdfe`
+Status: **Chunks 1–7 built (v3 crypto and client; local data, sender limit, one-time reset; device registration; scan and pairing; inbox; notify with the sender limit, pending sends and alerts saved for partners who have not scanned yet; Delete my data, all wired in), 2026-12-18; the rest is plan.** Written 2026-12-18 against `../backend` at `780bdfe`
 (README "How a card becomes a notification", `docs/CRYPTO.md` §2 and §5). Supersedes
 `V2_ROUTING_PLAN.md`: the server no longer has `/v2` or v1 routes, so v2.1 Chunks 6–8 are dropped.
 
@@ -166,9 +166,17 @@ Built against backend `dca4526` (CRYPTO.md §5.4–5.5). Order:
 5. Only after 2–4 succeed: wipe the phone — cards, inboxes, partner addresses, alerts, tests,
    sent log, pending sends, usage flags, device id and credential, install secret, cancelled
    reminders. The sender log stays (Q2). Then `clearWipePending`.
-6. Any other failure keeps the marker; `resumePendingWipe` continues at the next launch. The
-   marker records which cards and batches are done.
+6. Any other failure keeps the marker; `resumePendingWipe` runs the whole erase again at the
+   next launch. No per-step progress is kept: every step is safe to repeat (a repeated withdraw
+   gets `403 unknown_card`, a repeated inbox delete counts 0, a repeated device delete gets
+   `403 device_mismatch`, all treated as done).
 7. `403 device_mismatch` on step 4 = already gone = done.
+
+Built 2026-12-18 (`eraseAllData` in `src/matching.ts`, tests in `test/erase_v3.test.ts`). Step 2
+withdraws every non-expired card, done ones included, as the backend README asks ("every card
+whose pickup secret the phone still holds"): a done card whose partner has not confirmed yet
+still holds this phone's box. Also changed: a phone with no card is no longer registered, so
+the same push token does not reappear under a new device id right after the delete.
 
 Residual: rows whose secret the phone no longer holds expire after 180 days.
 

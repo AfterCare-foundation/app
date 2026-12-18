@@ -177,6 +177,24 @@ export function matchingServer(server: FakeServer): MatchingServer {
     }
     return { status: 200, body: { status: "ok", deleted } };
   });
+  server.handle("DELETE /v3/devices", (b) => {
+    const { device_id, device_credential, inboxes } = b as {
+      device_id: string;
+      device_credential: string;
+      inboxes: { inbox_id: string; inbox_secret: string }[];
+    };
+    if (state.devices.get(device_id) !== device_credential) {
+      return forbidden("device_mismatch");
+    }
+    if (!inboxes.every((i) => state.inboxes.get(i.inbox_id) === i.inbox_secret)) {
+      return forbidden("unknown_inbox"); // deletes nothing
+    }
+    for (const i of inboxes) {
+      state.inboxes.delete(i.inbox_id);
+    }
+    state.devices.delete(device_id);
+    return { status: 200, body: { status: "ok" } };
+  });
   server.handle("POST /v3/cards", (b) => {
     const { route_id, pickup_secret, box } = body(b);
     const row = state.rows.get(route_id);

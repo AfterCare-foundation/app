@@ -7,7 +7,7 @@ import { Alert, AppState, Linking, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { resolveChoice, setLang, t, type Choice } from "./src/i18n";
-import { apiBaseUrl, deleteDevice, health } from "./src/api/client";
+import { apiBaseUrl, health } from "./src/api/client";
 import { useAppLock } from "./src/appLock";
 import { Screen, TabBar, type Tab } from "./src/components/Chrome";
 import { formatDate, stiTitle } from "./src/components/ExposureCard";
@@ -28,7 +28,7 @@ import {
   type NotifyOutcome,
 } from "./src/flows";
 import { runCutover, takeCutoverNotice } from "./src/routing";
-import { CUTOVER_NOTICE, onItsWayText, sendPendingText } from "./src/errorCopy";
+import { CUTOVER_NOTICE, DELETE_LATER, onItsWayText, sendPendingText } from "./src/errorCopy";
 import { cancelAllRetestReminders, scheduleRetestReminders } from "./src/reminders";
 import {
   clearDeliveredPushes,
@@ -52,7 +52,6 @@ import {
   acknowledgeAlert,
   clearLocalData,
   resetOldDataOnce,
-  clearWipePending,
   listAlerts,
   listCards,
   listSent,
@@ -510,16 +509,16 @@ export default function App() {
     }
     try {
       await deleteAllData();
-    } catch (e) {
-      await clearWipePending(); // the user is told it failed; nothing was deleted on this phone
-      Alert.alert(t("Could not delete your data"), describeError(e));
+    } catch {
+      // The marker stays: part of the server data may already be gone, so the deletion is
+      // finished at the next launch rather than left half done.
+      Alert.alert(t("Could not delete your data yet"), t(DELETE_LATER));
       return;
     }
     void cancelAllRetestReminders();
-    const identity = await loadOrCreateDevice();
-    // A fresh identity starts with a placeholder token; move it to the phone's real one right away.
-    const synced = await syncPushToken(identity, await currentPushToken(identity));
-    setDevice(synced);
+    // A phone with no cards is not registered (flows.syncPushToken); the next scan registers a
+    // fresh device id.
+    setDevice(await loadOrCreateDevice());
     await reload();
     setTab("home");
     say(t("Your data was deleted."));
@@ -528,28 +527,20 @@ export default function App() {
   const onResetInstall = useCallback(() => {
     Alert.alert(
       "Reset this install?",
-      "Removes the device credential, cards, and alerts from this phone. The server keeps its rows; this is only for development.",
+      "Removes the device id, cards, and alerts from this phone. The server keeps its rows; this is only for development.",
       [
         { text: "Cancel", style: "cancel" },
         {
           text: "Reset",
           style: "destructive",
           onPress: async () => {
-            // Tell the server first: it keeps the old credential for this push token, and a new
-            // credential would be refused from then on.
-            const stored = await loadOrCreateDevice();
-            try {
-              await deleteDevice({ push_id_hash: stored.pushIdHash, device_credential: stored.credentialHex });
-            } catch {
-              // not known to the server, or offline: reset locally anyway
-            }
+            // Local only, like deleting the app on Android: the server rows expire after 180 days
+            // unseen. The sender log stays, as it does across a reinstall on iOS.
             await clearLocalData();
             void cancelAllRetestReminders();
-            const identity = await loadOrCreateDevice();
-            const synced = await syncPushToken(identity, await currentPushToken(identity));
-            setDevice(synced);
+            setDevice(await loadOrCreateDevice());
             await reload();
-            say("Fresh install. New device credential and push token.");
+            say("Fresh install. A new device id is made at the next scan.");
           },
         },
       ],
