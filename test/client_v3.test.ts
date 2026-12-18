@@ -5,6 +5,7 @@ import { afterEach, test } from "node:test";
 
 import {
   V3Error,
+  allowCleartextForTesting,
   v3ConfirmCard,
   v3ConfirmMessages,
   v3CreateInbox,
@@ -22,6 +23,7 @@ import {
 } from "../src/api/client";
 
 process.env.EXPO_PUBLIC_API_URL = "http://api.test";
+allowCleartextForTesting(true); // the fake server is plain http; transport.test.ts covers the refusal
 (globalThis as Record<string, unknown>).__DEV__ = false;
 
 const realFetch = globalThis.fetch;

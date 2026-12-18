@@ -18,6 +18,22 @@ export function apiBaseUrl(): string {
   return typeof extra?.apiBaseUrl === "string" ? extra.apiBaseUrl : FALLBACK_BASE_URL;
 }
 
+/**
+ * Only a development build may talk to the server over plain http (a backend on the developer's
+ * own machine). Every other build refuses: a device credential, inbox secrets and pickup secrets
+ * go in these requests, so a missing or mistyped server address must fail closed, not fall back to
+ * cleartext on the phone's own loopback address, where any other app could answer.
+ */
+let cleartextForTesting = false;
+
+export function allowCleartextForTesting(allow: boolean): void {
+  cleartextForTesting = allow;
+}
+
+function mayUseCleartext(): boolean {
+  return __DEV__ || cleartextForTesting;
+}
+
 // Polling retries every few seconds, so log only when the connection drops and when it returns.
 let unreachable = false;
 
@@ -31,7 +47,11 @@ async function send(
   path: string,
   body?: unknown,
 ): Promise<{ response: Response; parsed: unknown }> {
-  const url = `${apiBaseUrl()}${path}`;
+  const base = apiBaseUrl();
+  if (!/^https:\/\//i.test(base) && !mayUseCleartext()) {
+    throw new NetworkFailure(""); // refused before any request; the reason is not worth a log line with an address in it
+  }
+  const url = `${base}${path}`;
   let response: Response;
   try {
     response = await fetch(url, {

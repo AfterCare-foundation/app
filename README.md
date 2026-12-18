@@ -140,6 +140,8 @@ EXPO_PUBLIC_API_URL=https://your-dev-backend.example.com
 
 Restart Metro after changing it (`npx expo start --clear`). `.env*` files are git-ignored, so don't commit server addresses or credentials.
 
+**Plain http is for development only.** A development build (`__DEV__`) may use `http://`, so a backend on your own machine works. Every other build refuses any address that is not `https://` and sends nothing (`src/api/client.ts`): the requests carry the device credential and the inbox and pickup secrets. A build on EAS has two more locks (`app.config.js`, which Expo reads next to `app.json`): cleartext traffic on Android and the iOS localhost exceptions are switched off, and the build **stops with an error unless `EXPO_PUBLIC_API_URL` is set to an https address in the EAS environment** (set it as an EAS environment variable for the `preview` environment; don't put the address in `eas.json` or in git if it is not public). `test/transport.test.ts` covers the refusal.
+
 To run the backend locally, follow the backend repo's README. A real phone can't reach `127.0.0.1` on your computer, so for phone testing use a hosted dev server or your computer's LAN address.
 
 ## Run and test with Expo Go

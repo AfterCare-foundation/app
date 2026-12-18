@@ -3,11 +3,14 @@
 
 import { randomBytes } from "node:crypto";
 
+import { allowCleartextForTesting } from "../src/api/client";
 import { setRandomSourceForTesting } from "../src/crypto/random";
 import { setStoreBackendForTesting, type StoreBackend } from "../src/storage/secureStore";
 
 process.env.EXPO_PUBLIC_API_URL = "http://api.test";
 (globalThis as Record<string, unknown>).__DEV__ = false;
+// The tests talk to a fake server at an http address; a release build would refuse that (transport.test.ts).
+allowCleartextForTesting(true);
 setRandomSourceForTesting((n) => new Uint8Array(randomBytes(n)));
 
 const realFetch = globalThis.fetch;
