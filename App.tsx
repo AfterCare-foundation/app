@@ -50,6 +50,7 @@ import { TestedScreen } from "./src/screens/TestedScreen";
 import {
   acknowledgeAlert,
   clearLocalData,
+  resetOldDataOnce,
   clearWipePending,
   listAlerts,
   listCards,
@@ -181,6 +182,11 @@ export default function App() {
       const savedLanguage = await loadLanguageChoice();
       setLang(resolveChoice(savedLanguage));
       setLangTick((n) => n + 1);
+      // Data from builds before v3 cannot be carried over (the server dropped those tables), so
+      // it is removed once, silently, before anything else reads it.
+      if (await resetOldDataOnce()) {
+        void cancelAllRetestReminders();
+      }
       // A "Delete my data" that was cut off earlier is finished before anything is shown.
       if (await resumePendingWipe()) {
         void cancelAllRetestReminders();

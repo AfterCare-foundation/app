@@ -2,7 +2,8 @@
 // inbox, and "Delete my data" (still v1, Chunk 8). The v2 work lives in routing.ts.
 
 import { getLang, t } from "./i18n";
-import { ApiError, V2Error, deleteDevice, notify, subscribe, updatePushId } from "./api/client";
+import { ApiError, V2Error, deleteDevice, notify, subscribe } from "./api/client";
+import { registerDevice } from "./matching";
 import { ADVICE, retestDueStage } from "./advice";
 import {
   CutoverPendingError,
@@ -19,7 +20,7 @@ import { coverage, isCovered, judgeEntry, testCheck, windowPassed, type TestResu
 import { requestPushToken } from "./push";
 import { cancelRetestReminder } from "./reminders";
 import { UNSPECIFIED_STI } from "./sti";
-import { encryptAlert, pushIdHash } from "./crypto/contract";
+import { encryptAlert } from "./crypto/contract";
 import { randomMessageId, randomNonce, randomUuid } from "./crypto/random";
 import {
   cardToken,
@@ -39,7 +40,6 @@ import {
   setWipePending,
   clearWipePending,
   isWipePending,
-  saveDevice,
   updateCard,
   type AlertRecord,
   type CardRecord,
@@ -370,62 +370,25 @@ export async function currentPushToken(device: DeviceIdentity): Promise<string> 
 }
 
 /**
- * Keeps the server's copy of this phone's push token fresh. Run at every launch and on every
- * token refresh. `device.pushToken` is the token the server last accepted. If the OS now reports
- * another one, POST /update-push-id moves the subscriptions across, and the stored token changes
- * only once that call succeeded, so a failure is simply retried on the next launch. A fresh
- * install has no old token on the server and never calls this: it just subscribes as a new device.
- * Returns the identity to use from now on.
+ * Keeps the server's copy of this phone's push token and language fresh (`POST /v3/devices`, see
+ * `registerDevice` in matching.ts). Run at every launch and on every token refresh. `current` is
+ * the token the OS reports now; one that is not a real push token (Expo Go, notifications off) is
+ * ignored there. What the server accepted is stored only after it answered 200, so a failure is
+ * simply tried again at the next launch. Returns the local identity, which this does not change.
  */
 export async function syncPushToken(passed: DeviceIdentity, current: string): Promise<DeviceIdentity> {
-  const device = await loadOrCreateDevice(); // the caller's copy may predate the first subscribe
-  if (current === device.pushToken) {
-    return device;
-  }
-  const next: DeviceIdentity = { ...device, pushToken: current, pushIdHash: pushIdHash(current) };
-  if (!device.subscribedAt) {
-    // The server has never seen this device (it answers 403 for unknown ones, by design),
-    // so there is nothing to move: just remember the new token for the first /subscribe.
-    await saveDevice(next);
-    return next;
-  }
-  try {
-    await updatePushId({
-      old_push_id_hash: device.pushIdHash,
-      new_push_id_hash: next.pushIdHash,
-      new_push_token: current,
-      new_platform: device.platform,
-      device_credential: device.credentialHex,
-      lang: getLang(),
-    });
-  } catch (error) {
-    if (__DEV__) {
-      console.warn("[push] token update failed, will retry at the next launch (a 403 here is a real problem, not a normal case):", error);
-    }
-    return device;
-  }
-  await saveDevice(next);
-  return next;
+  const device = await loadOrCreateDevice(); // the caller's copy may predate the first launch
+  await registerDevice({ token: current, platform: device.platform, lang: getLang() });
+  return device;
 }
 
 /**
- * Tells the server the language of the push text. Same call as a token update with nothing moved:
- * old and new id are equal. Only for a device the server knows. Failing is harmless: the next
- * launch or language change tries again.
+ * Tells the server the language of the push text: the same registration with the token it
+ * already holds. Failing is harmless: the next launch or language change tries again.
  */
 export async function syncLanguage(device: DeviceIdentity): Promise<void> {
-  if (!device.subscribedAt) {
-    return; // the first /subscribe carries the language
-  }
   try {
-    await updatePushId({
-      old_push_id_hash: device.pushIdHash,
-      new_push_id_hash: device.pushIdHash,
-      new_push_token: device.pushToken,
-      new_platform: device.platform,
-      device_credential: device.credentialHex,
-      lang: getLang(),
-    });
+    await registerDevice({ token: null, platform: device.platform, lang: getLang() });
   } catch {
     // retried later
   }

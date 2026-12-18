@@ -6,6 +6,27 @@ This repo is the **mobile app** (Expo / React Native / TypeScript). The notifica
 
 **Status:** club (paper card) flow only. In development, not production-ready. The app is **part-way through a switch to the v2.1 routing protocol** (plan: `plans/V2_ROUTING_PLAN.md`). Scanning a card and the inbox already use `/v2`. Notify partners, push-token and language sync, and "Delete my data" still use the v1 calls until Chunks 6 to 8 land, and Notify does not work on a v2 install until Chunk 6. **Don't hand this build to testers yet.**
 
+## v3 matching (switch in progress)
+
+The backend now forgets the link between two people as soon as both have scanned a card, swapped contact data and confirmed. The contract is `docs/CRYPTO.md` §5 in the backend repo. The app's plan, chunk by chunk, is `plans/V3_MATCHING_PLAN.md`.
+
+**What the model means for the phone**
+
+- Each install has one **device id** and credential (random, kept in the secure store). The phone registers them with the server together with its push token and language (`POST /v3/devices`: at a new device, when the token or language changes, and at most once a UTC day otherwise). Only what the server accepted is remembered. If the server has lost the device (`403 device_mismatch`, for example after 180 days unseen) the phone makes a new identity and registers that. Partners then hold the old id and can no longer wake it; their messages still wait in its inboxes and are fetched when the app opens.
+- Each pairing has its own **inbox** (random id and secret). A card is only a meeting point: each phone leaves a **box** (its device id and inbox id, locked with a key only the two card holders can derive), takes the other's, stores it and confirms. After that the server holds nothing that links the two.
+- The server **does not know who sends** a notification: notify carries no sender credential and the server keeps no sender counts. The app therefore carries its own limits, below.
+- The app knows which card a message came through (each message names the inbox it landed in). That is by design; only the server must not know.
+
+**Sender limit (app side).** At most **3 campaigns in any rolling 24 hours** and **6 in any rolling 30 days**, and at most 100 contacts per campaign (`src/senderLimit.ts`; the values the old server enforced). A campaign is one tap of Notify and counts only once its first request was accepted; failed attempts and retries do not count. Over the limit, Notify is refused locally before anything is built or sent.
+
+- The log holds only **whole hours** of the campaigns sent in the last 30 days: no infection, no contacts, no ids, no minutes. Rounding down means a send never counts for longer than its window. Entries more than 30 days away in either direction are dropped, so a wrong clock can lock the user out for at most 30 days.
+- It lives in the secure store, so on iOS it survives a reinstall (the Keychain keeps it); on Android a reinstall loses it. **"Delete my data" does not remove it**, so that deleting the data cannot be used to send again at once. The legal duty to erase covers what the server holds about the phone; this is a handful of hours kept on the phone itself.
+- This stops only the official app. A modified app or a script can call `/v3/notify` directly. The server's brakes are the hourly circuit breakers, the recipient hold (a phone woken more than 5 times in 24 hours gets one push after an hour) and the receiving app's own limit of 3 messages per card per 24 hours.
+
+**One-time reset.** Data from earlier builds (v1 and v2.1 cards, alerts, tests, identities) cannot be carried over, because the server dropped those tables. The first launch of a v3 build removes it silently, once (`resetOldDataOnce`, marker written last so a crash is retried). Language, app icon and the sender log are kept.
+
+**What is built so far:** the crypto and the typed client for every `/v3` route (`src/crypto/v3.ts`, `src/api/client.ts`), the local records, the sender limit, the reset, and device registration (`src/matching.ts`, called at launch and when the token or language changes). Scanning, the inbox, notify and "Delete my data" still run the v2.1 code and are being moved chunk by chunk; the sections below describe that code until each chunk lands.
+
 ## What the app does
 
 - **Add**: scan or paste a connection code from someone's card.
@@ -139,12 +160,14 @@ Run `npm test` and `npm run typecheck` before sending changes.
 App.tsx            navigation and app-level state
 src/screens/       Home, Add (Scan), Create (Generate), Notify, Tested (last test), To-do, Info, Settings
 src/components/    shared UI (buttons, panels, logo, exposure card)
-src/crypto/        hashing and encryption (must match the backend contract; v2.ts is v2.1 keys and seals)
+src/crypto/        hashing and encryption (must match the backend contract; v3.ts is the v3 keys, boxes and messages, v2.ts the old v2.1 ones)
 src/storage/       secure on-device storage
-src/api/           server client (v1 calls and the typed /v2 calls)
-src/routing.ts     v2 cutover from v1, join a card, inbox (one queue; loads under plain Node, so it is tested)
+src/api/           server client (typed /v3 calls; the v1 and /v2 calls go when the switch is done)
+src/matching.ts    v3 flows through one queue (loads under plain Node, so it is tested): device registration; pairing, inbox and notify follow
+src/senderLimit.ts the app-side sender limit (3 per 24 hours, 6 per 30 days, 100 contacts per campaign)
+src/routing.ts     v2 cutover from v1, join a card, inbox (still the running code until its chunks move; then deleted)
 src/errorCopy.ts   every sentence shown for a /v2 error or the cutover
-plans/             V2_ROUTING_PLAN.md: the v2 switch, chunk by chunk, with the reasons
+plans/             V3_MATCHING_PLAN.md: the v3 switch, chunk by chunk (V2_ROUTING_PLAN.md is its history)
 src/sti.ts         list of infections shown in the app
 src/windows.ts     which contacts to notify, lookback periods and their sources
 src/testRules.ts   whether a recorded test covers an alert (once per alert)
