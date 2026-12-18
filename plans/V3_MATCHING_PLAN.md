@@ -103,7 +103,8 @@ Only cards in state `done` (partner address stored) can be notified. `waiting` a
 cards show as "waiting"; nothing is sent to them.
 
 **One Notify tap = one campaign** (one STI, all eligible contacts). On the wire it is one
-`POST /v3/notify` per contact (CRYPTO.md §5.5), each with its own `campaign_id`.
+`POST /v3/notify` per contact (CRYPTO.md §5.5; the server refuses more than one delivery with
+`422`, backend `a6bd40a`), each with its own `campaign_id`.
 
 1. Check the sender limit (below) **before** anything is built or sent.
 2. Build every request: per contact a fresh message id and nonce, `d` = UTC send date, a new
@@ -115,7 +116,8 @@ cards show as "waiting"; nothing is sent to them.
    every 5 minutes while the app is active, when it comes to the front, and on the next Notify
    tap. A pending send older than 7 days is dropped (the server keeps used campaign ids for 30
    days; a week-old alert is stale); its contacts stay unmarked, so the next Notify includes them.
-   Requests go back to back, not spaced out (**Q4**, decided).
+   Requests go back to back for now. **Q7 is open:** the backend says back-to-back requests still
+   sit side by side in a database copy, so the split only helps if the sends are spaced in time.
 4. The campaign is entered in the sender log when its **first** request gets `200`/`409`, once.
    Retries of a pending campaign never count again.
 
@@ -203,3 +205,10 @@ Residual: rows whose secret the phone no longer holds expire after 180 days.
 - **Q5 — decided:** one inbox request with all of the phone's inboxes, after a push or on open.
 - **Q6 — resolved:** the backend added `POST /v3/cards/withdraw` and `DELETE /v3/inboxes` and
   renamed its tables (`dca4526`). Chunk 7 above uses them.
+- **Q7 — open, founders:** space out the per-contact notify requests with random delays? The
+  backend (README "One delivery per request") says a database copy still shows consecutive
+  transaction ids and adjacent rows for back-to-back requests, so "these inboxes got a message
+  at the same time" stays visible. Random delays (for example seconds to minutes between sends,
+  or a whole send spread over an hour) trade slower alerts for a bit more privacy, and with few
+  users there is little other traffic to land in between. Q4's "back to back" was decided before
+  this was known.
