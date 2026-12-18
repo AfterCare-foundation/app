@@ -57,3 +57,14 @@ export function checkSend(log: SenderLog, now: number, contacts: number): SendCh
 export function withCampaign(log: SenderLog, now: number): number[] {
   return pruneLog([...pruneLog(log, now), toLogHour(now)], now);
 }
+
+/** Notify was refused locally before anything was built or sent. `reason` is for the log, never shown. */
+export class SenderLimitError extends Error {
+  readonly reason: "day" | "month" | "contacts";
+
+  constructor(reason: "day" | "month" | "contacts") {
+    super(`sender limit: ${reason}`);
+    this.name = "SenderLimitError";
+    this.reason = reason;
+  }
+}

@@ -18,6 +18,9 @@
 //   sender.log             whole hours of the campaigns sent in the last 30 days (senderLimit.ts).
 //                          The only record that survives "Delete my data" and the reset
 //   schema                 "matching" once the v2 data was cleared (resetOldDataOnce)
+//   sends.index / send.<id>            one alert still to be sent: the exact request body, so a retry
+//                                      replays it byte for byte. Holds the partner's address and a payload
+//   sendgroups.index / sendgroup.<id>  one Notify tap: its infection, and whether it was counted
 
 import type { TestCheck, TestResult } from "../testRules";
 
@@ -78,6 +81,8 @@ const KEY_ALERTS = "alerts.index";
 const KEY_SENT = "sent.index";
 const KEY_TESTS = "tests.index";
 const KEY_SENDER_LOG = "sender.log";
+const KEY_SENDS = "sends.index";
+const KEY_SEND_GROUPS = "sendgroups.index";
 
 export interface DeviceIdentity {
   /** 32 random bytes, hex. Sent on every mutating request. */
@@ -126,6 +131,29 @@ export interface MatchDevice {
   acceptedLang: "en" | "de" | null;
   /** UTC day (YYYY-MM-DD) of the last successful registration, so it runs at most once a day. */
   registeredOn: string | null;
+}
+
+/** One tap of Notify (one infection) whose alerts are not all sent yet. */
+export interface PendingGroup {
+  id: string;
+  sti: string;
+  createdAt: string;
+  /** The campaign went into the sender log (its first request was accepted). Set once. */
+  counted: boolean;
+  /** The local follow-up of a first delivery ran (the "I notified people" line, retests, unread alerts). Set once. */
+  recorded: boolean;
+}
+
+/** One alert for one contact, saved before it is sent. `id` is its campaign id and is never reused. */
+export interface PendingSend {
+  id: string;
+  groupId: string;
+  etHash: string;
+  createdAt: string;
+  deviceId: string;
+  inboxId: string;
+  /** 380 Base64 characters, already encrypted. Replayed unchanged on every retry. */
+  payload: string;
 }
 
 export interface AlertRecord {
@@ -636,7 +664,11 @@ async function wipeRecords(): Promise<void> {
   const alerts = await readIndex(KEY_ALERTS);
   const sent = await readIndex(KEY_SENT);
   const tests = await readIndex(KEY_TESTS);
+  const sends = await readIndex(KEY_SENDS);
+  const groups = await readIndex(KEY_SEND_GROUPS);
   await Promise.all([
+    ...sends.map((id) => store.deleteItem(`send.${id}`)),
+    ...groups.map((id) => store.deleteItem(`sendgroup.${id}`)),
     ...cards.map((id) => store.deleteItem(`card.${id}`)),
     ...cards.map((id) => store.deleteItem(`v2pk.${id}`)),
     ...alerts.map((id) => store.deleteItem(`alert.${id}`)),
@@ -648,6 +680,8 @@ async function wipeRecords(): Promise<void> {
     KEY_ALERTS,
     KEY_SENT,
     KEY_TESTS,
+    KEY_SENDS,
+    KEY_SEND_GROUPS,
     KEY_DEVICE,
     KEY_MATCH_DEVICE,
     KEY_INSTALL_SECRET,
@@ -697,6 +731,52 @@ export async function resetOldDataOnce(): Promise<boolean> {
   }
   await store.setItem(KEY_SCHEMA, SCHEMA_MATCHING);
   return hadData;
+}
+
+// ---- Pending sends (matching.ts notify) ----
+
+export async function listPendingGroups(): Promise<PendingGroup[]> {
+  const ids = await readIndex(KEY_SEND_GROUPS);
+  const groups = await Promise.all(ids.map((id) => readJson<PendingGroup>(`sendgroup.${id}`)));
+  return groups.filter((g): g is PendingGroup => g !== null);
+}
+
+export async function listPendingSends(): Promise<PendingSend[]> {
+  const ids = await readIndex(KEY_SENDS);
+  const sends = await Promise.all(ids.map((id) => readJson<PendingSend>(`send.${id}`)));
+  return sends.filter((x): x is PendingSend => x !== null);
+}
+
+export async function savePendingGroup(group: PendingGroup): Promise<void> {
+  await writeJson(`sendgroup.${group.id}`, group);
+  const ids = await readIndex(KEY_SEND_GROUPS);
+  if (!ids.includes(group.id)) {
+    await writeIndex(KEY_SEND_GROUPS, [...ids, group.id]);
+  }
+}
+
+export async function savePendingSend(send: PendingSend): Promise<void> {
+  await writeJson(`send.${send.id}`, send);
+  const ids = await readIndex(KEY_SENDS);
+  if (!ids.includes(send.id)) {
+    await writeIndex(KEY_SENDS, [...ids, send.id]);
+  }
+}
+
+export async function removePendingSend(id: string): Promise<void> {
+  await writeIndex(KEY_SENDS, (await readIndex(KEY_SENDS)).filter((x) => x !== id));
+  await store.deleteItem(`send.${id}`);
+}
+
+/** Removes a group and every send still pending in it. */
+export async function deletePendingGroup(id: string): Promise<void> {
+  for (const send of await listPendingSends()) {
+    if (send.groupId === id) {
+      await removePendingSend(send.id);
+    }
+  }
+  await writeIndex(KEY_SEND_GROUPS, (await readIndex(KEY_SEND_GROUPS)).filter((x) => x !== id));
+  await store.deleteItem(`sendgroup.${id}`);
 }
 
 // ---- Sender log (senderLimit.ts) ----

@@ -2,8 +2,18 @@
 // inbox, and "Delete my data" (still v1, Chunk 8). The v2 work lives in routing.ts.
 
 import { getLang, t } from "./i18n";
-import { ApiError, V2Error, V3Error, deleteDevice, notify, subscribe } from "./api/client";
-import { pullInbox as pullInboxV3, registerDevice, scanCard } from "./matching";
+import { ApiError, V2Error, V3Error, deleteDevice } from "./api/client";
+import {
+  pullInbox as pullInboxV3,
+  registerDevice,
+  retryPendingSends,
+  scanCard,
+  sendAlerts,
+  type NotifyHooks,
+  type NotifyOutcome,
+  type RetryResult,
+} from "./matching";
+import { SenderLimitError } from "./senderLimit";
 import { ADVICE, retestDueStage } from "./advice";
 import {
   CutoverPendingError,
@@ -12,14 +22,12 @@ import {
   type InboxStatus,
   type PullStats,
 } from "./routing";
-import { CUTOVER_PENDING, v2ErrorText, v3ErrorText } from "./errorCopy";
+import { CUTOVER_PENDING, senderLimitText, v2ErrorText, v3ErrorText } from "./errorCopy";
 import { contactBeforePositive } from "./alertRules";
 import { coverage, isCovered, judgeEntry, testCheck, windowPassed, type TestResult } from "./testRules";
 import { requestPushToken } from "./push";
 import { cancelRetestReminder } from "./reminders";
 import { UNSPECIFIED_STI } from "./sti";
-import { encryptAlert } from "./crypto/contract";
-import { randomMessageId, randomNonce, randomUuid } from "./crypto/random";
 import {
   cardToken,
   listCards,
@@ -56,147 +64,41 @@ export async function subscribeToCard(device: DeviceIdentity, scanned: string): 
   return scanCard(scanned, { token, platform: device.platform, lang: getLang() });
 }
 
-/**
- * Joins the given codes again with the phone's current push token. The server may have dropped
- * this device's subscriptions (for example after the phone was off for over 30 days with a dead
- * token) while still knowing the device. Re-joining a code the device is still on is harmless (200,
- * no slot used). Returns the cards that are still ours; a code someone else has taken (409
- * `code_in_use`) stays a final answer and is left out. Other failures keep the card in the list.
- */
-async function resubscribe(device: DeviceIdentity, cards: readonly CardRecord[]): Promise<CardRecord[]> {
-  const kept: CardRecord[] = [];
-  for (const card of cards) {
-    try {
-      await subscribe({
-        et_hash: card.etHash,
-        push_id_hash: device.pushIdHash,
-        push_token: device.pushToken,
-        platform: device.platform,
-        device_credential: device.credentialHex,
-        lang: getLang(),
-      });
-      kept.push(card);
-    } catch (error) {
-      if (!(error instanceof ApiError && error.status === 409)) {
-        kept.push(card);
-      }
-    }
-  }
-  return kept;
-}
+export type { NotifyOutcome } from "./matching";
 
-export interface NotifyOutcome {
-  /** Devices reached right now. */
-  pushed: number;
-  /** Pushes the server is retrying for up to a day. */
-  retrying: number;
-  /** Contacts this send covered. */
-  contacts: number;
-  /** Contacts left out because nobody else is on their code yet. */
-  waiting: number;
-  /** Contacts left out because the server no longer lists this phone on their code (and joining again did not help). */
-  expired: number;
-  campaignId: string;
-}
+/** What follows the first alert of a Notify tap reaching the server: the local bookkeeping. */
+const notifyHooks: NotifyHooks = {
+  async afterFirstDelivery(sti) {
+    await saveSent(sti);
+    await settleRetests(sti);
+    await settleUnreadAlerts(sti);
+  },
+};
 
 /**
- * One tap of Notify for a whole group of contacts: one campaign, one delivery
- * per contact, each encrypted with that contact's own token. The server
- * rate-limits per campaign, so a hundred contacts still cost one send.
+ * One tap of Notify for a whole group of contacts: one campaign, one request per contact, each
+ * alert encrypted with that contact's own card key (see `sendAlerts`). Throws `SenderLimitError`
+ * when the sender limit is reached, before anything is built or sent. Contacts whose pairing is
+ * not finished (`waiting`) or whose connection expired are left out and reported.
  */
 export async function notifyContacts(
-  device: DeviceIdentity,
+  _device: DeviceIdentity,
   contacts: readonly CardRecord[],
   sti: string,
 ): Promise<NotifyOutcome> {
   if (contacts.length === 0) {
     throw new Error(t("No contacts to notify."));
   }
-  const campaignId = randomUuid();
-  // The send date (UTC), not a clinical date; each delivery gets its own message id.
-  const sentOn = new Date().toISOString().slice(0, 10);
-  const send = (list: readonly CardRecord[], id: string) =>
-    notify({
-      sender_push_id_hash: device.pushIdHash,
-      device_credential: device.credentialHex,
-      campaign_id: id,
-      deliveries: list.map((card) => ({
-        et_hash: card.etHash,
-        encrypted_payload: encryptAlert(cardToken(card), [sti], sentOn, randomMessageId(), randomNonce()),
-      })),
-    });
-  const result = await send(contacts, campaignId);
+  return sendAlerts(contacts, sti, notifyHooks);
+}
 
-  let pushed = result.pushed;
-  let retrying = result.retrying;
-  let waiting = 0;
-  let expired = 0;
-  // Cards the server reached: everything it did not list under `skipped` (always present).
-  const reached: CardRecord[] = [];
-  {
-    const skippedHashes = new Map(result.skipped.map((x) => [x.et_hash, x.reason]));
-    const missed: CardRecord[] = [];
-    for (const card of contacts) {
-      const reason = skippedHashes.get(card.etHash);
-      if (reason === undefined) {
-        reached.push(card);
-      } else if (reason === "no_recipient") {
-        waiting += 1;
-      } else {
-        missed.push(card);
-      }
-    }
-    // The server no longer has this phone on some codes: join them again and send to those once
-    // more, in a second campaign (it counts toward the campaign limits, so no loop). A code that
-    // someone else took stays out.
-    if (missed.length > 0) {
-      const rejoined = await resubscribe(device, missed);
-      expired = missed.length - rejoined.length;
-      if (rejoined.length > 0) {
-        try {
-          const second = await send(rejoined, randomUuid());
-          pushed += second.pushed;
-          retrying += second.retrying;
-          const again = new Map(second.skipped.map((x) => [x.et_hash, x.reason]));
-          for (const card of rejoined) {
-            const reason = again.get(card.etHash);
-            if (reason === undefined) {
-              reached.push(card);
-            } else if (reason === "no_recipient") {
-              waiting += 1;
-            } else {
-              expired += 1;
-            }
-          }
-        } catch {
-          expired += rejoined.length; // not reached; they stay unmarked so a later tap can try again
-        }
-      }
-    }
-  }
-
-  // Nobody reached: do not mark anyone as notified and let a later tap try again.
-  if (reached.length > 0) {
-    const notifiedAt = new Date().toISOString();
-    for (const card of reached) {
-      await updateCard(card.etHash, {
-        notifiedAt,
-        notifiedStis: card.notifiedStis.includes(sti) ? card.notifiedStis : [...card.notifiedStis, sti],
-        lastPushed: null,
-      });
-    }
-    await saveSent(sti);
-    await settleRetests(sti);
-    await settleUnreadAlerts(sti);
-  }
-  return {
-    pushed,
-    retrying,
-    contacts: reached.length,
-    waiting,
-    expired,
-    campaignId,
-  };
+/**
+ * Sends the alerts that could not reach the server earlier, with the bodies they were saved with.
+ * Call at launch, when the app comes to the front, and every few minutes while it is open
+ * (Q5 pending: the retry policy is the founders' decision).
+ */
+export function retryPendingNotifications(): Promise<RetryResult> {
+  return retryPendingSends(notifyHooks);
 }
 
 /**
@@ -407,6 +309,9 @@ export function pullInbox(): Promise<InboxPull> {
 }
 
 export function describeError(error: unknown): string {
+  if (error instanceof SenderLimitError) {
+    return senderLimitText();
+  }
   if (error instanceof V3Error) {
     return v3ErrorText(error, "scan");
   }

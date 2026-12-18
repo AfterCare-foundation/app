@@ -15,6 +15,7 @@ import {
   currentPushToken,
   describeError,
   pullInbox,
+  retryPendingNotifications,
   raiseDueRetests,
   closeExposure,
   recordTestForAlert,
@@ -27,7 +28,7 @@ import {
   type NotifyOutcome,
 } from "./src/flows";
 import { runCutover, takeCutoverNotice } from "./src/routing";
-import { CUTOVER_NOTICE } from "./src/errorCopy";
+import { CUTOVER_NOTICE, sendPendingText } from "./src/errorCopy";
 import { cancelAllRetestReminders, scheduleRetestReminders } from "./src/reminders";
 import {
   clearDeliveredPushes,
@@ -97,6 +98,8 @@ async function openAlert(alert: AlertRecord): Promise<void> {
 }
 
 const INBOX_POLL_MS = 4000;
+// Alerts that could not reach the server are tried again this often while the app is open (Q5 pending).
+const PENDING_RETRY_MS = 5 * 60 * 1000;
 const HEALTH_POLL_MS = 15000;
 
 const TEST_FINDER_URL = "https://testfinder.info/";
@@ -337,6 +340,45 @@ export default function App() {
     };
   }, [device, reload, say]);
 
+  // Alerts saved but not yet sent (busy server, no connection): tried again at launch, when the
+  // app comes to the front, and every few minutes while it is open. Q5 pending.
+  useEffect(() => {
+    if (!device) {
+      return;
+    }
+    let active = true;
+    let inFlight = false;
+    const retry = async () => {
+      if (inFlight || AppState.currentState !== "active") {
+        return;
+      }
+      inFlight = true;
+      try {
+        const result = await retryPendingNotifications();
+        if (active && result.sent > 0) {
+          await reload();
+          if (result.pending === 0) {
+            say(t("Your partners have been notified. Thanks for taking care of them."), 9000);
+          }
+        }
+      } finally {
+        inFlight = false;
+      }
+    };
+    void retry();
+    const id = setInterval(() => void retry(), PENDING_RETRY_MS);
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        void retry();
+      }
+    });
+    return () => {
+      active = false;
+      clearInterval(id);
+      sub.remove();
+    };
+  }, [device, reload, say]);
+
   const onSubscribed = useCallback(
     async (card: CardRecord, alreadyKnown: boolean, typed: boolean) => {
       // The scan may have moved the device to the real push token and marked it subscribed; the
@@ -363,15 +405,17 @@ export default function App() {
       if (__DEV__) {
         // Development log only. Counts are never shown in the UI.
         console.log(
-          `[notify] campaign ${outcome.campaignId}: contacts ${outcome.contacts}, waiting ${outcome.waiting}, expired ${outcome.expired}, pushed ${outcome.pushed}, retrying ${outcome.retrying}`,
+          `[notify] sent ${outcome.sent}, pending ${outcome.pending}, waiting ${outcome.waiting}, expired ${outcome.expired}`,
         );
       }
       say(
-        outcome.contacts === 0
-          ? outcome.expired > 0
+        outcome.pending > 0
+          ? sendPendingText()
+          : outcome.sent === 0
+            ? outcome.expired > 0 && outcome.waiting === 0
               ? t("Your contacts could not be reached. Their connections may have expired.")
               : t("Nobody has scanned these cards yet, so your alert has not reached anyone.")
-          : t("Your partners have been notified. Thanks for taking care of them."),
+            : t("Your partners have been notified. Thanks for taking care of them."),
         9000,
       );
     },

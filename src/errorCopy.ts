@@ -14,6 +14,8 @@ const SEND_LIMIT = "You have reached the limit for notifications for now.";
 const BUSY = "AfterCare is busy right now. Try again in an hour.";
 // draft, Q4
 const NETWORK = "No connection. Check your internet and try again.";
+// draft, Q5 pending: shown when a send could not reach the server and will be retried
+const SEND_PENDING = "Your alert is saved. It will be sent as soon as AfterCare can reach the server.";
 // draft, Q4 (existing string)
 const GENERIC = "Something went wrong";
 // draft, Q4
@@ -35,6 +37,7 @@ export const ALL_COPY: readonly string[] = [
   GENERIC,
   EXPIRED,
   ALREADY_SENT,
+  SEND_PENDING,
   CUTOVER_NOTICE,
   CUTOVER_PENDING,
 ];
@@ -78,4 +81,14 @@ export function v3ErrorText(error: V3Error, context: "scan" | "inbox"): string {
     default:
       return t(GENERIC);
   }
+}
+
+/** Shown when Notify is refused locally by the sender limit. The reason is never shown: a countdown would say when earlier sends were. */
+export function senderLimitText(): string {
+  return t(SEND_LIMIT);
+}
+
+/** Shown after a send that could not reach the server for every contact; the rest is retried. Q5 pending. */
+export function sendPendingText(): string {
+  return t(SEND_PENDING);
 }

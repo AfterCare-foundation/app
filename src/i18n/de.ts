@@ -208,6 +208,8 @@ export const de: Record<string, string> = {
   "Your partners have been notified. Thanks for taking care of them.":
     "Deine Partner*innen wurden benachrichtigt. Danke, dass du dich um sie kümmerst.",
   "This code is already in use.": "Dieser Code wird bereits verwendet.",
+  "Your alert is saved. It will be sent as soon as AfterCare can reach the server.":
+    "Deine Benachrichtigung ist gespeichert. Sie wird gesendet, sobald AfterCare den Server erreichen kann.",
   "This notification was already sent.": "Diese Benachrichtigung wurde schon gesendet.",
   // draft, Q4: error copy kept in src/errorCopy.ts
   "AfterCare is busy right now. Try again in an hour.": "AfterCare ist gerade ausgelastet. Versuche es in einer Stunde noch einmal.",

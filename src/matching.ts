@@ -17,6 +17,7 @@ import {
   v3ConfirmMessages,
   v3Inbox,
   v3JoinCard,
+  v3Notify,
   v3PickupCard,
   v3RegisterDevice,
   v3WithdrawCard,
@@ -25,8 +26,9 @@ import {
   type V3Message,
 } from "./api/client";
 import { etHash, parseConnectInput, type Platform } from "./crypto/contract";
-import { randomCredential } from "./crypto/random";
-import { decryptMessage, makeBox, matchKey, msgKey, openBox, pickupSecret, routeId } from "./crypto/v3";
+import { randomCredential, randomUuid } from "./crypto/random";
+import { SenderLimitError, checkSend } from "./senderLimit";
+import { decryptMessage, encryptMessage, makeBox, matchKey, msgKey, openBox, pickupSecret, routeId } from "./crypto/v3";
 import {
   INBOX_PAGE,
   MAX_ROUNDS,
@@ -38,18 +40,28 @@ import {
 import {
   cardToken,
   deleteCard,
+  deletePendingGroup,
   getCard,
   listCards,
+  listPendingGroups,
+  listPendingSends,
   loadOrCreateInstallSecret,
   loadOrCreateMatchDevice,
+  loadSenderLog,
   loadUsageFlags,
+  recordSentCampaign,
+  removePendingSend,
   replaceMatchDevice,
   saveMatchCard,
   saveMatchDevice,
+  savePendingGroup,
+  savePendingSend,
   saveUsageFlags,
   updateCard,
   type CardRecord,
   type MatchDevice,
+  type PendingGroup,
+  type PendingSend,
 } from "./storage/secureStore";
 
 let queue: Promise<unknown> = Promise.resolve();
@@ -481,5 +493,225 @@ async function pullGroup(
     if (messages.length < INBOX_PAGE || confirmed === 0) {
       return;
     }
+  }
+}
+
+// ---- Notify (CRYPTO.md §5.4 and §5.5, Chunk 6) ----
+//
+// One tap of Notify is one campaign: one infection, every contact it reaches. On the wire it is
+// one `POST /v3/notify` per contact, each with its own campaign id, sent back to back. The server
+// has no sender credential and keeps no sender counts, so the limit is checked here (senderLimit.ts).
+
+/**
+ * How long a send that could not reach the server is kept and retried (Q5 pending: the founders
+ * have not decided the retry policy). The server remembers used campaign ids for 30 days; an
+ * alert a week old is stale.
+ */
+export const PENDING_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+export interface NotifyHooks {
+  /**
+   * Runs once per Notify tap, when its first alert reached the server: the local follow-up (the
+   * "I notified people" line, the retests and unread alerts that no longer apply). Kept out of
+   * this module because it touches the UI-side flows.
+   */
+  afterFirstDelivery(sti: string): Promise<void>;
+}
+
+export interface NotifyOutcome {
+  /** Alerts the server accepted in this call (a repeat it recognised counts: it was sent before). */
+  sent: number;
+  /** Alerts still waiting to be sent (busy server, no connection). They are retried; Q5 pending. */
+  pending: number;
+  /** Contacts whose partner has not finished pairing yet: nothing can be sent to them. */
+  waiting: number;
+  /** Contacts whose connection has expired. */
+  expired: number;
+}
+
+export interface RetryResult {
+  status: "ok" | "offline" | "unavailable";
+  sent: number;
+  pending: number;
+}
+
+const isoOf = (ms: number): string => new Date(ms).toISOString();
+
+/** Removes pending sends older than PENDING_MAX_AGE_MS, and sends whose group is gone. */
+async function dropStale(now: number): Promise<void> {
+  const groups = await listPendingGroups();
+  for (const group of groups) {
+    if (now - new Date(group.createdAt).getTime() > PENDING_MAX_AGE_MS) {
+      await deletePendingGroup(group.id);
+    }
+  }
+  const live = new Set((await listPendingGroups()).map((g) => g.id));
+  for (const send of await listPendingSends()) {
+    if (!live.has(send.groupId)) {
+      await removePendingSend(send.id);
+    }
+  }
+}
+
+/**
+ * Sends the alerts of one tap of Notify to the contacts that can be reached now. Throws
+ * `SenderLimitError` (before anything is built or sent) when the sender limit is reached. Each
+ * alert is saved before it goes out, so a lost answer is retried with the same body and campaign
+ * id and the server answers 409, which counts as sent. A second tap for the same infection reuses
+ * the alerts still pending instead of building new ones, so nobody is alerted twice.
+ */
+export function sendAlerts(
+  contacts: readonly CardRecord[],
+  sti: string,
+  hooks: NotifyHooks,
+  now: number = Date.now(),
+): Promise<NotifyOutcome> {
+  return serial(() => sendAlertsNow(contacts, sti, hooks, now));
+}
+
+async function sendAlertsNow(
+  contacts: readonly CardRecord[],
+  sti: string,
+  hooks: NotifyHooks,
+  now: number,
+): Promise<NotifyOutcome> {
+  await dropStale(now);
+  let waiting = 0;
+  let expired = 0;
+  const eligible: CardRecord[] = [];
+  for (const contact of contacts) {
+    const card = (await getCard(contact.etHash)) ?? contact; // the pairing may have finished since the screen was built
+    if (card.expiredAt !== undefined) {
+      expired += 1;
+    } else if (card.pairing !== "done" || card.partner === undefined) {
+      waiting += 1;
+    } else {
+      eligible.push(card);
+    }
+  }
+  if (eligible.length === 0) {
+    return { sent: 0, pending: 0, waiting, expired };
+  }
+
+  let group = (await listPendingGroups()).find((g) => g.sti === sti) ?? null;
+  if (group === null || !group.counted) {
+    // A campaign that was already counted is finishing, not starting: it is not checked again.
+    const check = checkSend(await loadSenderLog(now), now, eligible.length);
+    if (!check.ok) {
+      throw new SenderLimitError(check.reason);
+    }
+  }
+  if (group === null) {
+    group = { id: randomUuid(), sti, createdAt: isoOf(now), counted: false, recorded: false };
+    await savePendingGroup(group);
+  }
+  const have = new Set((await listPendingSends()).filter((x) => x.groupId === group.id).map((x) => x.etHash));
+  const sentOn = isoOf(now).slice(0, 10); // the send date (UTC), not a clinical date
+  for (const card of eligible) {
+    if (have.has(card.etHash) || card.partner === undefined) {
+      continue;
+    }
+    await savePendingSend({
+      id: randomUuid(),
+      groupId: group.id,
+      etHash: card.etHash,
+      createdAt: isoOf(now),
+      deviceId: card.partner.deviceIdHex,
+      inboxId: card.partner.inboxIdHex,
+      payload: encryptMessage(msgKey(cardToken(card)), [sti], sentOn),
+    });
+  }
+  const items = (await listPendingSends()).filter((x) => x.groupId === group.id);
+  const result = await deliver(group, items, hooks, now);
+  return { sent: result.sent, pending: result.pending, waiting, expired };
+}
+
+/**
+ * Sends the pending alerts again, with the bodies and campaign ids they were saved with. Call when
+ * the app opens, comes to the front, every few minutes while it is open, and on the next Notify
+ * (Q5 pending). A campaign that was never counted is held back while the sender limit is reached.
+ */
+export function retryPendingSends(hooks: NotifyHooks, now: number = Date.now()): Promise<RetryResult> {
+  return serial(async () => {
+    await dropStale(now);
+    let sent = 0;
+    let status: RetryResult["status"] = "ok";
+    for (const group of await listPendingGroups()) {
+      const items = (await listPendingSends()).filter((x) => x.groupId === group.id);
+      if (items.length === 0) {
+        await deletePendingGroup(group.id);
+        continue;
+      }
+      if (!group.counted && !checkSend(await loadSenderLog(now), now, items.length).ok) {
+        continue; // waits for the window to reopen, or ages out
+      }
+      const result = await deliver(group, items, hooks, now);
+      sent += result.sent;
+      if (result.status !== "ok") {
+        status = result.status;
+        break;
+      }
+    }
+    return { status, sent, pending: (await listPendingSends()).length };
+  });
+}
+
+/** Sends the group's pending alerts one by one. Stops at the first answer that says "try later". */
+async function deliver(
+  group: PendingGroup,
+  items: readonly PendingSend[],
+  hooks: NotifyHooks,
+  now: number,
+): Promise<{ sent: number; pending: number; status: RetryResult["status"] }> {
+  let sent = 0;
+  let status: RetryResult["status"] = "ok";
+  for (const item of items) {
+    try {
+      await v3Notify(item.id, { device_id: item.deviceId, inbox_id: item.inboxId, payload: item.payload });
+    } catch (error) {
+      const code = error instanceof V3Error ? error.code : "storage";
+      if (code === "campaign_already_used") {
+        // An earlier try of this very alert went through: it counts as sent.
+      } else if (code === "invalid" || code === "too_large") {
+        devLog(`[notify] refused as malformed: ${code}`);
+        await removePendingSend(item.id); // the same body can never succeed
+        continue;
+      } else {
+        devLog(`[notify] not sent: ${code}`);
+        status = code === "network" ? "offline" : "unavailable";
+        break;
+      }
+    }
+    await markDelivered(group, item, hooks, now);
+    sent += 1;
+  }
+  const pending = (await listPendingSends()).filter((x) => x.groupId === group.id).length;
+  if (pending === 0) {
+    await deletePendingGroup(group.id);
+  }
+  return { sent, pending, status };
+}
+
+/** Local bookkeeping after the server accepted one alert. Server first, then the phone. */
+async function markDelivered(group: PendingGroup, item: PendingSend, hooks: NotifyHooks, now: number): Promise<void> {
+  const card = await getCard(item.etHash);
+  if (card) {
+    await updateCard(card.etHash, {
+      notifiedAt: isoOf(now),
+      notifiedStis: card.notifiedStis.includes(group.sti) ? card.notifiedStis : [...card.notifiedStis, group.sti],
+      lastPushed: null,
+    });
+  }
+  await removePendingSend(item.id);
+  if (!group.counted) {
+    // The campaign counts once, when its first alert was accepted. Retries never count again.
+    await recordSentCampaign(now);
+    group.counted = true;
+    await savePendingGroup(group);
+  }
+  if (!group.recorded) {
+    await hooks.afterFirstDelivery(group.sti);
+    group.recorded = true;
+    await savePendingGroup(group);
   }
 }

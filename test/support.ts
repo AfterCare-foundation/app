@@ -123,6 +123,8 @@ export interface MatchingServer {
   inboxes: Map<string, string>;
   /** Messages waiting, oldest first. */
   messages: StoredMessage[];
+  /** What a successful notify does: stores the delivery. Tests call it to model "stored, but the answer was lost". */
+  accept(body: unknown): void;
   rows: Map<string, WaitingRow>;
   burned: Set<string>;
 }
@@ -132,7 +134,22 @@ const forbidden = (detail: string): Reply => ({ status: 403, body: { detail } })
 
 /** Registers the v3 card-swap routes on a fake server. Phones are told apart by their own store, not by the server. */
 export function matchingServer(server: FakeServer): MatchingServer {
-  const state: MatchingServer = { devices: new Map(), inboxes: new Map(), messages: [], rows: new Map(), burned: new Set() };
+  const state: MatchingServer = {
+    devices: new Map(),
+    inboxes: new Map(),
+    messages: [],
+    rows: new Map(),
+    burned: new Set(),
+    accept(b) {
+      const { deliveries } = b as { deliveries: { inbox_id: string; payload: string }[] };
+      for (const d of deliveries) {
+        if (state.inboxes.has(d.inbox_id)) {
+          counter += 1;
+          state.messages.push({ id: `00000000-0000-4000-8000-${String(counter).padStart(12, "0")}`, inbox_id: d.inbox_id, payload: d.payload });
+        }
+      }
+    },
+  };
   let counter = 0;
   server.handle("POST /v3/devices", (b) => {
     const { device_id, device_credential } = body(b);
@@ -251,14 +268,14 @@ export function matchingServer(server: FakeServer): MatchingServer {
     state.messages = state.messages.filter((m) => !(ids.includes(m.id) && mine.has(m.inbox_id)));
     return { status: 200, body: { status: "ok", deleted: before - state.messages.length } };
   });
+  const used = new Set<string>();
   server.handle("POST /v3/notify", (b) => {
-    const { deliveries } = b as { deliveries: { inbox_id: string; payload: string }[] };
-    for (const d of deliveries) {
-      if (state.inboxes.has(d.inbox_id)) {
-        counter += 1;
-        state.messages.push({ id: `00000000-0000-4000-8000-${String(counter).padStart(12, "0")}`, inbox_id: d.inbox_id, payload: d.payload });
-      }
+    const { campaign_id } = b as { campaign_id: string };
+    if (used.has(campaign_id)) {
+      return { status: 409, body: { detail: "campaign_already_used" } };
     }
+    used.add(campaign_id);
+    state.accept(b);
     return { status: 200, body: { status: "ok" } };
   });
   return state;
