@@ -28,7 +28,7 @@ import {
   type NotifyOutcome,
 } from "./src/flows";
 import { runCutover, takeCutoverNotice } from "./src/routing";
-import { CUTOVER_NOTICE, sendPendingText } from "./src/errorCopy";
+import { CUTOVER_NOTICE, onItsWayText, sendPendingText } from "./src/errorCopy";
 import { cancelAllRetestReminders, scheduleRetestReminders } from "./src/reminders";
 import {
   clearDeliveredPushes,
@@ -98,7 +98,7 @@ async function openAlert(alert: AlertRecord): Promise<void> {
 }
 
 const INBOX_POLL_MS = 4000;
-// Alerts that could not reach the server are tried again this often while the app is open (Q5 pending).
+// Alerts that could not reach the server are tried again this often while the app is open (agreed with the founders).
 const PENDING_RETRY_MS = 5 * 60 * 1000;
 const HEALTH_POLL_MS = 15000;
 
@@ -119,6 +119,8 @@ export default function App() {
   const [dataLoaded, setDataLoaded] = useState(false);
   const [route, setRoute] = useState<Route>({ name: "home" });
   const lastDetail = useRef<Route>({ name: "home" });
+  // Set by the retry effect below; the inbox check calls it after collecting new partners.
+  const retryPendingRef = useRef<() => void>(() => undefined);
   const navigation = useNavigationContainerRef<{ Main: undefined; Detail: undefined }>();
   const [tab, setTab] = useState<Tab>("home");
   // The stack follows `route`: a sub-screen is pushed over the tabs, and removed when the route is home again.
@@ -321,6 +323,10 @@ export default function App() {
       } finally {
         inFlight = false;
       }
+      // The inbox check collects partners who scanned since: their saved alerts can go out now.
+      if (active) {
+        retryPendingRef.current();
+      }
     };
     void poll();
     const id = pushSupported ? null : setInterval(() => void poll(), INBOX_POLL_MS);
@@ -340,8 +346,9 @@ export default function App() {
     };
   }, [device, reload, say]);
 
-  // Alerts saved but not yet sent (busy server, no connection): tried again at launch, when the
-  // app comes to the front, and every few minutes while it is open. Q5 pending.
+  // Alerts saved but not yet sent (busy server, no connection, partner not scanned yet): tried
+  // again at launch, when the app comes to the front, after each inbox check and every few minutes
+  // while it is open. Agreed with the founders.
   useEffect(() => {
     if (!device) {
       return;
@@ -365,6 +372,7 @@ export default function App() {
         inFlight = false;
       }
     };
+    retryPendingRef.current = () => void retry();
     void retry();
     const id = setInterval(() => void retry(), PENDING_RETRY_MS);
     const sub = AppState.addEventListener("change", (state) => {
@@ -374,6 +382,7 @@ export default function App() {
     });
     return () => {
       active = false;
+      retryPendingRef.current = () => undefined;
       clearInterval(id);
       sub.remove();
     };
@@ -408,14 +417,15 @@ export default function App() {
           `[notify] sent ${outcome.sent}, pending ${outcome.pending}, waiting ${outcome.waiting}, expired ${outcome.expired}`,
         );
       }
+      // Someone still to scan: "on its way" is true whether some, all or none were sent now.
       say(
-        outcome.pending > 0
-          ? sendPendingText()
-          : outcome.sent === 0
-            ? outcome.expired > 0 && outcome.waiting === 0
+        outcome.waiting > 0
+          ? onItsWayText()
+          : outcome.pending > 0
+            ? sendPendingText()
+            : outcome.sent === 0
               ? t("Your contacts could not be reached. Their connections may have expired.")
-              : t("Nobody has scanned these cards yet, so your alert has not reached anyone.")
-            : t("Your partners have been notified. Thanks for taking care of them."),
+              : t("Your partners have been notified. Thanks for taking care of them."),
         9000,
       );
     },

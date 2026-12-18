@@ -8,11 +8,14 @@ import {
   HOUR_MS,
   MAX_CONTACTS_PER_CAMPAIGN,
   MONTH_MS,
+  SenderLimitError,
   checkSend,
+  daysUntilMonthSlot,
   pruneLog,
   toLogHour,
   withCampaign,
 } from "../src/senderLimit";
+import { senderLimitText } from "../src/errorCopy";
 import { loadSenderLog, recordSentCampaign } from "../src/storage/secureStore";
 import { reset, setup, type MemoryStore } from "./support";
 
@@ -124,4 +127,32 @@ test("loading drops expired entries and bad data, and writing drops them from th
   assert.deepEqual(await loadSenderLog(T0), []);
   store.data.set("sender.log", JSON.stringify({ a: 1 }));
   assert.deepEqual(await loadSenderLog(T0), []);
+});
+
+test("days until the monthly limit reopens: rounded up, never below 1, from the right entry", () => {
+  let log: number[] = [];
+  for (let i = 0; i < 6; i += 1) {
+    log = withCampaign(log, at(i * 2 * DAY_MS)); // days 0, 2, 4, 6, 8, 10
+  }
+  assert.equal(checkSend(log, at(12 * DAY_MS), 1).ok, false);
+  // Day 0 was logged as its whole hour and stops counting the hour after it is 30 days old:
+  // 18 days and 30 minutes from day 12, which rounds up to 19, never down to a day too early.
+  assert.equal(daysUntilMonthSlot(log, at(12 * DAY_MS)), 19);
+  assert.equal(daysUntilMonthSlot(log, at(29 * DAY_MS + 23 * HOUR_MS)), 1);
+  assert.equal(checkSend(log, at(12 * DAY_MS + 19 * DAY_MS), 1).ok, true, "allowed on the promised day");
+  assert.equal(checkSend(log, at(30 * DAY_MS + 30 * 60_000), 1).ok, true, "and from the exact hour");
+  assert.equal(checkSend(log, at(30 * DAY_MS - 30 * 60_000), 1).ok, false, "not before");
+  // Seven entries (a clock that went back): the slot opens when the second oldest ages out.
+  const seven = [...log, toLogHour(at(11 * DAY_MS))].sort((a, b) => a - b);
+  assert.equal(daysUntilMonthSlot(seven, at(12 * DAY_MS)), 21);
+  assert.equal(daysUntilMonthSlot([], at(0)), 1);
+});
+
+test("the limit texts: tomorrow for the day, a number of days for the month", () => {
+  assert.equal(senderLimitText(new SenderLimitError("day")), "You've reached today's limit for notifications. Try again tomorrow.");
+  assert.equal(
+    senderLimitText(new SenderLimitError("month", 12)),
+    "You've reached the limit for notifications. Try again in 12 days.",
+  );
+  assert.equal(senderLimitText(new SenderLimitError("month", 1)), "You've reached the limit for notifications. Try again tomorrow.");
 });

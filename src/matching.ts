@@ -27,7 +27,7 @@ import {
 } from "./api/client";
 import { etHash, parseConnectInput, type Platform } from "./crypto/contract";
 import { randomCredential, randomUuid } from "./crypto/random";
-import { SenderLimitError, checkSend } from "./senderLimit";
+import { DAY_MS, SenderLimitError, checkSend, daysUntilMonthSlot } from "./senderLimit";
 import { decryptMessage, encryptMessage, makeBox, matchKey, msgKey, openBox, pickupSecret, routeId } from "./crypto/v3";
 import {
   INBOX_PAGE,
@@ -503,11 +503,17 @@ async function pullGroup(
 // has no sender credential and keeps no sender counts, so the limit is checked here (senderLimit.ts).
 
 /**
- * How long a send that could not reach the server is kept and retried (Q5 pending: the founders
- * have not decided the retry policy). The server remembers used campaign ids for 30 days; an
- * alert a week old is stale.
+ * How long one tap of Notify keeps its alerts for contacts who have not scanned their card yet,
+ * counted from the tap. The server remembers used campaign ids for 30 days, so every retry of an
+ * alert must fall inside 30 days of its first request; 28 days from the tap leaves a margin.
  */
-export const PENDING_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+export const WAIT_MAX_AGE_MS = 28 * DAY_MS;
+
+/**
+ * How long an alert that has an address keeps being retried after its first request (no
+ * connection, busy server). Every such failure is temporary.
+ */
+export const RETRY_MAX_AGE_MS = 7 * DAY_MS;
 
 export interface NotifyHooks {
   /**
@@ -521,9 +527,9 @@ export interface NotifyHooks {
 export interface NotifyOutcome {
   /** Alerts the server accepted in this call (a repeat it recognised counts: it was sent before). */
   sent: number;
-  /** Alerts still waiting to be sent (busy server, no connection). They are retried; Q5 pending. */
+  /** Alerts with an address that could not be sent yet (busy server, no connection). Retried. */
   pending: number;
-  /** Contacts whose partner has not finished pairing yet: nothing can be sent to them. */
+  /** Alerts saved for contacts who have not scanned their card yet. Sent once they have. */
   waiting: number;
   /** Contacts whose connection has expired. */
   expired: number;
@@ -532,33 +538,39 @@ export interface NotifyOutcome {
 export interface RetryResult {
   status: "ok" | "offline" | "unavailable";
   sent: number;
+  /** Every alert still saved: waiting for a scan, or for the server. */
   pending: number;
 }
 
 const isoOf = (ms: number): string => new Date(ms).toISOString();
+const ageOf = (iso: string, now: number): number => now - new Date(iso).getTime();
 
-/** Removes pending sends older than PENDING_MAX_AGE_MS, and sends whose group is gone. */
+/**
+ * Removes taps older than WAIT_MAX_AGE_MS, alerts retried for longer than RETRY_MAX_AGE_MS, and
+ * alerts whose tap is gone. A dropped alert leaves its contact unmarked, so the next Notify for the
+ * same infection includes them again.
+ */
 async function dropStale(now: number): Promise<void> {
-  const groups = await listPendingGroups();
-  for (const group of groups) {
-    if (now - new Date(group.createdAt).getTime() > PENDING_MAX_AGE_MS) {
+  for (const group of await listPendingGroups()) {
+    if (ageOf(group.createdAt, now) > WAIT_MAX_AGE_MS) {
       await deletePendingGroup(group.id);
     }
   }
   const live = new Set((await listPendingGroups()).map((g) => g.id));
   for (const send of await listPendingSends()) {
-    if (!live.has(send.groupId)) {
+    if (!live.has(send.groupId) || (send.firstTriedAt !== undefined && ageOf(send.firstTriedAt, now) > RETRY_MAX_AGE_MS)) {
       await removePendingSend(send.id);
     }
   }
 }
 
 /**
- * Sends the alerts of one tap of Notify to the contacts that can be reached now. Throws
- * `SenderLimitError` (before anything is built or sent) when the sender limit is reached. Each
- * alert is saved before it goes out, so a lost answer is retried with the same body and campaign
- * id and the server answers 409, which counts as sent. A second tap for the same infection reuses
- * the alerts still pending instead of building new ones, so nobody is alerted twice.
+ * Sends the alerts of one tap of Notify. Throws `SenderLimitError` (before anything is built or
+ * sent) when the sender limit is reached. Every contact whose connection has not expired gets an
+ * alert saved on the phone first; it goes out now if the partner's address is known, or later,
+ * once the partner has scanned the card and the app has collected their address. A lost answer is
+ * retried with the same body and campaign id and the server answers 409, which counts as sent. A
+ * second tap for the same infection reuses the alerts still saved, so nobody is alerted twice.
  */
 export function sendAlerts(
   contacts: readonly CardRecord[],
@@ -576,29 +588,27 @@ async function sendAlertsNow(
   now: number,
 ): Promise<NotifyOutcome> {
   await dropStale(now);
-  let waiting = 0;
   let expired = 0;
-  const eligible: CardRecord[] = [];
+  const reachable: CardRecord[] = [];
   for (const contact of contacts) {
     const card = (await getCard(contact.etHash)) ?? contact; // the pairing may have finished since the screen was built
-    if (card.expiredAt !== undefined) {
+    if (card.expiredAt !== undefined || card.inbox === undefined) {
       expired += 1;
-    } else if (card.pairing !== "done" || card.partner === undefined) {
-      waiting += 1;
     } else {
-      eligible.push(card);
+      reachable.push(card);
     }
   }
-  if (eligible.length === 0) {
-    return { sent: 0, pending: 0, waiting, expired };
+  if (reachable.length === 0) {
+    return { sent: 0, pending: 0, waiting: 0, expired };
   }
 
   let group = (await listPendingGroups()).find((g) => g.sti === sti) ?? null;
   if (group === null || !group.counted) {
     // A campaign that was already counted is finishing, not starting: it is not checked again.
-    const check = checkSend(await loadSenderLog(now), now, eligible.length);
+    const log = await loadSenderLog(now);
+    const check = checkSend(log, now, reachable.length);
     if (!check.ok) {
-      throw new SenderLimitError(check.reason);
+      throw new SenderLimitError(check.reason, check.reason === "month" ? daysUntilMonthSlot(log, now) : 1);
     }
   }
   if (group === null) {
@@ -606,9 +616,9 @@ async function sendAlertsNow(
     await savePendingGroup(group);
   }
   const have = new Set((await listPendingSends()).filter((x) => x.groupId === group.id).map((x) => x.etHash));
-  const sentOn = isoOf(now).slice(0, 10); // the send date (UTC), not a clinical date
-  for (const card of eligible) {
-    if (have.has(card.etHash) || card.partner === undefined) {
+  const sentOn = isoOf(now).slice(0, 10); // the date of the tap (UTC), not a clinical date; kept when sent later
+  for (const card of reachable) {
+    if (have.has(card.etHash)) {
       continue;
     }
     await savePendingSend({
@@ -616,20 +626,20 @@ async function sendAlertsNow(
       groupId: group.id,
       etHash: card.etHash,
       createdAt: isoOf(now),
-      deviceId: card.partner.deviceIdHex,
-      inboxId: card.partner.inboxIdHex,
       payload: encryptMessage(msgKey(cardToken(card)), [sti], sentOn),
     });
   }
   const items = (await listPendingSends()).filter((x) => x.groupId === group.id);
   const result = await deliver(group, items, hooks, now);
-  return { sent: result.sent, pending: result.pending, waiting, expired };
+  return { sent: result.sent, pending: result.pending, waiting: result.waiting, expired };
 }
 
 /**
- * Sends the pending alerts again, with the bodies and campaign ids they were saved with. Call when
- * the app opens, comes to the front, every few minutes while it is open, and on the next Notify
- * (Q5 pending). A campaign that was never counted is held back while the sender limit is reached.
+ * Sends the saved alerts that can go out now: those that failed earlier, with the bodies and
+ * campaign ids they were saved with, and those whose partner has scanned since. Call when the app
+ * opens, comes to the front, after each inbox check (which collects new partners), and every few
+ * minutes while it is open. Sends no request for an alert still waiting for a scan. A campaign
+ * that was never counted is held back while the sender limit is reached.
  */
 export function retryPendingSends(hooks: NotifyHooks, now: number = Date.now()): Promise<RetryResult> {
   return serial(async () => {
@@ -656,18 +666,43 @@ export function retryPendingSends(hooks: NotifyHooks, now: number = Date.now()):
   });
 }
 
-/** Sends the group's pending alerts one by one. Stops at the first answer that says "try later". */
+/**
+ * Sends the group's alerts that have an address, one by one. An alert whose partner has just
+ * finished pairing gets the address saved first, so every later try replays the same body. Stops
+ * at the first answer that says "try later". Alerts still waiting for a scan send nothing.
+ */
 async function deliver(
   group: PendingGroup,
   items: readonly PendingSend[],
   hooks: NotifyHooks,
   now: number,
-): Promise<{ sent: number; pending: number; status: RetryResult["status"] }> {
+): Promise<{ sent: number; pending: number; waiting: number; status: RetryResult["status"] }> {
+  // Addresses first: an alert whose partner has finished pairing gets it saved, sent now or not.
+  const ready: PendingSend[] = [];
+  for (const saved of items) {
+    if (saved.deviceId !== undefined && saved.inboxId !== undefined) {
+      ready.push(saved);
+      continue;
+    }
+    const card = await getCard(saved.etHash);
+    if (card === null || card.expiredAt !== undefined) {
+      await removePendingSend(saved.id); // the contact was removed or its connection expired
+    } else if (card.pairing === "done" && card.partner !== undefined) {
+      const item = { ...saved, deviceId: card.partner.deviceIdHex, inboxId: card.partner.inboxIdHex };
+      await savePendingSend(item);
+      ready.push(item);
+    } // else the partner has not scanned yet
+  }
   let sent = 0;
   let status: RetryResult["status"] = "ok";
-  for (const item of items) {
+  for (const saved of ready) {
+    let item = saved;
+    if (item.firstTriedAt === undefined) {
+      item = { ...item, firstTriedAt: isoOf(now) };
+      await savePendingSend(item);
+    }
     try {
-      await v3Notify(item.id, { device_id: item.deviceId, inbox_id: item.inboxId, payload: item.payload });
+      await v3Notify(item.id, { device_id: item.deviceId!, inbox_id: item.inboxId!, payload: item.payload });
     } catch (error) {
       const code = error instanceof V3Error ? error.code : "storage";
       if (code === "campaign_already_used") {
@@ -685,11 +720,12 @@ async function deliver(
     await markDelivered(group, item, hooks, now);
     sent += 1;
   }
-  const pending = (await listPendingSends()).filter((x) => x.groupId === group.id).length;
-  if (pending === 0) {
+  const left = (await listPendingSends()).filter((x) => x.groupId === group.id);
+  if (left.length === 0) {
     await deletePendingGroup(group.id);
   }
-  return { sent, pending, status };
+  const waiting = left.filter((x) => x.deviceId === undefined).length;
+  return { sent, pending: left.length - waiting, waiting, status };
 }
 
 /** Local bookkeeping after the server accepted one alert. Server first, then the phone. */

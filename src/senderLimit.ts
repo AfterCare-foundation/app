@@ -53,18 +53,39 @@ export function checkSend(log: SenderLog, now: number, contacts: number): SendCh
   return { ok: true };
 }
 
+/**
+ * Whole days, rounded up and at least 1, until the monthly limit lets one more campaign through.
+ * An entry stops counting in the hour after it is 30 days old (see `pruneLog`). Shown to the user
+ * as "try again in N days"; the daily limit is always "tomorrow", so it needs no number.
+ */
+export function daysUntilMonthSlot(log: SenderLog, now: number): number {
+  const kept = pruneLog(log, now);
+  if (kept.length < MAX_CAMPAIGNS_PER_MONTH) {
+    return 1;
+  }
+  // With n entries, the slot opens when the (n - 5)th oldest has aged out.
+  const oldest = kept[kept.length - MAX_CAMPAIGNS_PER_MONTH] ?? toLogHour(now);
+  const opening = (oldest + MONTH_MS / HOUR_MS + 1) * HOUR_MS;
+  return Math.max(1, Math.ceil((opening - now) / DAY_MS));
+}
+
 /** The log with one more campaign, pruned. Call when a campaign's first request was accepted. */
 export function withCampaign(log: SenderLog, now: number): number[] {
   return pruneLog([...pruneLog(log, now), toLogHour(now)], now);
 }
 
-/** Notify was refused locally before anything was built or sent. `reason` is for the log, never shown. */
+/**
+ * Notify was refused locally before anything was built or sent. `reason` picks the text the user
+ * sees ("try again tomorrow" or "in N days"); `days` is set for the monthly limit only.
+ */
 export class SenderLimitError extends Error {
   readonly reason: "day" | "month" | "contacts";
+  readonly days: number;
 
-  constructor(reason: "day" | "month" | "contacts") {
+  constructor(reason: "day" | "month" | "contacts", days = 1) {
     super(`sender limit: ${reason}`);
     this.name = "SenderLimitError";
     this.reason = reason;
+    this.days = days;
   }
 }

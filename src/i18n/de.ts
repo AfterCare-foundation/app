@@ -203,8 +203,6 @@ export const de: Record<string, string> = {
   "Press and hold": "Gedrückt halten",
   "Keep holding…": "Weiter gedrückt halten…",
   "No contacts to notify.": "Keine Kontakte zu benachrichtigen.",
-  "Nobody has scanned these cards yet, so your alert has not reached anyone.":
-    "Bisher hat niemand diese Karten gescannt, deine Benachrichtigung hat also noch niemanden erreicht.",
   "Your partners have been notified. Thanks for taking care of them.":
     "Deine Partner*innen wurden benachrichtigt. Danke, dass du dich um sie kümmerst.",
   "This code is already in use.": "Dieser Code wird bereits verwendet.",
@@ -225,6 +223,14 @@ export const de: Record<string, string> = {
   "Your contacts could not be reached. Their connections may have expired.":
     "Deine Kontakte konnten nicht erreicht werden. Die Verbindungen sind möglicherweise abgelaufen.",
   "You have reached the limit for notifications for now.": "Du hast das Limit für Benachrichtigungen vorerst erreicht.",
+  "You've reached today's limit for notifications. Try again tomorrow.":
+    "Du hast das heutige Limit für Benachrichtigungen erreicht. Versuche es morgen noch einmal.",
+  "You've reached the limit for notifications. Try again in {days} days.":
+    "Du hast das Limit für Benachrichtigungen erreicht. Versuche es in {days} Tagen noch einmal.",
+  "You've reached the limit for notifications. Try again tomorrow.":
+    "Du hast das Limit für Benachrichtigungen erreicht. Versuche es morgen noch einmal.",
+  "Your alert is on its way. Anyone who hasn't scanned their card yet will get it as soon as they do.":
+    "Deine Benachrichtigung ist unterwegs. Wer seine Karte noch nicht gescannt hat, bekommt sie, sobald er oder sie es tut.",
   "You have added the most new codes allowed for today.": "Du hast heute die höchste Zahl neuer Codes erreicht.",
   "Refused. {detail}": "Abgelehnt. {detail}",
 

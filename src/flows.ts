@@ -78,8 +78,8 @@ const notifyHooks: NotifyHooks = {
 /**
  * One tap of Notify for a whole group of contacts: one campaign, one request per contact, each
  * alert encrypted with that contact's own card key (see `sendAlerts`). Throws `SenderLimitError`
- * when the sender limit is reached, before anything is built or sent. Contacts whose pairing is
- * not finished (`waiting`) or whose connection expired are left out and reported.
+ * when the sender limit is reached, before anything is built or sent. Contacts who have not scanned
+ * their card yet get a saved alert that goes out once they have; expired connections are left out.
  */
 export async function notifyContacts(
   _device: DeviceIdentity,
@@ -93,9 +93,9 @@ export async function notifyContacts(
 }
 
 /**
- * Sends the alerts that could not reach the server earlier, with the bodies they were saved with.
- * Call at launch, when the app comes to the front, and every few minutes while it is open
- * (Q5 pending: the retry policy is the founders' decision).
+ * Sends the saved alerts that can go out now: those that could not reach the server earlier (with
+ * the bodies they were saved with) and those whose partner has scanned since. Call at launch, when
+ * the app comes to the front, after each inbox check and every few minutes while it is open.
  */
 export function retryPendingNotifications(): Promise<RetryResult> {
   return retryPendingSends(notifyHooks);
@@ -310,7 +310,7 @@ export function pullInbox(): Promise<InboxPull> {
 
 export function describeError(error: unknown): string {
   if (error instanceof SenderLimitError) {
-    return senderLimitText();
+    return senderLimitText(error);
   }
   if (error instanceof V3Error) {
     return v3ErrorText(error, "scan");

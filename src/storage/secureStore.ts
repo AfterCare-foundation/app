@@ -150,10 +150,16 @@ export interface PendingSend {
   groupId: string;
   etHash: string;
   createdAt: string;
-  deviceId: string;
-  inboxId: string;
+  /**
+   * The partner's address. Missing while the partner has not scanned the card yet: it is filled
+   * in once, when the pairing finishes, and then replayed unchanged.
+   */
+  deviceId?: string;
+  inboxId?: string;
   /** 380 Base64 characters, already encrypted. Replayed unchanged on every retry. */
   payload: string;
+  /** When the first request for this alert went out; retries stop 7 days later. */
+  firstTriedAt?: string;
 }
 
 export interface AlertRecord {

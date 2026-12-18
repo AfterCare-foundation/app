@@ -1,6 +1,6 @@
 # Plan: the app on the v3 matching contract
 
-Status: **Chunks 1–6 built (v3 crypto and client; local data, sender limit, one-time reset; device registration; scan and pairing; inbox; notify with the sender limit and pending sends, all wired in), 2026-12-18; the rest is plan.** Written 2026-12-18 against `../backend` at `780bdfe`
+Status: **Chunks 1–6 built (v3 crypto and client; local data, sender limit, one-time reset; device registration; scan and pairing; inbox; notify with the sender limit, pending sends and alerts saved for partners who have not scanned yet, all wired in), 2026-12-18; the rest is plan.** Written 2026-12-18 against `../backend` at `780bdfe`
 (README "How a card becomes a notification", `docs/CRYPTO.md` §2 and §5). Supersedes
 `V2_ROUTING_PLAN.md`: the server no longer has `/v2` or v1 routes, so v2.1 Chunks 6–8 are dropped.
 
@@ -102,8 +102,9 @@ Scan (and Create, which joins its own generated code the same way):
 
 ### Chunk 6 — notify, and the app-side sender limit
 
-Only cards in state `done` (partner address stored) can be notified. `waiting` and `paired`
-cards show as "waiting"; nothing is sent to them.
+Cards in state `done` (partner address stored) are sent at once. Cards still `waiting` or
+`paired` get a saved alert without an address; it goes out once the pairing is done (decided
+2026-12-18, see Q8).
 
 **One Notify tap = one campaign** (one STI, all eligible contacts). On the wire it is one
 `POST /v3/notify` per contact (CRYPTO.md §5.5; the server refuses more than one delivery with
@@ -117,10 +118,9 @@ cards show as "waiting"; nothing is sent to them.
    notified, drop its request from the pending send. `503 busy` or a network failure → stop;
    the rest stay pending. Retries reuse the saved body and `campaign_id` byte for byte, and run
    every 5 minutes while the app is active, when it comes to the front, and on the next Notify
-   tap. A pending send older than 7 days is dropped (the server keeps used campaign ids for 30
-   days; a week-old alert is stale); its contacts stay unmarked, so the next Notify includes them.
-   Requests go back to back for now. **Q7 is open:** the backend says back-to-back requests still
-   sit side by side in a database copy, so the split only helps if the sends are spaced in time.
+   tap. Retries stop 7 days after an alert's first request; an alert waiting for a scan is
+   dropped 28 days after the tap (inside the 30 days the server keeps used campaign ids). Its
+   contacts stay unmarked, so the next Notify includes them. Requests go back to back (Q7).
 4. The campaign is entered in the sender log when its **first** request gets `200`/`409`, once.
    Retries of a pending campaign never count again.
 
@@ -203,15 +203,21 @@ Residual: rows whose secret the phone no longer holds expire after 180 days.
   reinstall there), in the form above. The legal duty covers the server's data; to be confirmed
   by whoever handles GDPR.
 - **Q3 — decided:** automatic one-time local wipe on phones with v2 data, silently, no notice.
-- **Q4 — decided:** back to back. Retry pending sends every 5 minutes while active, at foreground
-  and on the next tap; drop after 7 days.
+- **Q4 — decided:** back to back. Retry pending sends every 5 minutes while active, at foreground,
+  after each inbox check and on the next tap; stop 7 days after an alert's first request.
 - **Q5 — decided:** one inbox request with all of the phone's inboxes, after a push or on open.
 - **Q6 — resolved:** the backend added `POST /v3/cards/withdraw` and `DELETE /v3/inboxes` and
   renamed its tables (`dca4526`). Chunk 7 above uses them.
-- **Q7 — open, founders:** space out the per-contact notify requests with random delays? The
+- **Q7 — decided: back to back** (2026-12-18). The question was: space out the per-contact notify requests with random delays? The
   backend (README "One delivery per request") says a database copy still shows consecutive
   transaction ids and adjacent rows for back-to-back requests, so "these inboxes got a message
   at the same time" stays visible. Random delays (for example seconds to minutes between sends,
   or a whole send spread over an hour) trade slower alerts for a bit more privacy, and with few
   users there is little other traffic to land in between. Q4's "back to back" was decided before
   this was known.
+- **Q8 — decided (2026-12-18):** contacts who have not scanned yet get a saved alert that goes out
+  once they have, for 28 days from the tap. The user is told "Your alert is on its way. Anyone
+  who hasn't scanned their card yet will get it as soon as they do." rather than nothing (so
+  nobody assumes a partner already knows). The limit refusal names the wait: "tomorrow" for the
+  day, "in N days" for the month. Open: delivery needs the sender to open the app; background
+  refresh (`expo-background-task`) or a silent push on pairing (backend) would close the gap.

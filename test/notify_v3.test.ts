@@ -8,7 +8,8 @@ import { connectUrl } from "../src/crypto/contract";
 import { randomToken } from "../src/crypto/random";
 import { decryptMessage, msgKey } from "../src/crypto/v3";
 import {
-  PENDING_MAX_AGE_MS,
+  RETRY_MAX_AGE_MS,
+  WAIT_MAX_AGE_MS,
   collectPartners,
   pullInbox,
   retryPendingSends,
@@ -298,17 +299,21 @@ test("a campaign that never counted is held back by the limit while it retries",
   assert.equal(retry.pending, 1);
 });
 
-test("contacts that are not paired yet or have expired are left out and reported", async () => {
+test("a contact who has not scanned yet gets a saved alert; expired connections are left out", async () => {
   const { cards } = await pairWith(1);
   as(sender);
   const waitingCard = await scanCard(connectUrl(randomToken()), push);
   const expiredCard = { ...cards[0], etHash: "x".repeat(8), expiredAt: "2026-12-01T00:00:00.000Z" };
   const outcome = await sendAlerts([...cards, waitingCard, expiredCard], "hiv", hooks, T0);
   assert.deepEqual(outcome, { sent: 1, pending: 0, waiting: 1, expired: 1 });
-  assert.equal(notifyBodies().length, 1);
+  assert.equal(notifyBodies().length, 1, "no request for the contact who has not scanned");
+  const saved = await listPendingSends();
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].etHash, waitingCard.etHash);
+  assert.equal(saved[0].deviceId, undefined, "no address until the partner scans");
 });
 
-test("with nobody reachable nothing is built, counted or sent", async () => {
+test("with nobody scanned yet nothing is sent or counted, but the alerts are saved", async () => {
   as(sender);
   const waitingCard = await scanCard(connectUrl(randomToken()), push);
   const outcome = await sendAlerts([waitingCard], "hiv", hooks, T0);
@@ -316,6 +321,89 @@ test("with nobody reachable nothing is built, counted or sent", async () => {
   assert.equal(server.count(NOTIFY), 0);
   assert.equal((await loadSenderLog(T0)).length, 0);
   assert.deepEqual(hookCalls, []);
+  assert.equal((await listPendingSends()).length, 1);
+});
+
+test("the saved alert goes out once the partner scans, keeps the tap's date, and counts once", async () => {
+  const { cards } = await pairWith(1);
+  as(sender);
+  const token = randomToken();
+  const waitingCard = await scanCard(connectUrl(token), push);
+  const first = await sendAlerts([...cards, waitingCard], "syphilis", hooks, T0);
+  assert.deepEqual(first, { sent: 1, pending: 0, waiting: 1, expired: 0 });
+  assert.equal((await loadSenderLog(T0)).length, 1);
+
+  const before = server.count(NOTIFY);
+  assert.deepEqual(await retryPendingSends(hooks, T0 + DAY_MS), { status: "ok", sent: 0, pending: 1 });
+  assert.equal(server.count(NOTIFY), before, "a retry sends nothing while the partner has not scanned");
+
+  // Three days later the partner scans; the sender's next inbox check collects them.
+  const partner = memoryStore(events);
+  as(partner);
+  await scanCard(connectUrl(token), push);
+  as(sender);
+  await collectPartners();
+  const later = T0 + 3 * DAY_MS;
+  assert.deepEqual(await retryPendingSends(hooks, later), { status: "ok", sent: 1, pending: 0 });
+  const body = notifyBodies()[notifyBodies().length - 1].deliveries[0];
+  const card = (await getCard(waitingCard.etHash))!;
+  assert.equal(body.device_id, card.partner!.deviceIdHex);
+  const opened = decryptMessage(msgKey(token), body.payload);
+  assert.deepEqual(opened.sti, ["syphilis"]);
+  assert.equal(opened.d, "2026-12-18", "the date of the tap, not of the delivery");
+  assert.equal((await loadSenderLog(later)).length, 1, "the late delivery belongs to the campaign that already counted");
+  assert.deepEqual(hookCalls, ["syphilis"]);
+  assert.deepEqual(card.notifiedStis, ["syphilis"]);
+  assert.equal((await listPendingGroups()).length, 0);
+});
+
+test("a campaign where nobody had scanned counts when its first alert goes out, and is held by a full limit", async () => {
+  as(sender);
+  const token = randomToken();
+  const waitingCard = await scanCard(connectUrl(token), push);
+  await sendAlerts([waitingCard], "hiv", hooks, T0);
+  // Three other campaigns go out in the meantime and fill the day.
+  const { cards } = await pairWith(1);
+  as(sender);
+  for (const sti of ["chlamydia", "gonorrhea", "syphilis"]) {
+    await sendAlerts(cards, sti, hooks, T0 + 60_000);
+  }
+  const partner = memoryStore(events);
+  as(partner);
+  await scanCard(connectUrl(token), push);
+  as(sender);
+  await collectPartners();
+  const held = await retryPendingSends(hooks, T0 + 2 * 60_000);
+  assert.equal(held.sent, 0, "the day is full: the waiting campaign would be a fourth");
+  const next = await retryPendingSends(hooks, T0 + DAY_MS + 2 * 60 * 60_000);
+  assert.equal(next.sent, 1, "it goes out once the window reopens");
+  assert.equal((await loadSenderLog(T0 + DAY_MS + 2 * 60 * 60_000)).length, 4);
+});
+
+test("an alert waiting for a scan is dropped 28 days after the tap, and its contact stays unmarked", async () => {
+  as(sender);
+  const token = randomToken();
+  const waitingCard = await scanCard(connectUrl(token), push);
+  await sendAlerts([waitingCard], "hiv", hooks, T0);
+  assert.equal((await retryPendingSends(hooks, T0 + WAIT_MAX_AGE_MS - 1000)).pending, 1, "still kept on day 27");
+  const partner = memoryStore(events);
+  as(partner);
+  await scanCard(connectUrl(token), push);
+  as(sender);
+  await collectPartners();
+  const retry = await retryPendingSends(hooks, T0 + WAIT_MAX_AGE_MS + 1000);
+  assert.deepEqual(retry, { status: "ok", sent: 0, pending: 0 });
+  assert.equal(server.count(NOTIFY), 0);
+  assert.deepEqual((await getCard(waitingCard.etHash))?.notifiedStis, []);
+});
+
+test("a contact removed from the phone while waiting has its saved alert dropped", async () => {
+  as(sender);
+  const waitingCard = await scanCard(connectUrl(randomToken()), push);
+  await sendAlerts([waitingCard], "hiv", hooks, T0);
+  const { deleteCard } = await import("../src/storage/secureStore");
+  await deleteCard(waitingCard.etHash);
+  assert.deepEqual(await retryPendingSends(hooks, T0 + 1000), { status: "ok", sent: 0, pending: 0 });
 });
 
 test("a body the server calls malformed is dropped, never retried, and the others still go", async () => {
@@ -336,21 +424,54 @@ test("a body the server calls malformed is dropped, never retried, and the other
   assert.equal((await listPendingSends()).length, 0);
 });
 
-test("pending alerts older than a week are dropped, not sent", async () => {
-  const { cards } = await pairWith(1);
+test("an alert that keeps failing is dropped 7 days after its first try, not after the tap", async () => {
   as(sender);
+  const token = randomToken();
+  const waitingCard = await scanCard(connectUrl(token), push);
+  await sendAlerts([waitingCard], "hiv", hooks, T0);
+  const partner = memoryStore(events);
+  as(partner);
+  await scanCard(connectUrl(token), push);
+  as(sender);
+  await collectPartners();
   answer(NOTIFY, "network");
-  await sendAlerts(cards, "hiv", hooks, T0);
+  const firstTry = T0 + 10 * DAY_MS;
+  assert.equal((await retryPendingSends(hooks, firstTry)).status, "offline");
+  const tried = (await listPendingSends())[0];
+  assert.equal(tried.firstTriedAt, new Date(firstTry).toISOString());
+  assert.equal((await retryPendingSends(hooks, firstTry + RETRY_MAX_AGE_MS - 1000)).pending, 1, "kept for 7 days of retries");
+  assert.equal(notifyBodies()[notifyBodies().length - 1].campaign_id, tried.id, "every retry replays the same campaign id");
   server.handle(NOTIFY, (b) => {
     model.accept(b);
     return { status: 200, body: { status: "ok" } };
   });
   const before = notifyBodies().length;
-  const retry = await retryPendingSends(hooks, T0 + PENDING_MAX_AGE_MS + 1000);
+  const retry = await retryPendingSends(hooks, firstTry + RETRY_MAX_AGE_MS + 1000);
   assert.deepEqual(retry, { status: "ok", sent: 0, pending: 0 });
   assert.equal(notifyBodies().length, before);
   assert.equal((await listPendingGroups()).length, 0);
-  assert.deepEqual((await getCard(cards[0].etHash))?.notifiedStis, [], "the contact stays unmarked, so the next Notify includes it");
+  assert.deepEqual((await getCard(waitingCard.etHash))?.notifiedStis, [], "the contact stays unmarked, so the next Notify includes it");
+});
+
+test("every retry of an alert falls inside the 30 days the server remembers its campaign id", () => {
+  assert.ok(WAIT_MAX_AGE_MS < 30 * DAY_MS);
+  assert.ok(RETRY_MAX_AGE_MS <= WAIT_MAX_AGE_MS);
+});
+
+test("the monthly limit says how many days until the next send is allowed", async () => {
+  const { cards } = await pairWith(1);
+  as(sender);
+  const stis = ["chlamydia", "gonorrhea", "syphilis", "hiv", "hpv", "herpes"];
+  for (let i = 0; i < 6; i += 1) {
+    await sendAlerts(cards, stis[i], hooks, T0 + i * 2 * DAY_MS);
+  }
+  const at = T0 + 12 * DAY_MS;
+  await assert.rejects(sendAlerts(cards, "mycoplasma", hooks, at), (e: unknown) => {
+    assert.ok(e instanceof SenderLimitError);
+    assert.equal(e.reason, "month");
+    assert.equal(e.days, 19, "the first send stops counting 30 days and an hour after T0: rounded up");
+    return true;
+  });
 });
 
 test("offline or busy on retry stops quietly and keeps everything", async () => {
