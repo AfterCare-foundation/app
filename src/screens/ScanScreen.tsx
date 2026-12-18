@@ -24,7 +24,7 @@ import { t } from "../i18n";
 import { GhostButton, GradientButton } from "../components/Buttons";
 import { SubHeader } from "../components/Chrome";
 import { Panel } from "../components/Panel";
-import { V2Error } from "../api/client";
+import { V2Error, V3Error } from "../api/client";
 import { ApiError, describeError, subscribeToCard } from "../flows";
 import type { CardRecord, DeviceIdentity } from "../storage/secureStore";
 import { colors, fonts, radius, type } from "../theme";
@@ -140,6 +140,7 @@ export function ScanScreen({ device, onBack, onSubscribed }: ScanScreenProps) {
       } catch (e) {
         setError(describeError(e));
         if (
+          (e instanceof V3Error && e.code === "code_in_use") ||
           (e instanceof V2Error && e.code === "code_in_use") ||
           (e instanceof ApiError && e.status === 409 && e.detail === "code_in_use")
         ) {

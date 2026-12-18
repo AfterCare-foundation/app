@@ -100,3 +100,123 @@ export function reset(): void {
   setStoreBackendForTesting(null);
   globalThis.fetch = realFetch;
 }
+
+// ---- A small model of the v3 server (the card swap, devices and inboxes), for two-phone tests ----
+// Follows backend docs/CRYPTO.md §5.4 and README "How a card becomes a notification". It keeps raw
+// values where the real server keeps hashes: it is a test double, not a copy of the server.
+
+interface WaitingRow {
+  box1: string | null;
+  box2: string | null;
+  pick1: string | null;
+  pick2: string | null;
+}
+
+export interface MatchingServer {
+  devices: Map<string, string>;
+  inboxes: Map<string, string>;
+  rows: Map<string, WaitingRow>;
+  burned: Set<string>;
+}
+
+const body = (b: unknown) => b as Record<string, string>;
+const forbidden = (detail: string): Reply => ({ status: 403, body: { detail } });
+
+/** Registers the v3 card-swap routes on a fake server. Phones are told apart by their own store, not by the server. */
+export function matchingServer(server: FakeServer): MatchingServer {
+  const state: MatchingServer = { devices: new Map(), inboxes: new Map(), rows: new Map(), burned: new Set() };
+  server.handle("POST /v3/devices", (b) => {
+    const { device_id, device_credential } = body(b);
+    const known = state.devices.get(device_id);
+    if (known !== undefined && known !== device_credential) {
+      return forbidden("device_mismatch");
+    }
+    state.devices.set(device_id, device_credential);
+    return { status: 200, body: { status: "ok" } };
+  });
+  server.handle("POST /v3/inboxes", (b) => {
+    const { inbox_id, inbox_secret } = body(b);
+    if (!state.inboxes.has(inbox_id)) {
+      state.inboxes.set(inbox_id, inbox_secret);
+    }
+    return { status: 200, body: { status: "ok" } };
+  });
+  server.handle("DELETE /v3/inboxes", (b) => {
+    let deleted = 0;
+    for (const i of (b as { inboxes: { inbox_id: string; inbox_secret: string }[] }).inboxes) {
+      if (state.inboxes.get(i.inbox_id) === i.inbox_secret) {
+        state.inboxes.delete(i.inbox_id);
+        deleted += 1;
+      }
+    }
+    return { status: 200, body: { status: "ok", deleted } };
+  });
+  server.handle("POST /v3/cards", (b) => {
+    const { route_id, pickup_secret, box } = body(b);
+    const row = state.rows.get(route_id);
+    if (state.burned.has(route_id) && !(row && (row.pick1 === pickup_secret || row.pick2 === pickup_secret))) {
+      return { status: 409, body: { detail: "code_in_use" } };
+    }
+    if (!row) {
+      state.rows.set(route_id, { box1: box, box2: null, pick1: pickup_secret, pick2: null });
+      return { status: 200, body: { status: "waiting" } };
+    }
+    if (row.pick2 === null && row.pick1 === pickup_secret) {
+      row.box1 = box; // a re-scan replaces the stored box while the partner has not joined
+      return { status: 200, body: { status: "waiting" } };
+    }
+    if (row.pick2 === null) {
+      row.box2 = box;
+      row.pick2 = pickup_secret;
+      state.burned.add(route_id);
+      return { status: 200, body: { status: "paired", box: row.box1 } };
+    }
+    return { status: 409, body: { detail: "code_in_use" } };
+  });
+  const own = (row: WaitingRow | undefined, secret: string): 1 | 2 | null =>
+    row && row.pick1 === secret ? 1 : row && row.pick2 === secret ? 2 : null;
+  server.handle("POST /v3/cards/pickup", (b) => {
+    const { route_id, pickup_secret } = body(b);
+    const row = state.rows.get(route_id);
+    const side = own(row, pickup_secret);
+    return side === null ? forbidden("unknown_card") : { status: 200, body: { box: side === 1 ? row!.box2 : row!.box1 } };
+  });
+  server.handle("POST /v3/cards/confirm", (b) => {
+    const { route_id, pickup_secret } = body(b);
+    const row = state.rows.get(route_id);
+    const side = own(row, pickup_secret);
+    if (side === null) {
+      return forbidden("unknown_card");
+    }
+    if (side === 1) {
+      row!.box2 = null;
+      row!.pick1 = "confirmed";
+    } else {
+      row!.box1 = null;
+      row!.pick2 = "confirmed";
+    }
+    if (row!.pick1 === "confirmed" && row!.pick2 === "confirmed") {
+      state.rows.delete(route_id);
+    }
+    return { status: 200, body: { status: "ok" } };
+  });
+  server.handle("POST /v3/cards/withdraw", (b) => {
+    const { route_id, pickup_secret } = body(b);
+    const row = state.rows.get(route_id);
+    const side = own(row, pickup_secret);
+    if (side === null) {
+      return forbidden("unknown_card");
+    }
+    if (row!.pick2 === null) {
+      state.rows.delete(route_id); // not burned: the card can be used again
+    } else if (side === 1) {
+      row!.box1 = null;
+      row!.pick1 = null;
+    } else {
+      row!.box2 = null;
+      row!.pick2 = null;
+    }
+    return { status: 200, body: { status: "ok" } };
+  });
+  return state;
+}

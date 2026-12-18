@@ -2,19 +2,18 @@
 // inbox, and "Delete my data" (still v1, Chunk 8). The v2 work lives in routing.ts.
 
 import { getLang, t } from "./i18n";
-import { ApiError, V2Error, deleteDevice, notify, subscribe } from "./api/client";
-import { registerDevice } from "./matching";
+import { ApiError, V2Error, V3Error, deleteDevice, notify, subscribe } from "./api/client";
+import { collectPartners, registerDevice, scanCard } from "./matching";
 import { ADVICE, retestDueStage } from "./advice";
 import {
   CutoverPendingError,
   genericAlert,
-  joinCard,
   pullInboxV2,
   type InboxPull,
   type InboxStatus,
   type PullStats,
 } from "./routing";
-import { CUTOVER_PENDING, v2ErrorText } from "./errorCopy";
+import { CUTOVER_PENDING, v2ErrorText, v3ErrorText } from "./errorCopy";
 import { contactBeforePositive } from "./alertRules";
 import { coverage, isCovered, judgeEntry, testCheck, windowPassed, type TestResult } from "./testRules";
 import { requestPushToken } from "./push";
@@ -48,11 +47,14 @@ import {
 
 export { ApiError };
 
-/** Scan or paste -> join the card on v2 -> store it (see `joinCard`). */
+/**
+ * Scan or paste, or the code this phone just created -> join the card on v3 and store it (see
+ * `scanCard`). First contact is the moment to ask for notification permission, so the real token
+ * is requested here; without one the registration keeps the last accepted token or a stub.
+ */
 export async function subscribeToCard(device: DeviceIdentity, scanned: string): Promise<CardRecord> {
-  // First contact is the moment to ask for notification permission, so seal the real token.
-  const current = await syncPushToken(device, (await requestPushToken(true)) ?? device.pushToken);
-  return joinCard(scanned, { pushToken: current.pushToken, platform: current.platform, lang: getLang() });
+  const token = await requestPushToken(true);
+  return scanCard(scanned, { token, platform: device.platform, lang: getLang() });
 }
 
 /**
@@ -401,11 +403,16 @@ export type { InboxPull, InboxStatus, PullStats };
  * the app, so this runs on every app open, on a push, and on a timer when real push is not
  * available. The work and its ordering rules live in `routing.pullInboxV2`.
  */
-export function pullInbox(): Promise<InboxPull> {
+export async function pullInbox(): Promise<InboxPull> {
+  // The first scanner of a card is not woken when the partner scans: ask for the partner's box here.
+  await collectPartners().catch(() => undefined);
   return pullInboxV2();
 }
 
 export function describeError(error: unknown): string {
+  if (error instanceof V3Error) {
+    return v3ErrorText(error, "scan");
+  }
   if (error instanceof V2Error) {
     return v2ErrorText(error, "scan");
   }

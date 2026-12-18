@@ -8,9 +8,35 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils.js";
 
-import { V3Error, v3RegisterDevice } from "./api/client";
-import type { Platform } from "./crypto/contract";
-import { loadOrCreateMatchDevice, replaceMatchDevice, saveMatchDevice, type MatchDevice } from "./storage/secureStore";
+
+import {
+  V3Error,
+  v3ConfirmCard,
+  v3CreateInbox,
+  v3DeleteInboxes,
+  v3JoinCard,
+  v3PickupCard,
+  v3RegisterDevice,
+  v3WithdrawCard,
+  type V3CardProof,
+} from "./api/client";
+import { etHash, parseConnectInput, type Platform } from "./crypto/contract";
+import { randomCredential } from "./crypto/random";
+import { makeBox, matchKey, openBox, pickupSecret, routeId } from "./crypto/v3";
+import {
+  cardToken,
+  deleteCard,
+  getCard,
+  listCards,
+  loadOrCreateInstallSecret,
+  loadOrCreateMatchDevice,
+  replaceMatchDevice,
+  saveMatchCard,
+  saveMatchDevice,
+  updateCard,
+  type CardRecord,
+  type MatchDevice,
+} from "./storage/secureStore";
 
 let queue: Promise<unknown> = Promise.resolve();
 
@@ -108,4 +134,176 @@ function tokenToSend(device: MatchDevice, push: PushInfo): string {
     return push.token;
   }
   return device.acceptedToken ?? stubPushToken(device.deviceIdHex);
+}
+
+// ---- Scan and pairing (CRYPTO.md §5.3, Chunk 4) ----
+
+async function proofFor(token: Uint8Array): Promise<V3CardProof> {
+  const secret = await loadOrCreateInstallSecret();
+  const rid = routeId(token);
+  return { route_id: bytesToHex(rid), pickup_secret: bytesToHex(pickupSecret(secret, rid)) };
+}
+
+/** Opens the partner's box. Throws when it does not open, is malformed, or is this phone's own inbox. */
+function partnerFromBox(card: CardRecord, box: string): { deviceIdHex: string; inboxIdHex: string } {
+  const address = openBox(matchKey(cardToken(card)), box);
+  const partner = { deviceIdHex: bytesToHex(address.deviceId), inboxIdHex: bytesToHex(address.inboxId) };
+  if (card.inbox && partner.inboxIdHex === card.inbox.inboxIdHex) {
+    throw new Error("Unexpected box"); // our own box handed back
+  }
+  return partner;
+}
+
+/**
+ * Stores the partner's address, then confirms to the server (which deletes the box it handed us).
+ * A confirm that fails now leaves the card `paired`; `collectPartners` confirms it later.
+ */
+async function storeAndConfirm(
+  card: CardRecord,
+  partner: { deviceIdHex: string; inboxIdHex: string },
+  proof: V3CardProof,
+): Promise<void> {
+  await updateCard(card.etHash, { partner, pairing: "paired", expiredAt: undefined });
+  try {
+    await v3ConfirmCard(proof);
+  } catch (error) {
+    if (error instanceof V3Error && error.code === "unknown_card") {
+      // The server row is gone: both sides confirmed, or it expired. Our side is stored either way.
+    } else {
+      devLog(`[pairing] confirm failed: ${error instanceof V3Error ? error.code : "storage"}`);
+      return;
+    }
+  }
+  await updateCard(card.etHash, { pairing: "done" });
+}
+
+/**
+ * Joins a scanned or pasted card, or the code this phone just created (the first scan). Makes a
+ * fresh inbox for the pairing, stores it with the card first, then asks the server: `waiting`
+ * until the partner scans; if the partner already did, their box comes back at once, is stored,
+ * and is confirmed. Any failure before the server accepted leaves no card on the phone. A card
+ * already paired is returned as it is; a card still waiting is sent again with the same inbox.
+ */
+export function scanCard(scanned: string, push: PushInfo, now: number = Date.now()): Promise<CardRecord> {
+  return serial(async () => {
+    const token = parseConnectInput(scanned);
+    const hash = etHash(token);
+    const existing = await getCard(hash);
+    if (existing && (existing.pairing === "paired" || existing.pairing === "done")) {
+      return existing;
+    }
+    const registered = await registerNow(push, now);
+    if (registered === "offline") {
+      throw new V3Error("/v3/devices", 0, "network");
+    }
+    if (registered === "busy") {
+      throw new V3Error("/v3/devices", 503, "busy");
+    }
+    if (registered === "failed") {
+      throw new V3Error("/v3/devices", 0, "unexpected");
+    }
+    const device = await loadOrCreateMatchDevice();
+    const proof = await proofFor(token);
+    const inbox = existing?.inbox ?? {
+      inboxIdHex: bytesToHex(randomCredential()),
+      inboxSecretHex: bytesToHex(randomCredential()),
+    };
+    // The card and its inbox are stored before the server hears of them, so a crash cannot leave
+    // an inbox on the server that the phone does not know about.
+    const card = existing ?? (await saveMatchCard(token, inbox));
+    let accepted = false;
+    try {
+      await v3CreateInbox({ inbox_id: inbox.inboxIdHex, inbox_secret: inbox.inboxSecretHex });
+      const box = makeBox(matchKey(token), {
+        deviceId: hexBytes(device.deviceIdHex),
+        inboxId: hexBytes(inbox.inboxIdHex),
+      });
+      const answer = await v3JoinCard({ ...proof, box });
+      accepted = true;
+      if (answer.status === "waiting" || answer.box === null) {
+        return (await updateCard(hash, { pairing: "waiting", expiredAt: undefined })) ?? card;
+      }
+      let partner: { deviceIdHex: string; inboxIdHex: string };
+      try {
+        partner = partnerFromBox(card, answer.box);
+      } catch {
+        // The partner's box does not open; the cleanup below takes ours back.
+        throw new V3Error("/v3/cards", 200, "unexpected");
+      }
+      await storeAndConfirm(card, partner, proof);
+      return (await getCard(hash)) ?? card;
+    } catch (error) {
+      if (!existing) {
+        await deleteCard(hash);
+        if (accepted) {
+          // The server holds our box; take it back so nothing of this scan stays behind.
+          await v3WithdrawCard(proof).catch(() => undefined);
+        }
+        await v3DeleteInboxes([{ inbox_id: inbox.inboxIdHex, inbox_secret: inbox.inboxSecretHex }]).catch(() => undefined);
+      }
+      throw error;
+    }
+  });
+}
+
+const hexBytes = (h: string): Uint8Array => hexToBytes(h);
+
+export type CollectStatus = "ok" | "offline" | "unavailable";
+
+export interface CollectResult {
+  status: CollectStatus;
+  /** Cards that finished their swap in this run. */
+  paired: number;
+}
+
+/**
+ * For every card still waiting for the partner (or paired but not yet confirmed): ask the server
+ * for the partner's box, store it, confirm. The first scanner is not woken when the partner
+ * scans, so this runs when the app opens, comes to the front, and with the inbox timer.
+ * One card per request. `403 unknown_card` on a waiting card means the card expired (or was
+ * withdrawn): it is marked expired. On a paired card it means the swap is done.
+ */
+export function collectPartners(): Promise<CollectResult> {
+  return serial(collectNow);
+}
+
+async function collectNow(): Promise<CollectResult> {
+  let paired = 0;
+  const cards = (await listCards()).filter(
+    (c) => c.inbox !== undefined && c.expiredAt === undefined && (c.pairing === "waiting" || c.pairing === "paired"),
+  );
+  for (const card of cards) {
+    const proof = await proofFor(cardToken(card));
+    try {
+      if (card.pairing === "paired") {
+        if (card.partner) {
+          await storeAndConfirm(card, card.partner, proof);
+          paired += 1;
+        }
+        continue;
+      }
+      const box = await v3PickupCard(proof);
+      if (box === null) {
+        continue;
+      }
+      let partner: { deviceIdHex: string; inboxIdHex: string };
+      try {
+        partner = partnerFromBox(card, box);
+      } catch {
+        devLog("[pairing] box did not open");
+        continue; // not stored, not confirmed
+      }
+      await storeAndConfirm(card, partner, proof);
+      paired += 1;
+    } catch (error) {
+      if (error instanceof V3Error && error.code === "unknown_card") {
+        await updateCard(card.etHash, { expiredAt: new Date().toISOString() });
+        continue;
+      }
+      const code = error instanceof V3Error ? error.code : "storage";
+      devLog(`[pairing] pickup failed: ${code}`);
+      return { status: code === "network" ? "offline" : "unavailable", paired };
+    }
+  }
+  return { status: "ok", paired };
 }
