@@ -237,8 +237,10 @@ export const de: Record<string, string> = {
     "Die Kamera sucht nur nach dem Code. Es wird kein Foto oder Video gespeichert.",
   "Turn on camera": "Kamera einschalten",
   "Turn off camera": "Kamera ausschalten",
-  "Point the camera at the code, then tap Scan.": "Richte die Kamera auf den Code und tippe auf „Scannen“.",
-  "Code in view. Tap Scan.": "Code im Bild. Tippe auf „Scannen“.",
+  Take: "Aufnehmen",
+  "Scan another one": "Weiteren Code scannen",
+  "Point the camera at the code, then take the picture.": "Richte die Kamera auf den Code und tippe auf „Aufnehmen“.",
+  "Code in view. Take the picture.": "Code im Bild. Tippe auf „Aufnehmen“.",
   "No code found. Move a little closer or further away, then try again.":
     "Kein Code gefunden. Geh etwas näher heran oder weiter weg und versuche es noch einmal.",
   "Lay the card or the other phone flat, and hold yours about a hand's length above it.":
