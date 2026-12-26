@@ -2,6 +2,7 @@
 // builds do this for now. Expo Go and Android keep the stub token and the dev inbox.
 
 import { t } from "./i18n";
+import { duringSystemPrompt } from "./systemPrompt";
 import Constants, { ExecutionEnvironment } from "expo-constants";
 import * as Notifications from "expo-notifications";
 import { Alert, Linking, Platform } from "react-native";
@@ -65,7 +66,7 @@ export async function requestPushToken(ask: boolean): Promise<string | null> {
     let permission = await Notifications.getPermissionsAsync();
     if (permission.status !== "granted" && ask && permission.canAskAgain) {
       await explainPermission();
-      permission = await Notifications.requestPermissionsAsync();
+      permission = await duringSystemPrompt(() => Notifications.requestPermissionsAsync());
     }
     if (permission.status !== "granted") {
       return null;

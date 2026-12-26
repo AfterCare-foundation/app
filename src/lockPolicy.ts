@@ -3,8 +3,8 @@
 /**
  * How long the app may stay in the background before it asks for Face ID or the phone code again.
  * One minute: a quick look at another app (or a call, or a message) and back does not ask again,
- * but a phone put down or handed over locks the private screens almost at once. System dialogs
- * (camera or notification permission) do not count at all, because they only make the app
+ * but a phone put down or handed over locks the private screens almost at once. On iOS, system
+ * dialogs (camera or notification permission) do not count at all, because they only make the app
  * inactive, not backgrounded.
  */
 export const LOCK_AFTER_MS = 60_000;
@@ -23,4 +23,13 @@ export function shouldLock(leftAt: number | null, now: number, graceMs: number =
     return true;
   }
   return now - leftAt >= graceMs;
+}
+
+/**
+ * Whether the privacy cover hides the screen in this app state. iOS reports "inactive" both when
+ * the user opens the app switcher (hide) and while a system question is on the screen (`prompting`:
+ * do not hide, the user is still here). "background" always hides.
+ */
+export function shouldCover(state: string, prompting: boolean): boolean {
+  return state === "background" || (state === "inactive" && !prompting);
 }

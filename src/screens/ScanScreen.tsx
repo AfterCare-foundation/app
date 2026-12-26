@@ -27,6 +27,7 @@ import { Panel } from "../components/Panel";
 import { V3Error } from "../api/client";
 import { describeError, subscribeToCard } from "../flows";
 import type { CardRecord } from "../storage/secureStore";
+import { duringSystemPrompt } from "../systemPrompt";
 import { colors, fonts, radius, type } from "../theme";
 
 interface ScanScreenProps {
@@ -240,7 +241,7 @@ export function ScanScreen({ onBack, onSubscribed }: ScanScreenProps) {
                     {permission?.canAskAgain !== false ? (
                       <GhostButton
                         label={t("Allow camera")}
-                        onPress={() => void requestPermission()}
+                        onPress={() => void duringSystemPrompt(requestPermission)}
                       />
                     ) : null}
                   </View>

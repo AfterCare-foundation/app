@@ -2,7 +2,7 @@
 // A developer section appears only in development builds.
 
 import { useEffect, useState } from "react";
-import { Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, View, type ImageSourcePropType } from "react-native";
+import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View, type ImageSourcePropType } from "react-native";
 
 import { getLang, t, type Choice, type Lang } from "../i18n";
 import { chooseIcon, currentIconChoice } from "../appIcon";
@@ -12,6 +12,7 @@ import { Panel } from "../components/Panel";
 import type { InboxStatus, PullStats } from "../flows";
 import type { AppIconChoice } from "../storage/secureStore";
 import { colors, fonts, radius, type } from "../theme";
+import { openWeb } from "../openWeb";
 
 // The language names are written in their own language. Automatic (the phone's language) applies
 // on a fresh install; after that the user's pick is kept.
@@ -167,7 +168,7 @@ export function SettingsScreen({
       ) : null}
 
       <Text style={styles.sectionLabel}>{t("Privacy")}</Text>
-      <Pressable onPress={() => void Linking.openURL(PRIVACY_URL)} accessibilityRole="link">
+      <Pressable onPress={() => void openWeb(PRIVACY_URL)} accessibilityRole="link">
         <Panel style={styles.row}>
           <Text style={styles.rowTitle}>{t("Privacy policy")}</Text>
           <ArrowRightIcon size={16} color={colors.teal} />

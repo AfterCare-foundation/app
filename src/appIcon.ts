@@ -3,7 +3,7 @@
 
 import Constants, { ExecutionEnvironment } from "expo-constants";
 
-import { ignoreInactive } from "./appLock";
+import { duringSystemPrompt } from "./systemPrompt";
 import { loadIconChoice, saveIconChoice, type AppIconChoice } from "./storage/secureStore";
 
 /** Name given to the discreet icon in app.json; the default (playful) icon is `null`. */
@@ -64,12 +64,7 @@ export async function chooseIcon(choice: AppIconChoice): Promise<void> {
   if (module?.supportsAlternateIcons) {
     // iOS shows its own "icon changed" alert, which makes the app inactive for a moment. That is
     // not the user leaving, so the privacy cover must not hide the screen meanwhile.
-    ignoreInactive(true);
-    try {
-      await module.setAlternateAppIcon(choice === "discreet" ? DISCREET_NAME : null);
-    } finally {
-      setTimeout(() => ignoreInactive(false), 1500);
-    }
+    await duringSystemPrompt(() => module.setAlternateAppIcon(choice === "discreet" ? DISCREET_NAME : null), 1500);
   }
   cachedChoice = choice;
   await saveIconChoice(choice);
