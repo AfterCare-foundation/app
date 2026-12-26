@@ -232,10 +232,20 @@ export const de: Record<string, string> = {
   Enter: "Eingeben",
   "Scan the code": "Code scannen",
   "Checking camera access…": "Kamerazugriff wird geprüft…",
-  "Allow camera access to scan the QR on your card half.": "Erlaube den Kamerazugriff, um den QR-Code auf deiner Kartenhälfte zu scannen.",
   "Camera access is off. Enable it in Settings, or use Enter.":
     "Der Kamerazugriff ist aus. Schalte ihn in den Einstellungen ein oder nutze „Eingeben“.",
   "Allow camera": "Kamera erlauben",
+  "The camera turns on only when you press the button, and only looks for a code. No photos or videos are recorded.":
+    "Die Kamera geht erst an, wenn du die Taste drückst, und sucht nur nach einem Code. Es werden keine Fotos oder Videos aufgenommen.",
+  "Lay the card or the other phone flat, and hold yours about a hand's length above it.":
+    "Lege die Karte oder das andere Handy flach hin und halte deins etwa eine Handlänge darüber.",
+  "Lay your phone flat, so the other camera only sees the code.":
+    "Lege dein Handy flach hin, damit die andere Kamera nur den Code sieht.",
+  "Hold to scan": "Zum Scannen halten",
+  "Release to stop": "Zum Stoppen loslassen",
+  "Tap to stop": "Zum Stoppen tippen",
+  "Looking for a code…": "Suche nach einem Code…",
+  "Or tap to scan for {n} seconds": "Oder tippen, um {n} Sekunden zu scannen",
   "Enter a link or code": "Link oder Code eingeben",
   "Link or code": "Link oder Code",
   "Paste a connect link or card code. Sauna reader codes are coming soon.":
@@ -336,8 +346,8 @@ export const de: Record<string, string> = {
   Generate: "Erzeugen",
   "Generate your personal QR code in the app. No card needed.": "Erzeuge deinen persönlichen QR-Code in der App. Keine Karte nötig.",
   Show: "Zeigen",
-  "Show your QR to the other person. They scan it with their phone camera.":
-    "Zeige der anderen Person deinen QR-Code. Sie scannt ihn mit der Handykamera.",
+  "Show your QR to the other person. They scan it in their app.":
+    "Zeige der anderen Person deinen QR-Code. Sie scannt ihn in ihrer App.",
   "On your phone": "Auf deinem Handy",
   "Your codes, contacts, alerts and test dates stay on this phone.": "Deine Codes, Kontakte, Meldungen und Testdaten bleiben auf diesem Handy.",
   "On our server": "Auf unserem Server",
