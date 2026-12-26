@@ -31,7 +31,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { t } from "../i18n";
 import { GhostButton, GradientButton } from "../components/Buttons";
 import { SubHeader } from "../components/Chrome";
-import { CodeArt } from "../components/CodeArt";
 import { CheckIcon, CloseIcon } from "../components/Icons";
 import { V3Error } from "../api/client";
 import { describeError, subscribeToCard } from "../flows";
@@ -405,11 +404,7 @@ export function ScanScreen({ onBack, onSubscribed }: ScanScreenProps) {
                   barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
                   onBarcodeScanned={camera === "taken" ? undefined : onBarcode}
                 />
-              ) : (
-                <View style={styles.art}>
-                  <CodeArt size={116} color={camera === "taken" ? colors.teal : colors.violetLight} />
-                </View>
-              )}
+              ) : null}
               {camera === "taken" ? null : <ScanFrame camera={camera} inView={inView} />}
               <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.flash, { opacity: flash }]} />
               {status}
@@ -524,7 +519,6 @@ const styles = StyleSheet.create({
     marginTop: -TARGET / 2 - TARGET_UP,
     marginLeft: -TARGET / 2,
   },
-  art: { transform: [{ translateY: -TARGET_UP }] },
   corner: { position: "absolute", width: 40, height: 40 },
   beam: {
     position: "absolute",
