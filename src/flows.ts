@@ -50,10 +50,11 @@ import {
  * Scan or paste, or the code this phone just created -> join the card on v3 and store it (see
  * `scanCard`). First contact is the moment to ask for notification permission, so the real token
  * is requested here; without one the registration keeps the last accepted token or a stub.
+ * `created` marks a code this phone made and has not shown to anyone yet.
  */
-export async function subscribeToCard(scanned: string): Promise<CardRecord> {
+export async function subscribeToCard(scanned: string, created = false): Promise<CardRecord> {
   const token = await requestPushToken(true);
-  return scanCard(scanned, { token, platform: devicePlatform(), lang: getLang() });
+  return scanCard(scanned, { token, platform: devicePlatform(), lang: getLang() }, Date.now(), created);
 }
 
 export type { NotifyOutcome } from "./matching";

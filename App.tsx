@@ -172,7 +172,7 @@ export default function App() {
     if (seq !== reloadSeq.current) {
       return; // a newer reload started meanwhile; its data is fresher
     }
-    setCards(nextCards);
+    setCards(nextCards.filter((c) => !c.joinPending)); // a scan still unanswered is not a contact yet
     setAlerts(nextAlerts);
     setSent(nextSent);
     setTests(nextTests);
@@ -286,6 +286,10 @@ export default function App() {
         }
         setInboxStatus(result.status);
         setPullStats(result.stats);
+        if (result.joined !== undefined) {
+          await reload(); // a scan whose answer was lost has now gone through
+          say(t("Code added."));
+        }
         if (result.received.length > 0) {
           await reload();
           void clearDeliveredPushes();

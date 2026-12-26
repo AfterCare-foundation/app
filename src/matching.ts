@@ -24,6 +24,7 @@ import {
   v3WithdrawCard,
   type V3CardProof,
   type V3Inbox,
+  type V3JoinResponse,
   type V3Message,
 } from "./api/client";
 import { etHash, parseConnectInput, type Platform } from "./crypto/contract";
@@ -192,7 +193,7 @@ async function storeAndConfirm(
   partner: { deviceIdHex: string; inboxIdHex: string },
   proof: V3CardProof,
 ): Promise<void> {
-  await updateCard(card.etHash, { partner, pairing: "paired", expiredAt: undefined });
+  await updateCard(card.etHash, { partner, pairing: "paired", expiredAt: undefined, joinPending: undefined });
   try {
     await v3ConfirmCard(proof);
   } catch (error) {
@@ -210,10 +211,23 @@ async function storeAndConfirm(
  * Joins a scanned or pasted card, or the code this phone just created (the first scan). Makes a
  * fresh inbox for the pairing, stores it with the card first, then asks the server: `waiting`
  * until the partner scans; if the partner already did, their box comes back at once, is stored,
- * and is confirmed. Any failure before the server accepted leaves no card on the phone. A card
- * already paired is returned as it is; a card still waiting is sent again with the same inbox.
+ * and is confirmed. A card already paired is returned as it is; a card still waiting is sent again
+ * with the same inbox.
+ *
+ * When the server refused, no card stays on the phone. When its answer was lost, the server may
+ * have stored our box and handed the partner our inbox id, so deleting the inbox would make their
+ * alerts vanish without a trace. The card and inbox are then kept as `joinPending`, the error is
+ * still thrown, and a new scan or `collectPartners` sends the same join again.
+ *
+ * `created`: this phone made the code and shows it only after a success, so nobody else can have
+ * it. Nothing is kept then; the caller makes a new code.
  */
-export function scanCard(scanned: string, push: PushInfo, now: number = Date.now()): Promise<CardRecord> {
+export function scanCard(
+  scanned: string,
+  push: PushInfo,
+  now: number = Date.now(),
+  created = false,
+): Promise<CardRecord> {
   return serial(async () => {
     const token = parseConnectInput(scanned);
     const hash = etHash(token);
@@ -241,34 +255,28 @@ export function scanCard(scanned: string, push: PushInfo, now: number = Date.now
     // an inbox on the server that the phone does not know about.
     const card = existing ?? (await saveMatchCard(token, inbox));
     let accepted = false;
+    let unanswered = false;
     try {
       await v3CreateInbox({ inbox_id: inbox.inboxIdHex, inbox_secret: inbox.inboxSecretHex });
-      const box = makeBox(matchKey(token), {
-        deviceId: hexBytes(device.deviceIdHex),
-        inboxId: hexBytes(inbox.inboxIdHex),
-      });
-      const answer = await v3JoinCard({ ...proof, box });
-      accepted = true;
-      if (answer.status === "waiting" || answer.box === null) {
-        return (await updateCard(hash, { pairing: "waiting", expiredAt: undefined })) ?? card;
-      }
-      let partner: { deviceIdHex: string; inboxIdHex: string };
+      let answer: V3JoinResponse;
       try {
-        partner = partnerFromBox(card, answer.box);
-      } catch {
-        // The partner's box does not open; the cleanup below takes ours back.
-        throw new V3Error("/v3/cards", 200, "unexpected");
+        answer = await v3JoinCard({ ...proof, box: ownBox(token, device, inbox) });
+      } catch (error) {
+        unanswered = joinUnanswered(error);
+        throw error;
       }
-      await storeAndConfirm(card, partner, proof);
-      return (await getCard(hash)) ?? card;
+      accepted = true;
+      const joined = await finishJoin(card, answer, proof);
+      // A card kept from a lost answer is new to the user; its stored date stays the first scan.
+      return existing?.joinPending ? { ...joined, scannedAt: new Date(now).toISOString() } : joined;
     } catch (error) {
-      if (!existing) {
-        await deleteCard(hash);
-        if (accepted) {
-          // The server holds our box; take it back so nothing of this scan stays behind.
-          await v3WithdrawCard(proof).catch(() => undefined);
-        }
-        await v3DeleteInboxes([{ inbox_id: inbox.inboxIdHex, inbox_secret: inbox.inboxSecretHex }]).catch(() => undefined);
+      if (unanswered && !created) {
+        throw error; // the card stays, joinPending
+      }
+      // A kept card goes only when the server says our box is not there.
+      const refused = error instanceof V3Error && error.code === "code_in_use";
+      if (!existing || (existing.joinPending && refused)) {
+        await dropCard(card, proof, accepted || unanswered);
       }
       throw error;
     }
@@ -277,12 +285,60 @@ export function scanCard(scanned: string, push: PushInfo, now: number = Date.now
 
 const hexBytes = (h: string): Uint8Array => hexToBytes(h);
 
+/** This phone's address for one pairing, locked for the card. */
+function ownBox(token: Uint8Array, device: MatchDevice, inbox: { inboxIdHex: string }): string {
+  return makeBox(matchKey(token), {
+    deviceId: hexBytes(device.deviceIdHex),
+    inboxId: hexBytes(inbox.inboxIdHex),
+  });
+}
+
+/**
+ * True when a failed join may still have been stored: no answer, an answer that broke off, a
+ * gateway error, or a success that cannot be read. `503 busy` and every 4xx store nothing.
+ */
+function joinUnanswered(error: unknown): boolean {
+  if (!(error instanceof V3Error)) {
+    return true;
+  }
+  return error.code !== "busy" && (error.status < 400 || error.status >= 500);
+}
+
+/** Stores the outcome of an accepted join. Throws when the partner's box does not open. */
+async function finishJoin(card: CardRecord, answer: V3JoinResponse, proof: V3CardProof): Promise<CardRecord> {
+  if (answer.status === "waiting" || answer.box === null) {
+    return (await updateCard(card.etHash, { pairing: "waiting", expiredAt: undefined, joinPending: undefined })) ?? card;
+  }
+  let partner: { deviceIdHex: string; inboxIdHex: string };
+  try {
+    partner = partnerFromBox(card, answer.box);
+  } catch {
+    throw new V3Error("/v3/cards", 200, "unexpected"); // the caller takes our box back
+  }
+  await storeAndConfirm(card, partner, proof);
+  return (await getCard(card.etHash)) ?? card;
+}
+
+/** Removes a card that did not pair, its inbox, and (when the server may hold it) our box. */
+async function dropCard(card: CardRecord, proof: V3CardProof, withdraw: boolean): Promise<void> {
+  await deleteCard(card.etHash);
+  if (withdraw) {
+    await v3WithdrawCard(proof).catch(() => undefined);
+  }
+  const inbox = inboxOf(card);
+  if (inbox) {
+    await v3DeleteInboxes([inbox]).catch(() => undefined);
+  }
+}
+
 export type CollectStatus = "ok" | "offline" | "unavailable";
 
 export interface CollectResult {
   status: CollectStatus;
   /** Cards that finished their swap in this run. */
   paired: number;
+  /** Scans whose answer was lost and that the server has now accepted. Absent when there were none. */
+  joined?: number;
 }
 
 /**
@@ -291,6 +347,8 @@ export interface CollectResult {
  * scans, so this runs when the app opens, comes to the front, and with the inbox timer.
  * One card per request. `403 unknown_card` on a waiting card means the card expired (or was
  * withdrawn): it is marked expired. On a paired card it means the swap is done.
+ *
+ * A `joinPending` card is joined again first, with the inbox it already has (see `scanCard`).
  */
 export function collectPartners(): Promise<CollectResult> {
   return serial(collectNow);
@@ -298,12 +356,40 @@ export function collectPartners(): Promise<CollectResult> {
 
 async function collectNow(): Promise<CollectResult> {
   let paired = 0;
+  let joined = 0;
+  const result = (status: CollectStatus): CollectResult => ({ status, paired, ...(joined > 0 ? { joined } : {}) });
   const cards = (await listCards()).filter(
     (c) => c.inbox !== undefined && c.expiredAt === undefined && (c.pairing === "waiting" || c.pairing === "paired"),
   );
   for (const card of cards) {
     const proof = await proofFor(cardToken(card));
     try {
+      if (card.joinPending && card.inbox) {
+        let answer: V3JoinResponse;
+        try {
+          const box = ownBox(cardToken(card), await loadOrCreateMatchDevice(), card.inbox);
+          answer = await v3JoinCard({ ...proof, box });
+        } catch (error) {
+          if (error instanceof V3Error && error.code === "code_in_use") {
+            await dropCard(card, proof, false); // two others hold it; the scan already told the user it failed
+            continue;
+          }
+          throw error;
+        }
+        try {
+          if ((await finishJoin(card, answer, proof)).partner) {
+            paired += 1;
+          }
+        } catch (error) {
+          if (error instanceof V3Error) {
+            await dropCard(card, proof, true); // the partner's box does not open, as in scanCard
+            continue;
+          }
+          throw error;
+        }
+        joined += 1;
+        continue;
+      }
       if (card.pairing === "paired") {
         if (card.partner) {
           await storeAndConfirm(card, card.partner, proof);
@@ -331,10 +417,10 @@ async function collectNow(): Promise<CollectResult> {
       }
       const code = error instanceof V3Error ? error.code : "storage";
       devLog(`[pairing] pickup failed: ${code}`);
-      return { status: code === "network" ? "offline" : "unavailable", paired };
+      return result(code === "network" ? "offline" : "unavailable");
     }
   }
-  return { status: "ok", paired };
+  return result("ok");
 }
 
 // ---- Inbox (CRYPTO.md §5.3 step 7, Chunk 5) ----
@@ -370,10 +456,14 @@ async function pullNow(now: number): Promise<InboxPull> {
     saved: 0,
     confirmed: 0,
   };
-  const done = (status: InboxStatus): InboxPull => ({ status, received, stats });
+  const pull: Pick<InboxPull, "joined"> = {};
+  const done = (status: InboxStatus): InboxPull => ({ status, received, stats, ...pull });
   try {
     // The first scanner is not woken when the partner scans; a failure here is not the inbox's.
-    await collectNow();
+    const { joined } = await collectNow();
+    if (joined !== undefined) {
+      pull.joined = joined;
+    }
     const held: Held[] = [];
     for (const card of await listCards()) {
       const inbox = inboxOf(card);

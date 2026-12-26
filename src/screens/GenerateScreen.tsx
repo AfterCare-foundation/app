@@ -32,7 +32,7 @@ export function GenerateScreen({ onBack, onGenerated }: GenerateScreenProps) {
     setError(null);
     try {
       const link = connectUrl(randomToken());
-      const saved = await subscribeToCard(link);
+      const saved = await subscribeToCard(link, true);
       setUrl(link);
       onGenerated(saved);
     } catch (e) {

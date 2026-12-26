@@ -7,7 +7,7 @@ import { V3Error } from "../src/api/client";
 import { connectUrl } from "../src/crypto/contract";
 import { randomToken } from "../src/crypto/random";
 import { matchKey, openBox, pickupSecret, routeId } from "../src/crypto/v3";
-import { collectPartners, scanCard, type PushInfo } from "../src/matching";
+import { collectPartners, eraseAllData, pullInbox, scanCard, type PushInfo } from "../src/matching";
 import {
   getCard,
   listCards,
@@ -144,12 +144,151 @@ test("scanning a paired card again sends nothing", async () => {
   assert.deepEqual(events.filter((e) => e.includes("/v3/")), []);
 });
 
-test("a network failure on the join leaves no card, and the empty inbox is removed", async () => {
+/** The server handles the next joins, but the phone gets `reply` instead of the answer. */
+function loseJoinAnswers(times: number, reply: Reply = "network") {
+  const real = globalThis.fetch;
+  let left = times;
+  globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
+    const response = await real(url as string, init);
+    if (left > 0 && new URL(String(url)).pathname === "/v3/cards") {
+      left -= 1;
+      if (reply === "network") {
+        throw new TypeError("connection lost");
+      }
+      return new Response(JSON.stringify(reply.body ?? {}), { status: reply.status });
+    }
+    return response;
+  }) as typeof fetch;
+}
+
+/** Each phone holds the address of an inbox the other phone really has, and the server knows it. */
+async function assertBothReachable(etHash: string) {
   as(phoneA);
+  await collectPartners();
+  const a = await getCard(etHash);
+  as(phoneB);
+  const b = await getCard(etHash);
+  assert.equal(a?.pairing, "done");
+  assert.equal(b?.pairing, "done");
+  assert.equal(a?.partner?.inboxIdHex, b?.inbox?.inboxIdHex, "A writes to the inbox B reads");
+  assert.equal(b?.partner?.inboxIdHex, a?.inbox?.inboxIdHex, "B writes to the inbox A reads");
+  assert.ok(model.inboxes.has(a?.partner?.inboxIdHex ?? ""));
+  assert.ok(model.inboxes.has(b?.partner?.inboxIdHex ?? ""));
+  assert.equal(b?.joinPending, undefined);
+}
+
+for (const [name, reply] of [
+  ["the connection drops", "network"],
+  ["a gateway answers 502", { status: 502, body: {} }],
+  ["the answer is unreadable", { status: 200, body: {} }],
+] as [string, Reply][]) {
+  test(`second scan stored but ${name}: scanning again keeps the inbox the partner was given`, async () => {
+    const { link, card } = await aCreates();
+    as(phoneB);
+    loseJoinAnswers(1, reply);
+    await assert.rejects(scanCard(link, push));
+    assert.equal((await getCard(card.etHash))?.joinPending, true);
+    const b = await scanCard(link, push);
+    assert.equal(b.pairing, "done");
+    await assertBothReachable(card.etHash);
+  });
+}
+
+test("second scan stored but unanswered: the inbox check finishes it without a new scan", async () => {
+  const { link, card } = await aCreates();
+  as(phoneB);
+  loseJoinAnswers(2);
+  await assert.rejects(scanCard(link, push), (e: V3Error) => e.code === "network");
+  assert.equal((await pullInbox()).joined, undefined, "still no answer");
+  assert.equal((await getCard(card.etHash))?.joinPending, true);
+  assert.equal((await pullInbox()).joined, 1);
+  await assertBothReachable(card.etHash);
+  as(phoneB);
+  assert.equal((await pullInbox()).joined, undefined, "reported once");
+});
+
+test("the first phone collects before the second one retries, and both still reach each other", async () => {
+  const { link, card } = await aCreates();
+  as(phoneB);
+  loseJoinAnswers(1);
+  await assert.rejects(scanCard(link, push));
+  as(phoneA);
+  await collectPartners();
+  as(phoneB);
+  await collectPartners();
+  await assertBothReachable(card.etHash);
+});
+
+test("a join that never reached the server is sent again and then waits for the partner", async () => {
+  as(phoneA);
+  const link = connectUrl(randomToken());
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
+    if (new URL(String(url)).pathname === "/v3/cards") {
+      throw new TypeError("offline");
+    }
+    return real(url as string, init);
+  }) as typeof fetch;
+  await assert.rejects(scanCard(link, push), (e: V3Error) => e.code === "network");
+  globalThis.fetch = real;
+  assert.deepEqual(await collectPartners(), { status: "ok", paired: 0, joined: 1 });
+  const [card] = await listCards();
+  assert.equal(card?.pairing, "waiting");
+  assert.equal(card?.joinPending, undefined);
+  as(phoneB);
+  await scanCard(link, push);
+  await assertBothReachable(card!.etHash);
+});
+
+test("a kept scan that turns out to be taken is removed with its inbox", async () => {
+  as(phoneB);
+  const link = connectUrl(randomToken());
   answer("POST /v3/cards", "network");
-  await assert.rejects(scanCard(connectUrl(randomToken()), push), (e: V3Error) => e.code === "network");
+  await assert.rejects(scanCard(link, push));
+  assert.equal(model.inboxes.size, 1);
+  answer("POST /v3/cards", { status: 409, body: { detail: "code_in_use" } });
+  assert.deepEqual(await collectPartners(), { status: "ok", paired: 0 });
   assert.equal((await listCards()).length, 0);
-  assert.equal(model.inboxes.size, 0, "the inbox made for this scan is deleted again");
+  assert.equal(model.inboxes.size, 0);
+});
+
+test("a kept scan survives a busy server on the retry", async () => {
+  as(phoneB);
+  const link = connectUrl(randomToken());
+  answer("POST /v3/cards", "network");
+  await assert.rejects(scanCard(link, push));
+  answer("POST /v3/cards", { status: 503, body: { detail: "busy" } });
+  await assert.rejects(scanCard(link, push), (e: V3Error) => e.code === "busy");
+  assert.equal((await listCards()).length, 1);
+  assert.equal(model.inboxes.size, 1);
+});
+
+test("a busy server on the first try stores nothing, so nothing is kept", async () => {
+  as(phoneB);
+  answer("POST /v3/cards", { status: 503, body: { detail: "busy" } });
+  await assert.rejects(scanCard(connectUrl(randomToken()), push), (e: V3Error) => e.code === "busy");
+  assert.equal((await listCards()).length, 0);
+  assert.equal(model.inboxes.size, 0);
+});
+
+test("a code this phone made is not kept when its join is unanswered, and nothing stays on the server", async () => {
+  as(phoneA);
+  loseJoinAnswers(1);
+  await assert.rejects(scanCard(connectUrl(randomToken()), push, Date.now(), true), (e: V3Error) => e.code === "network");
+  assert.equal((await listCards()).length, 0);
+  assert.equal(model.inboxes.size, 0);
+  assert.equal(model.rows.size, 0, "our box was taken back");
+});
+
+test("Delete my data also takes back a scan whose answer was lost", async () => {
+  const { link } = await aCreates();
+  as(phoneB);
+  loseJoinAnswers(1);
+  await assert.rejects(scanCard(link, push));
+  await eraseAllData();
+  assert.equal((await listCards()).length, 0);
+  assert.equal([...model.rows.values()][0]?.box2, null);
+  assert.equal(model.inboxes.size, 1, "only A's inbox is left");
 });
 
 test("409 code_in_use leaves no card and says so", async () => {
