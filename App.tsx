@@ -3,12 +3,13 @@ import { DarkTheme, NavigationContainer, useNavigationContainerRef } from "@reac
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, AppState, Linking, StyleSheet, Text, View } from "react-native";
+import { Alert, AppState, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { resolveChoice, setLang, t, type Choice } from "./src/i18n";
 import { apiBaseUrl, health } from "./src/api/client";
 import { useAppLock } from "./src/appLock";
+import { openWeb } from "./src/openWeb";
 import { Screen, TabBar, type Tab } from "./src/components/Chrome";
 import { formatDate, stiTitle } from "./src/components/ExposureCard";
 import {
@@ -410,7 +411,7 @@ export default function App() {
       await openAlert(alert);
       await reload();
       // European Test Finder (ECDC, run from the Capital Region of Denmark).
-      void Linking.openURL(TEST_FINDER_URL);
+      void openWeb(TEST_FINDER_URL);
     },
     [reload],
   );

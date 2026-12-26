@@ -15,7 +15,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 
 import { t } from "./i18n";
-import { shouldLock } from "./lockPolicy";
+import { shouldCover, shouldLock } from "./lockPolicy";
+import { systemPromptOpen } from "./systemPrompt";
 
 /**
  * Expo Go is only for development: its prompt would read "for Expo Go" and it is not the real
@@ -33,13 +34,6 @@ async function lockAvailable(): Promise<boolean> {
   } catch {
     return false;
   }
-}
-
-let inactiveIgnored = false;
-
-/** While true, a plain "inactive" state (a system alert) does not show the privacy cover. */
-export function ignoreInactive(on: boolean): void {
-  inactiveIgnored = on;
 }
 
 export function useAppLock(hasData: boolean | null): {
@@ -107,7 +101,7 @@ export function useAppLock(hasData: boolean | null): {
 
   useEffect(() => {
     const sub = AppState.addEventListener("change", (next) => {
-      setCovered(next === "background" || (next === "inactive" && !inactiveIgnored));
+      setCovered(shouldCover(next, systemPromptOpen()));
       if (next === "background") {
         leftAt.current = Date.now();
       } else if (next === "active") {

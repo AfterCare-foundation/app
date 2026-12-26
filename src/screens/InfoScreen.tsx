@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
+import { openWeb } from "../openWeb";
 import { t } from "../i18n";
 import { Header } from "../components/Chrome";
 import { TestFinderBlock } from "../components/ExposureCard";
@@ -115,7 +116,7 @@ const LINKS = [
 // A device without a mail app (or a simulator) rejects mailto: links; show the address instead.
 async function openLink(link: { title: string; desc: string; url: string }): Promise<void> {
   try {
-    await Linking.openURL(link.url);
+    await (link.url.startsWith("mailto:") ? Linking.openURL(link.url) : openWeb(link.url));
   } catch {
     Alert.alert(
       t(link.title),

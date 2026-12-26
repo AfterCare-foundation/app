@@ -10,6 +10,7 @@ import { pepLine } from "../advice";
 import { isCovered } from "../testRules";
 import { dayMonth, rich, t } from "../i18n";
 import { findSti, stiLabel } from "../sti";
+import { openWeb } from "../openWeb";
 import { GhostButton, GradientButton } from "./Buttons";
 import { BellIcon } from "./Icons";
 import { Panel } from "./Panel";
@@ -185,7 +186,7 @@ export function HelplineBlock() {
       </Text>
       <GhostButton label={t("Germany: 0180 33 19411")} onPress={() => call("01803319411")} />
       <GhostButton label={t("Berlin: 030 19411")} onPress={() => call("03019411")} />
-      <GhostButton label={t("Gay Health Chat (online)")} onPress={() => void Linking.openURL("https://www.gayhealthchat.de/")} />
+      <GhostButton label={t("Gay Health Chat (online)")} onPress={() => void openWeb("https://www.gayhealthchat.de/")} />
       <Text style={styles.helplineHours}>
         {t("Germany: Mon–Fri 9–21, Sat and Sun 12–14. Berlin: daily 16–22. Chat: daily 17–20.")}
       </Text>
