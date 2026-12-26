@@ -230,23 +230,22 @@ export const de: Record<string, string> = {
   "Add a code": "Code hinzufügen",
   Scan: "Scannen",
   Enter: "Eingeben",
-  "Scan the code": "Code scannen",
   "Camera access is off. Enable it in Settings, or use Enter.":
     "Der Kamerazugriff ist aus. Schalte ihn in den Einstellungen ein oder nutze „Eingeben“.",
-  "The camera only looks for the code. No photo or video is saved.":
-    "Die Kamera sucht nur nach dem Code. Es wird kein Foto oder Video gespeichert.",
+  "The camera only looks for the code.": "Die Kamera sucht nur nach dem Code.",
+  "No photo or video is saved.": "Es wird kein Foto oder Video gespeichert.",
+  "Lay the card or phone flat. Hold yours a hand's length above it.":
+    "Lege Karte oder Handy flach hin. Halte deins eine Handlänge darüber.",
+  "Open Settings": "Einstellungen öffnen",
   "Turn on camera": "Kamera einschalten",
   "Turn off camera": "Kamera ausschalten",
-  Take: "Aufnehmen",
-  "Scan another one": "Weiteren Code scannen",
-  "Point the camera at the code, then take the picture.": "Richte die Kamera auf den Code und tippe auf „Aufnehmen“.",
-  "Code in view. Take the picture.": "Code im Bild. Tippe auf „Aufnehmen“.",
-  "No code found. Move a little closer or further away, then try again.":
-    "Kein Code gefunden. Geh etwas näher heran oder weiter weg und versuche es noch einmal.",
-  "Lay the card or the other phone flat, and hold yours about a hand's length above it.":
-    "Lege die Karte oder das andere Handy flach hin und halte deins etwa eine Handlänge darüber.",
-  "Lay your phone flat, so the other camera only sees the code.":
-    "Lege dein Handy flach hin, damit die andere Kamera nur den Code sieht.",
+  "Take the picture": "Bild aufnehmen",
+  "Scan another": "Neuer Scan",
+  "Point the camera at the code": "Richte die Kamera auf den Code",
+  "Code in view": "Code im Bild",
+  "Code scanned": "Code gescannt",
+  "If it was a card, you can throw it away.": "Falls es eine Karte war, kannst du sie wegwerfen.",
+  "No code found. Move closer or back.": "Kein Code gefunden. Näher ran oder weiter weg.",
   "Looking for a code…": "Suche nach einem Code…",
   "Enter a link or code": "Link oder Code eingeben",
   "Link or code": "Link oder Code",
@@ -256,8 +255,6 @@ export const de: Record<string, string> = {
     "Sauna-Codes kommen bald. Füge vorerst einen Verbindungslink oder Kartencode ein.",
   Connect: "Verbinden",
   "Read a code. Registering…": "Code gelesen. Wird registriert…",
-  "Only a hash of the card leaves this phone. The card itself is never sent.":
-    "Nur ein Hash der Karte verlässt dieses Handy. Die Karte selbst wird nie gesendet.",
   "Create a code": "Code erstellen",
   "No code yet.": "Noch kein Code.",
   "Ask the other person to scan this code, or share the link with them. Once they connect, either of you can notify the other.":
@@ -267,7 +264,6 @@ export const de: Record<string, string> = {
     "Dieser Code bedeutet nur „diese beiden Handys haben sich getroffen“. Er enthält keinen Namen, keine Nummer und keinen Ort, und der Server sieht nur einen Hash davon.",
   "You already have this code.": "Du hast diesen Code schon.",
   "Code added.": "Code hinzugefügt.",
-  "Card scanned. You can now safely discard it.": "Karte gescannt. Du kannst sie jetzt bedenkenlos wegwerfen.",
   "New alert: {sti}.": "Neue Meldung: {sti}.",
   "New alert. No card on this phone could open the details.":
     "Neue Meldung. Keine Karte auf diesem Handy konnte die Details öffnen.",

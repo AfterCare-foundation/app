@@ -11,28 +11,28 @@ import {
   useCameraPermissions,
   type BarcodeScanningResult,
 } from "expo-camera";
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   Animated,
   AppState,
   Easing,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { t } from "../i18n";
 import { GhostButton, GradientButton } from "../components/Buttons";
 import { SubHeader } from "../components/Chrome";
 import { CodeArt } from "../components/CodeArt";
-import { CheckIcon } from "../components/Icons";
-import { Panel } from "../components/Panel";
+import { CheckIcon, CloseIcon } from "../components/Icons";
 import { V3Error } from "../api/client";
 import { describeError, subscribeToCard } from "../flows";
 import { CAMERA_IDLE_MS, IN_VIEW_MS, LOOK_MS, codeInView, type SeenCode } from "../snapScan";
@@ -56,6 +56,11 @@ const MODES: readonly { id: AddMode; label: string }[] = [
   { id: "enter", label: "Enter" },
 ];
 
+/** The square to aim with, in the middle of the picture. */
+const TARGET = 216;
+/** It sits a little above the middle, so the message below it has room on a small phone. */
+const TARGET_UP = 22;
+
 const CORNERS = ["tl", "tr", "bl", "br"] as const;
 
 /**
@@ -68,8 +73,6 @@ function ScanFrame({ camera, inView }: { camera: CameraState; inView: boolean })
   const sweepMs = camera === "looking" ? 900 : 1800;
   const color = (camera === "live" || camera === "looking") && !inView ? colors.textSoft : colors.teal;
   const sweep = useRef(new Animated.Value(0)).current;
-  // The frame fills the camera view, so the beam travels whatever height that turns out to be.
-  const [height, setHeight] = useState(250);
   useEffect(() => {
     if (!sweeping) {
       sweep.setValue(0); // the beam is transparent at 0
@@ -96,16 +99,9 @@ function ScanFrame({ camera, inView }: { camera: CameraState; inView: boolean })
   }, [sweep, sweeping, sweepMs]);
 
   return (
-    <View
-      pointerEvents="none"
-      style={styles.frame}
-      onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
-    >
+    <View pointerEvents="none" style={styles.target}>
       {CORNERS.map((c) => (
-        <Fragment key={c}>
-          <View style={[styles.corner, styles.cornerH, cornerPos[c], { backgroundColor: color }]} />
-          <View style={[styles.corner, styles.cornerV, cornerPos[c], { backgroundColor: color }]} />
-        </Fragment>
+        <View key={c} style={[styles.corner, cornerPos[c], { borderColor: color }]} />
       ))}
       <Animated.View
         style={[
@@ -119,7 +115,7 @@ function ScanFrame({ camera, inView }: { camera: CameraState; inView: boolean })
               {
                 translateY: sweep.interpolate({
                   inputRange: [0, 1],
-                  outputRange: [8, Math.max(8, height - 10)],
+                  outputRange: [6, TARGET - 8],
                 }),
               },
             ],
@@ -130,35 +126,40 @@ function ScanFrame({ camera, inView }: { camera: CameraState; inView: boolean })
   );
 }
 
-/** The camera's shutter: a round button that turns teal when a code is in view. */
-function Shutter({ inView, busy, onPress }: { inView: boolean; busy: boolean; onPress: () => void }) {
-  const ring = inView ? colors.teal : "#ffffff";
+/** The shutter button of the iPhone's camera. */
+function Shutter({ busy, onPress }: { busy: boolean; onPress: () => void }) {
   return (
     <Pressable
       onPress={onPress}
       disabled={busy}
+      hitSlop={10}
       accessibilityRole="button"
-      accessibilityLabel={t("Take")}
+      accessibilityLabel={t("Take the picture")}
       accessibilityState={{ disabled: busy, busy }}
-      style={styles.shutter}
+      style={styles.shutterRing}
     >
-      {({ pressed }) => (
-        <>
-          <View style={[styles.shutterRing, { borderColor: ring }]}>
-            <View style={[styles.shutterDot, (pressed || busy) && styles.shutterDotPressed]} />
-          </View>
-          <Text style={styles.shutterLabel}>{t("Take")}</Text>
-        </>
-      )}
+      {({ pressed }) => <View style={[styles.shutterDot, (pressed || busy) && styles.shutterDotPressed]} />}
     </Pressable>
   );
 }
 
+/** A short message on the picture. */
+function Status({ text, tone = "plain" }: { text: string; tone?: "plain" | "good" | "bad" }) {
+  return (
+    <View style={styles.statusRow} pointerEvents="none" accessibilityLiveRegion="polite">
+      <View style={[styles.status, tone === "good" && styles.statusGood, tone === "bad" && styles.statusBad]}>
+        {tone === "good" ? <CheckIcon size={16} color={colors.teal} strokeWidth={2.6} /> : null}
+        <Text style={styles.statusText}>{text}</Text>
+      </View>
+    </View>
+  );
+}
+
 const cornerPos = StyleSheet.create({
-  tl: { top: 0, left: 0 },
-  tr: { top: 0, right: 0 },
-  bl: { bottom: 0, left: 0 },
-  br: { bottom: 0, right: 0 },
+  tl: { top: 0, left: 0, borderTopWidth: 4, borderLeftWidth: 4, borderTopLeftRadius: 22 },
+  tr: { top: 0, right: 0, borderTopWidth: 4, borderRightWidth: 4, borderTopRightRadius: 22 },
+  bl: { bottom: 0, left: 0, borderBottomWidth: 4, borderLeftWidth: 4, borderBottomLeftRadius: 22 },
+  br: { bottom: 0, right: 0, borderBottomWidth: 4, borderRightWidth: 4, borderBottomRightRadius: 22 },
 });
 
 export function ScanScreen({ onBack, onSubscribed }: ScanScreenProps) {
@@ -197,7 +198,7 @@ export function ScanScreen({ onBack, onSubscribed }: ScanScreenProps) {
         onSubscribed(card, alreadyKnown, typed);
         if (!typed) {
           setResult(
-            alreadyKnown ? t("You already have this code.") : t("Card scanned. You can now safely discard it."),
+            alreadyKnown ? t("You already have this code.") : t("Code scanned"),
           );
         }
       } catch (e) {
@@ -297,7 +298,7 @@ export function ScanScreen({ onBack, onSubscribed }: ScanScreenProps) {
     }
     if (camera === "looking") {
       const timer = setTimeout(() => {
-        setError(t("No code found. Move a little closer or further away, then try again."));
+        setError(t("No code found. Move closer or back."));
         setCamera("live");
       }, LOOK_MS);
       return () => clearTimeout(timer);
@@ -330,11 +331,32 @@ export function ScanScreen({ onBack, onSubscribed }: ScanScreenProps) {
 
   useEffect(() => {
     if (inView && camera === "live") {
-      AccessibilityInfo.announceForAccessibility(t("Code in view. Take the picture."));
+      AccessibilityInfo.announceForAccessibility(t("Code in view"));
     }
   }, [inView, camera]);
 
+  const insets = useSafeAreaInsets();
   const blocked = permission?.granted === false && !permission.canAskAgain;
+
+  const status = error ? (
+    <Status text={error} tone="bad" />
+  ) : result ? (
+    <Status text={result} tone="good" />
+  ) : camera === "off" ? (
+    <Status
+      text={
+        blocked
+          ? t("Camera access is off. Enable it in Settings, or use Enter.")
+          : t("Lay the card or phone flat. Hold yours a hand's length above it.")
+      }
+    />
+  ) : camera === "taken" ? (
+    <Status text={t("Read a code. Registering…")} />
+  ) : camera === "looking" ? (
+    <Status text={t("Looking for a code…")} />
+  ) : (
+    <Status text={inView ? t("Code in view") : t("Point the camera at the code")} />
+  );
 
   return (
     <KeyboardAvoidingView
@@ -342,10 +364,7 @@ export function ScanScreen({ onBack, onSubscribed }: ScanScreenProps) {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <SubHeader title={t("Add a code")} onBack={onBack} />
-      <ScrollView
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-      >
+      <View style={[styles.content, { paddingBottom: insets.bottom + 14 }]}>
         <View style={styles.toggle} accessibilityRole="tablist">
           {MODES.map((m) => {
             const active = m.id === mode;
@@ -374,120 +393,107 @@ export function ScanScreen({ onBack, onSubscribed }: ScanScreenProps) {
 
         {mode === "scan" ? (
           <>
-            <Text style={styles.label}>{t("Scan the code")}</Text>
-
             <View style={styles.viewfinder}>
-              <View style={styles.camera}>
-                {picture ? (
-                  <CameraView
-                    key={view}
-                    ref={cameraRef}
-                    style={StyleSheet.absoluteFill}
-                    facing="back"
-                    // Stopped, the view keeps its last picture and the camera light goes off.
-                    active={camera !== "taken"}
-                    barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-                    onBarcodeScanned={camera === "taken" ? undefined : onBarcode}
-                  />
-                ) : (
-                  <CodeArt color={camera === "taken" ? colors.teal : colors.violetLight} />
-                )}
-                <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.flash, { opacity: flash }]} />
-              </View>
-              <ScanFrame camera={camera} inView={inView} />
+              {picture ? (
+                <CameraView
+                  key={view}
+                  ref={cameraRef}
+                  style={StyleSheet.absoluteFill}
+                  facing="back"
+                  // Stopped, the view keeps its last picture and the camera light goes off.
+                  active={camera !== "taken"}
+                  barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
+                  onBarcodeScanned={camera === "taken" ? undefined : onBarcode}
+                />
+              ) : (
+                <View style={styles.art}>
+                  <CodeArt size={116} color={camera === "taken" ? colors.teal : colors.violetLight} />
+                </View>
+              )}
+              {camera === "taken" ? null : <ScanFrame camera={camera} inView={inView} />}
+              <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.flash, { opacity: flash }]} />
+              {status}
             </View>
 
-            {camera === "off" ? (
-              <>
-                <Text style={styles.explain}>
-                  {t("The camera only looks for the code. No photo or video is saved.")}
-                </Text>
-                {blocked ? (
-                  <Text style={styles.hint}>
-                    {t("Camera access is off. Enable it in Settings, or use Enter.")}
-                  </Text>
+            <View style={styles.controls}>
+              {camera === "off" ? (
+                blocked ? (
+                  <GradientButton label={t("Open Settings")} onPress={() => void Linking.openSettings()} style={styles.wide} />
                 ) : (
                   <GradientButton
                     label={t("Turn on camera")}
                     disabled={permission === null}
                     onPress={() => void onTurnOn()}
+                    style={styles.wide}
                   />
-                )}
-                <Text style={styles.hint}>
-                  {t("Lay the card or the other phone flat, and hold yours about a hand's length above it.")}
-                </Text>
-              </>
-            ) : camera === "taken" ? (
-              <>
-                {busy ? <Text style={styles.explain}>{t("Read a code. Registering…")}</Text> : null}
-                {result ? (
-                  <View style={styles.result} accessibilityLiveRegion="polite">
-                    <CheckIcon size={18} color={colors.teal} />
-                    <Text style={[styles.explain, styles.resultText]}>{result}</Text>
+                )
+              ) : camera !== "taken" ? (
+                <>
+                  <View style={styles.side}>
+                    <Pressable
+                      onPress={turnOff}
+                      hitSlop={8}
+                      accessibilityRole="button"
+                      accessibilityLabel={t("Turn off camera")}
+                      style={({ pressed }) => [styles.close, pressed && styles.closePressed]}
+                    >
+                      <CloseIcon size={20} color={colors.text} />
+                    </Pressable>
                   </View>
-                ) : null}
-                {error ? <Text style={styles.error}>{error}</Text> : null}
-                {result ? (
-                  <>
+                  <Shutter busy={camera === "looking"} onPress={onShutter} />
+                  <View style={styles.side} />
+                </>
+              ) : result ? (
+                <>
+                  <View style={styles.half}>
+                    <GhostButton label={t("Scan another")} onPress={() => void onTurnOn()} />
+                  </View>
+                  <View style={styles.half}>
                     <GradientButton label={t("Done")} onPress={onBack} />
-                    <GhostButton label={t("Scan another one")} onPress={() => void onTurnOn()} />
-                  </>
-                ) : (
-                  <GradientButton label={t("Try again")} busy={busy} onPress={() => void onTurnOn()} />
-                )}
-              </>
-            ) : (
-              <>
-                <Text style={styles.explain}>
-                  {camera === "looking"
-                    ? t("Looking for a code…")
-                    : inView
-                      ? t("Code in view. Take the picture.")
-                      : t("Point the camera at the code, then take the picture.")}
-                </Text>
-                {error ? <Text style={styles.error}>{error}</Text> : null}
-                <Shutter inView={inView} busy={camera === "looking"} onPress={onShutter} />
-                <GhostButton label={t("Turn off camera")} onPress={turnOff} />
-              </>
-            )}
+                  </View>
+                </>
+              ) : (
+                <GradientButton label={t("Try again")} busy={busy} onPress={() => void onTurnOn()} style={styles.wide} />
+              )}
+            </View>
+
+            <View style={styles.captionBox}>
+              <Text style={styles.caption}>
+                {camera === "taken" && result
+                  ? t("If it was a card, you can throw it away.")
+                  : `${t("The camera only looks for the code.")}\n${t("No photo or video is saved.")}`}
+              </Text>
+            </View>
           </>
         ) : (
-          <>
+          <View style={styles.enter}>
             <Text style={styles.label}>{t("Enter a link or code")}</Text>
             <TextInput
               value={pasted}
               onChangeText={setPasted}
               placeholder={t("Link or code")}
-              placeholderTextColor="rgba(156, 163, 175, 0.55)"
+              placeholderTextColor="rgba(156, 163, 175, 0.75)"
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="url"
               returnKeyType="go"
               onSubmitEditing={() => void onEnter()}
-              style={styles.input}
+              style={[styles.input, error !== null && styles.inputError]}
               accessibilityLabel={t("Link or code")}
             />
-            <Text style={styles.hint}>
-              {t("Paste a connect link or card code. Sauna reader codes are coming soon.")}
-            </Text>
+            {error ? <Text style={styles.error}>{error}</Text> : null}
             <GradientButton
               label={t("Connect")}
               busy={busy}
               disabled={!pasted.trim()}
               onPress={() => void onEnter()}
             />
-          </>
+            <Text style={[styles.caption, styles.captionLeft]}>
+              {t("Paste a connect link or card code. Sauna reader codes are coming soon.")}
+            </Text>
+          </View>
         )}
-
-        {error && (mode === "enter" || camera === "off") ? <Text style={styles.error}>{error}</Text> : null}
-
-        <Panel style={styles.privacy}>
-          <Text style={styles.privacyTitle}>{t("Private by design")}</Text>
-          <Text style={styles.privacyText}>
-            {t("Only a hash of the card leaves this phone. The card itself is never sent.")}
-          </Text>
-        </Panel>
-      </ScrollView>
+      </View>
     </KeyboardAvoidingView>
   );
 }
@@ -496,47 +502,34 @@ const styles = StyleSheet.create({
   flex: {
     flex: 1,
   },
-  content: {
-    paddingHorizontal: 18,
-    paddingBottom: 32,
-    gap: 14,
-  },
-  // The brackets sit on the outer edge; the camera is clipped to the box inside them.
+  content: { flex: 1, paddingHorizontal: 14, gap: 14 },
+  // Takes all the room the controls leave, so nothing below it moves from step to step.
   viewfinder: {
-    alignSelf: "center",
-    width: "85%",
-    aspectRatio: 1,
-    padding: 14,
-  },
-  camera: {
     flex: 1,
-    borderRadius: 12,
+    borderRadius: 28,
     overflow: "hidden",
     backgroundColor: colors.bg2,
+    borderWidth: 1,
+    borderColor: colors.border,
     alignItems: "center",
     justifyContent: "center",
   },
   flash: { backgroundColor: "#ffffff" },
-  shutter: { alignSelf: "center", alignItems: "center", gap: 6 },
-  shutterRing: { width: 78, height: 78, borderRadius: 39, borderWidth: 4, alignItems: "center", justifyContent: "center" },
-  shutterDot: { width: 62, height: 62, borderRadius: 31, backgroundColor: "#ffffff" },
-  shutterDotPressed: { transform: [{ scale: 0.88 }], opacity: 0.7 },
-  shutterLabel: { color: colors.text, fontFamily: fonts.semibold, fontSize: 15 },
-  result: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
-  resultText: { flexShrink: 1 },
-  explain: { ...type.slideDesc, color: colors.text, textAlign: "center" },
-  label: { ...type.slideTitle, color: colors.text, textAlign: "center" },
-  frame: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
-  corner: {
+  target: {
     position: "absolute",
-    borderRadius: 2,
+    width: TARGET,
+    height: TARGET,
+    top: "50%",
+    left: "50%",
+    marginTop: -TARGET / 2 - TARGET_UP,
+    marginLeft: -TARGET / 2,
   },
-  cornerH: { width: 36, height: 5 },
-  cornerV: { width: 5, height: 36 },
+  art: { transform: [{ translateY: -TARGET_UP }] },
+  corner: { position: "absolute", width: 40, height: 40 },
   beam: {
     position: "absolute",
-    left: 4,
-    right: 4,
+    left: 6,
+    right: 6,
     height: 2,
     borderRadius: 999,
     backgroundColor: colors.teal,
@@ -545,12 +538,51 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 0 },
   },
-  hint: {
-    color: colors.textMuted,
-    fontFamily: fonts.regular,
-    fontSize: 13,
-    textAlign: "center",
+  statusRow: { position: "absolute", left: 14, right: 14, bottom: 16, alignItems: "center" },
+  status: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingVertical: 9,
+    paddingHorizontal: 16,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: "transparent",
+    backgroundColor: "rgba(10, 10, 16, 0.78)",
   },
+  statusGood: { borderColor: colors.teal },
+  statusBad: { borderColor: colors.dangerBorder },
+  statusText: { flexShrink: 1, color: colors.text, fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, textAlign: "center" },
+  controls: { height: 80, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12 },
+  wide: { flex: 1 },
+  half: { flexGrow: 1, flexShrink: 1, flexBasis: 0 },
+  side: { flex: 1, alignItems: "center" },
+  close: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(244, 244, 246, 0.12)",
+  },
+  closePressed: { opacity: 0.6 },
+  shutterRing: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    borderWidth: 4,
+    borderColor: "#ffffff",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  shutterDot: { width: 62, height: 62, borderRadius: 31, backgroundColor: "#ffffff" },
+  shutterDotPressed: { transform: [{ scale: 0.9 }], opacity: 0.75 },
+  // Always two lines high, so the picture above keeps its size.
+  captionBox: { height: 40, justifyContent: "center" },
+  caption: { color: colors.textMuted, fontFamily: fonts.regular, fontSize: 13, lineHeight: 19, textAlign: "center" },
+  captionLeft: { textAlign: "left" },
+  enter: { gap: 14, paddingTop: 10, paddingHorizontal: 4 },
+  label: { ...type.slideTitle, color: colors.text },
   toggle: {
     flexDirection: "row",
     alignSelf: "center",
@@ -581,20 +613,17 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.borderStrong,
     borderRadius: radius.button,
-    paddingVertical: 13,
-    paddingHorizontal: 14,
+    paddingVertical: 16,
+    paddingHorizontal: 16,
     color: colors.text,
     fontFamily: fonts.regular,
-    fontSize: 14,
+    fontSize: 16,
   },
   error: {
     color: colors.danger,
     fontFamily: fonts.regular,
     fontSize: 13.5,
     lineHeight: 20,
-    textAlign: "center",
   },
-  privacy: { padding: 16, gap: 4, marginTop: 6 },
-  privacyTitle: { ...type.cardTitle },
-  privacyText: { ...type.cardDesc },
+  inputError: { borderColor: colors.dangerBorder },
 });
