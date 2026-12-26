@@ -36,6 +36,8 @@ export interface InboxPull {
   status: InboxStatus;
   received: AlertRecord[];
   stats: PullStats;
+  /** Scans whose answer was lost and that went through in this pull. Absent when there were none. */
+  joined?: number;
 }
 
 export const genericAlert = () => t("You have a new message. Open the app to read it.");

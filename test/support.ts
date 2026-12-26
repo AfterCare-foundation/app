@@ -201,7 +201,11 @@ export function matchingServer(server: FakeServer): MatchingServer {
   server.handle("POST /v3/cards", (b) => {
     const { route_id, pickup_secret, box } = body(b);
     const row = state.rows.get(route_id);
-    if (state.burned.has(route_id) && !(row && (row.pick1 === pickup_secret || row.pick2 === pickup_secret))) {
+    if (row && row.pick2 !== null && (row.pick1 === pickup_secret || row.pick2 === pickup_secret)) {
+      // A re-scan after the exchange: the other box again; the stored boxes are never replaced.
+      return { status: 200, body: { status: "paired", box: row.pick1 === pickup_secret ? row.box2 : row.box1 } };
+    }
+    if (state.burned.has(route_id)) {
       return { status: 409, body: { detail: "code_in_use" } };
     }
     if (!row) {

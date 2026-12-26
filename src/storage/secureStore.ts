@@ -101,6 +101,12 @@ export interface CardRecord {
    * stored but not yet confirmed to the server; "done" = confirmed, the server holds nothing more.
    */
   pairing?: "waiting" | "paired" | "done";
+  /**
+   * v3: the join was sent (or was about to be) and the server's answer is not known. The server may
+   * already hold our box, so the inbox must be kept: the same join is sent again until it is
+   * answered. Not shown as a contact while set.
+   */
+  joinPending?: boolean;
 }
 
 /** This phone's v3 identity on the server. The ids are random; the server stores only their hashes. */
@@ -396,7 +402,7 @@ export async function saveCard(token: Uint8Array): Promise<CardRecord> {
 /**
  * Stores a card for the v3 pairing, with this phone's inbox, before the scan goes to the server.
  * `etHash` is only the local id of the record (a hash of the token); v3 never sends it. A card
- * already held is returned unchanged.
+ * already held is returned unchanged. A new one is `joinPending` until the server answered.
  */
 export async function saveMatchCard(
   token: Uint8Array,
@@ -407,7 +413,7 @@ export async function saveMatchCard(
     return existing;
   }
   const record = await saveCard(token);
-  return (await updateCard(record.etHash, { inbox, pairing: "waiting" })) ?? record;
+  return (await updateCard(record.etHash, { inbox, pairing: "waiting", joinPending: true })) ?? record;
 }
 
 /** Removes one card from the phone. Alerts that came through it stay. */
