@@ -231,21 +231,21 @@ export const de: Record<string, string> = {
   Scan: "Scannen",
   Enter: "Eingeben",
   "Scan the code": "Code scannen",
-  "Checking camera access…": "Kamerazugriff wird geprüft…",
   "Camera access is off. Enable it in Settings, or use Enter.":
     "Der Kamerazugriff ist aus. Schalte ihn in den Einstellungen ein oder nutze „Eingeben“.",
-  "Allow camera": "Kamera erlauben",
-  "The camera turns on only when you press the button, and only looks for a code. No photos or videos are recorded.":
-    "Die Kamera geht erst an, wenn du die Taste drückst, und sucht nur nach einem Code. Es werden keine Fotos oder Videos aufgenommen.",
+  "The camera only looks for the code. No photo or video is saved.":
+    "Die Kamera sucht nur nach dem Code. Es wird kein Foto oder Video gespeichert.",
+  "Turn on camera": "Kamera einschalten",
+  "Turn off camera": "Kamera ausschalten",
+  "Point the camera at the code, then tap Scan.": "Richte die Kamera auf den Code und tippe auf „Scannen“.",
+  "Code in view. Tap Scan.": "Code im Bild. Tippe auf „Scannen“.",
+  "No code found. Move a little closer or further away, then try again.":
+    "Kein Code gefunden. Geh etwas näher heran oder weiter weg und versuche es noch einmal.",
   "Lay the card or the other phone flat, and hold yours about a hand's length above it.":
     "Lege die Karte oder das andere Handy flach hin und halte deins etwa eine Handlänge darüber.",
   "Lay your phone flat, so the other camera only sees the code.":
     "Lege dein Handy flach hin, damit die andere Kamera nur den Code sieht.",
-  "Hold to scan": "Zum Scannen halten",
-  "Release to stop": "Zum Stoppen loslassen",
-  "Tap to stop": "Zum Stoppen tippen",
   "Looking for a code…": "Suche nach einem Code…",
-  "Or tap to scan for {n} seconds": "Oder tippen, um {n} Sekunden zu scannen",
   "Enter a link or code": "Link oder Code eingeben",
   "Link or code": "Link oder Code",
   "Paste a connect link or card code. Sauna reader codes are coming soon.":

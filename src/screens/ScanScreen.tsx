@@ -1,20 +1,18 @@
 // Scan the card QR, or paste the connect URL. The paste field exists so two
 // simulators can share one token; the iOS simulator has no real camera.
 //
-// The camera is off until the user asks for it: it runs only while the button is held, or for a
-// short time after a tap (src/holdToScan.ts). Its picture is blurred, because people scan each
-// other's phones at home. No photo or video is ever taken; iOS reads the code from the live
-// picture, which is sharp behind the blur.
+// The camera is off until the user turns it on, because people scan each other's phones at home.
+// It works like taking a picture: aim, tap Scan, the picture freezes. No picture is taken, though:
+// iOS reads the code from the live picture, and only the view on the screen is frozen.
 
 import {
   CameraView,
   useCameraPermissions,
   type BarcodeScanningResult,
 } from "expo-camera";
-import { BlurView } from "expo-blur";
-import { LinearGradient } from "expo-linear-gradient";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import {
+  AccessibilityInfo,
   Animated,
   AppState,
   Easing,
@@ -29,16 +27,16 @@ import {
 } from "react-native";
 
 import { t } from "../i18n";
-import { GradientButton } from "../components/Buttons";
+import { GhostButton, GradientButton } from "../components/Buttons";
 import { SubHeader } from "../components/Chrome";
+import { CodeArt } from "../components/CodeArt";
 import { Panel } from "../components/Panel";
-import { PlacementArt } from "../components/PlacementArt";
 import { V3Error } from "../api/client";
 import { describeError, subscribeToCard } from "../flows";
-import { SCAN_OFF, SCAN_TAP_MS, pressIn, pressOut, toggle, type ScanState } from "../holdToScan";
+import { CAMERA_IDLE_MS, IN_VIEW_MS, LOOK_MS, codeInView, type SeenCode } from "../snapScan";
 import type { CardRecord } from "../storage/secureStore";
 import { duringSystemPrompt } from "../systemPrompt";
-import { colors, fonts, gradients, radius, type } from "../theme";
+import { colors, fonts, radius, type } from "../theme";
 
 interface ScanScreenProps {
   onBack: () => void;
@@ -48,8 +46,11 @@ interface ScanScreenProps {
 
 type AddMode = "scan" | "enter";
 
-/** Strong enough that nobody is recognisable, weak enough to aim at a code. Still to be tuned on a real phone. */
-const PREVIEW_BLUR = 60;
+/** `looking` = Scan was tapped and no code was in view yet; `frozen` = a code was read. */
+type CameraState = "off" | "live" | "looking" | "frozen";
+
+/** How long the frozen picture stays before the camera goes off. */
+const FROZEN_MS = 450;
 
 const MODES: readonly { id: AddMode; label: string }[] = [
   { id: "scan", label: "Scan" },
@@ -59,20 +60,27 @@ const MODES: readonly { id: AddMode; label: string }[] = [
 const CORNERS = ["tl", "tr", "bl", "br"] as const;
 
 // Teal corner brackets with a beam sweeping the frame, as in the website's scan step.
-function ScanFrame() {
+/** The brackets: faint while the camera is off, white while aiming, teal once a code is in view. */
+function ScanFrame({ camera, inView }: { camera: CameraState; inView: boolean }) {
+  const sweeping = camera === "looking";
+  const color = camera === "off" ? colors.borderStrong : inView || camera === "frozen" ? colors.teal : colors.textSoft;
   const sweep = useRef(new Animated.Value(0)).current;
   // The frame fills the camera view, so the beam travels whatever height that turns out to be.
   const [height, setHeight] = useState(250);
   useEffect(() => {
+    if (!sweeping) {
+      sweep.setValue(0); // the beam is transparent at 0
+      return;
+    }
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(sweep, {
           toValue: 1,
-          duration: 1800,
+          duration: 900,
           easing: Easing.inOut(Easing.ease),
           useNativeDriver: true,
         }),
-        Animated.delay(500),
+        Animated.delay(150),
         Animated.timing(sweep, {
           toValue: 0,
           duration: 0,
@@ -82,7 +90,7 @@ function ScanFrame() {
     );
     loop.start();
     return () => loop.stop();
-  }, [sweep]);
+  }, [sweep, sweeping]);
 
   return (
     <View
@@ -92,8 +100,8 @@ function ScanFrame() {
     >
       {CORNERS.map((c) => (
         <Fragment key={c}>
-          <View style={[styles.corner, styles.cornerH, cornerPos[c]]} />
-          <View style={[styles.corner, styles.cornerV, cornerPos[c]]} />
+          <View style={[styles.corner, styles.cornerH, cornerPos[c], { backgroundColor: color }]} />
+          <View style={[styles.corner, styles.cornerV, cornerPos[c], { backgroundColor: color }]} />
         </Fragment>
       ))}
       <Animated.View
@@ -119,59 +127,6 @@ function ScanFrame() {
   );
 }
 
-/**
- * Hides what the camera sees. On iOS the picture is blurred: a code is still a bright square to aim
- * at, a person or a room is not recognisable. Android cannot blur a live camera picture here, so
- * it is darkened instead.
- */
-function PreviewVeil() {
-  return Platform.OS === "ios" ? (
-    <BlurView intensity={PREVIEW_BLUR} tint="dark" style={StyleSheet.absoluteFill} pointerEvents="none" />
-  ) : (
-    <View style={[StyleSheet.absoluteFill, styles.veil]} pointerEvents="none" />
-  );
-}
-
-interface HoldButtonProps {
-  scan: ScanState;
-  busy: boolean;
-  onPressIn: () => void;
-  onPressOut: () => void;
-  onToggle: () => void;
-}
-
-function HoldButton({ scan, busy, onPressIn, onPressOut, onToggle }: HoldButtonProps) {
-  const on = scan.camera !== "off";
-  const label = scan.camera === "held" ? t("Release to stop") : on ? t("Tap to stop") : t("Hold to scan");
-  const hint = on ? t("Looking for a code…") : t("Or tap to scan for {n} seconds", { n: SCAN_TAP_MS / 1000 });
-  return (
-    <Pressable
-      onPressIn={onPressIn}
-      onPressOut={onPressOut}
-      disabled={busy}
-      // The finger may drift while the phone is moved over the code.
-      pressRetentionOffset={160}
-      accessibilityRole="button"
-      accessibilityLabel={on ? t("Tap to stop") : t("Scan the code")}
-      accessibilityHint={hint}
-      accessibilityState={{ disabled: busy, busy }}
-      accessibilityActions={[{ name: "activate" }]}
-      onAccessibilityAction={onToggle}
-      style={[styles.hold, busy && styles.holdBusy]}
-    >
-      <LinearGradient
-        colors={[gradients.primary[0], gradients.primary[1]]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={[styles.holdFill, on && styles.holdOn]}
-      >
-        <Text style={styles.holdLabel}>{label}</Text>
-        <Text style={styles.holdHint}>{hint}</Text>
-      </LinearGradient>
-    </Pressable>
-  );
-}
-
 const cornerPos = StyleSheet.create({
   tl: { top: 0, left: 0 },
   tr: { top: 0, right: 0 },
@@ -186,7 +141,10 @@ export function ScanScreen({ onBack, onSubscribed }: ScanScreenProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastScan, setLastScan] = useState<string | null>(null);
-  const [scan, setScan] = useState<ScanState>(SCAN_OFF);
+  const [camera, setCamera] = useState<CameraState>("off");
+  const [inView, setInView] = useState(false);
+  const cameraRef = useRef<CameraView>(null);
+  const seenRef = useRef<SeenCode | null>(null);
   const lockRef = useRef(false);
   // Codes the server answered "already in use" for: a final answer, so the camera does not send them again.
   const refusedRef = useRef(new Set<string>());
@@ -236,51 +194,104 @@ export function ScanScreen({ onBack, onSubscribed }: ScanScreenProps) {
     await submit(pasted, true);
   }, [pasted, submit]);
 
-  const onBarcode = useCallback(
-    (result: BarcodeScanningResult) => {
-      if (lockRef.current || !result.data) {
-        return;
-      }
-      setScan(SCAN_OFF); // found one: the camera goes off at once
-      if (refusedRef.current.has(result.data.trim())) {
+  // A code was in view when Scan was tapped, or came into view just after.
+  const take = useCallback(
+    (data: string) => {
+      setCamera("frozen");
+      void cameraRef.current?.pausePreview().catch(() => undefined);
+      if (refusedRef.current.has(data.trim())) {
         setError(t("This code is already in use."));
         return;
       }
-      setLastScan(result.data);
-      void submit(result.data, false);
+      setLastScan(data);
+      void submit(data, false);
     },
     [submit],
   );
 
-  const cameraGranted = permission?.granted === true;
-  const cameraOn = cameraGranted && mode === "scan" && !busy && scan.camera !== "off";
+  const onBarcode = useCallback(
+    (result: BarcodeScanningResult) => {
+      if (!result.data) {
+        return;
+      }
+      seenRef.current = { data: result.data, at: Date.now() };
+      setInView(true);
+      if (camera === "looking") {
+        take(result.data);
+      }
+    },
+    [camera, take],
+  );
 
-  // After a tap the camera stops by itself, and always when the app is not in front.
+  const onScan = () => {
+    setError(null);
+    const data = codeInView(seenRef.current, Date.now());
+    if (data !== null) {
+      take(data);
+    } else {
+      setCamera("looking");
+    }
+  };
+
+  const onTurnOn = async () => {
+    setError(null);
+    setLastScan(null);
+    seenRef.current = null;
+    setInView(false);
+    if (permission?.granted !== true) {
+      const answer = await duringSystemPrompt(requestPermission);
+      if (!answer.granted) {
+        return;
+      }
+    }
+    setCamera("live");
+  };
+
+  // Each camera state ends by itself, and the camera goes off whenever the app is not in front.
   useEffect(() => {
-    if (scan.camera === "off") {
+    if (camera === "off") {
       return;
     }
-    const timer = scan.camera === "timed" ? setTimeout(() => setScan(SCAN_OFF), SCAN_TAP_MS) : null;
+    const timer =
+      camera === "live"
+        ? setTimeout(() => setCamera("off"), CAMERA_IDLE_MS)
+        : camera === "looking"
+          ? setTimeout(() => {
+              setError(t("No code found. Move a little closer or further away, then try again."));
+              setCamera("live");
+            }, LOOK_MS)
+          : setTimeout(() => setCamera("off"), FROZEN_MS);
     const sub = AppState.addEventListener("change", (state) => {
       if (state !== "active") {
-        setScan(SCAN_OFF);
+        setCamera("off");
       }
     });
     return () => {
-      if (timer) {
-        clearTimeout(timer);
-      }
+      clearTimeout(timer);
       sub.remove();
     };
-  }, [scan]);
+  }, [camera]);
 
-  const changeScan = (next: (state: ScanState) => ScanState) => {
-    if (scan.camera === "off") {
-      setError(null);
-      setLastScan(null);
+  // "In view" ends when the camera stops reporting the code.
+  useEffect(() => {
+    if (!inView) {
+      return;
     }
-    setScan(next);
-  };
+    const id = setInterval(() => {
+      if (codeInView(seenRef.current, Date.now()) === null) {
+        setInView(false);
+      }
+    }, IN_VIEW_MS / 3);
+    return () => clearInterval(id);
+  }, [inView]);
+
+  useEffect(() => {
+    if (inView && camera === "live") {
+      AccessibilityInfo.announceForAccessibility(t("Code in view. Tap Scan."));
+    }
+  }, [inView, camera]);
+
+  const blocked = permission?.granted === false && !permission.canAskAgain;
 
   return (
     <KeyboardAvoidingView
@@ -291,8 +302,6 @@ export function ScanScreen({ onBack, onSubscribed }: ScanScreenProps) {
       <ScrollView
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
-        // A finger that moves while holding must not scroll the page and end the scan.
-        scrollEnabled={!cameraOn}
       >
         <View style={styles.toggle} accessibilityRole="tablist">
           {MODES.map((m) => {
@@ -302,7 +311,7 @@ export function ScanScreen({ onBack, onSubscribed }: ScanScreenProps) {
                 key={m.id}
                 onPress={() => {
                   setMode(m.id);
-                  setScan(SCAN_OFF);
+                  setCamera("off");
                   setError(null);
                 }}
                 accessibilityRole="tab"
@@ -325,51 +334,55 @@ export function ScanScreen({ onBack, onSubscribed }: ScanScreenProps) {
 
             <View style={styles.viewfinder}>
               <View style={styles.camera}>
-                {cameraOn ? (
-                  <>
-                    <CameraView
-                      style={StyleSheet.absoluteFill}
-                      facing="back"
-                      barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-                      onBarcodeScanned={onBarcode}
-                    />
-                    <PreviewVeil />
-                  </>
+                {camera === "off" ? (
+                  <CodeArt color={busy ? colors.teal : colors.violetLight} />
                 ) : (
-                  <PlacementArt size={250} />
+                  <CameraView
+                    ref={cameraRef}
+                    style={StyleSheet.absoluteFill}
+                    facing="back"
+                    barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
+                    onBarcodeScanned={camera === "frozen" ? undefined : onBarcode}
+                  />
                 )}
               </View>
-              {cameraOn ? <ScanFrame /> : null}
+              <ScanFrame camera={camera} inView={inView} />
             </View>
 
-            <Text style={styles.explain}>
-              {t("The camera turns on only when you press the button, and only looks for a code. No photos or videos are recorded.")}
-            </Text>
-
-            {cameraGranted ? (
-              <HoldButton
-                scan={cameraOn ? scan : SCAN_OFF}
-                busy={busy}
-                onPressIn={() => changeScan((state) => pressIn(state, Date.now()))}
-                onPressOut={() => changeScan((state) => pressOut(state, Date.now()))}
-                onToggle={() => changeScan(toggle)}
-              />
-            ) : permission === null ? (
-              <Text style={styles.hint}>{t("Checking camera access…")}</Text>
-            ) : permission.canAskAgain ? (
-              <GradientButton
-                label={t("Allow camera")}
-                onPress={() => void duringSystemPrompt(requestPermission)}
-              />
+            {camera === "off" ? (
+              <>
+                <Text style={styles.explain}>
+                  {t("The camera only looks for the code. No photo or video is saved.")}
+                </Text>
+                {blocked ? (
+                  <Text style={styles.hint}>
+                    {t("Camera access is off. Enable it in Settings, or use Enter.")}
+                  </Text>
+                ) : (
+                  <GradientButton
+                    label={t("Turn on camera")}
+                    busy={busy}
+                    disabled={permission === null}
+                    onPress={() => void onTurnOn()}
+                  />
+                )}
+                <Text style={styles.hint}>
+                  {t("Lay the card or the other phone flat, and hold yours about a hand's length above it.")}
+                </Text>
+              </>
             ) : (
-              <Text style={styles.hint}>
-                {t("Camera access is off. Enable it in Settings, or use Enter.")}
-              </Text>
+              <>
+                <Text style={styles.explain}>
+                  {camera !== "live"
+                    ? t("Looking for a code…")
+                    : inView
+                      ? t("Code in view. Tap Scan.")
+                      : t("Point the camera at the code, then tap Scan.")}
+                </Text>
+                <GradientButton label={t("Scan")} busy={camera !== "live"} onPress={onScan} />
+                <GhostButton label={t("Turn off camera")} onPress={() => setCamera("off")} />
+              </>
             )}
-
-            <Text style={styles.hint}>
-              {t("Lay the card or the other phone flat, and hold yours about a hand's length above it.")}
-            </Text>
           </>
         ) : (
           <>
@@ -435,23 +448,15 @@ const styles = StyleSheet.create({
     flex: 1,
     borderRadius: 12,
     overflow: "hidden",
-    backgroundColor: "#000",
+    backgroundColor: colors.bg2,
     alignItems: "center",
     justifyContent: "center",
   },
-  veil: { backgroundColor: "rgba(10, 10, 16, 0.8)" },
   explain: { ...type.slideDesc, color: colors.text, textAlign: "center" },
-  hold: { borderRadius: radius.button + 4, overflow: "hidden" },
-  holdBusy: { opacity: 0.5 },
-  holdFill: { minHeight: 76, paddingVertical: 16, paddingHorizontal: 18, alignItems: "center", justifyContent: "center", gap: 2 },
-  holdOn: { opacity: 0.94 },
-  holdLabel: { color: "#fff", fontFamily: fonts.semibold, fontSize: 18 },
-  holdHint: { color: "rgba(255, 255, 255, 0.85)", fontFamily: fonts.regular, fontSize: 12.5 },
   label: { ...type.slideTitle, color: colors.text, textAlign: "center" },
   frame: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
   corner: {
     position: "absolute",
-    backgroundColor: colors.teal,
     borderRadius: 2,
   },
   cornerH: { width: 36, height: 5 },
