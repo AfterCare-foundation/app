@@ -55,23 +55,19 @@ const MODES: readonly { id: AddMode; label: string }[] = [
   { id: "enter", label: "Enter" },
 ];
 
-/** The square to aim with, in the middle of the picture. */
-const TARGET = 216;
-/** It sits a little above the middle, so the message below it has room on a small phone. */
-const TARGET_UP = 22;
-
 const CORNERS = ["tl", "tr", "bl", "br"] as const;
 
 /**
- * Corner brackets with a beam sweeping the frame, as in the website's scan step. The beam runs
- * before the camera is on and while a code is looked for. Aiming, the brackets are white until a
- * code is in view.
+ * Corners on the edges of the camera view, because a code is read anywhere in it. A beam sweeps
+ * the view before the camera is on and while a code is looked for. Aiming, the corners are white
+ * until a code is in view.
  */
 function ScanFrame({ camera, inView }: { camera: CameraState; inView: boolean }) {
   const sweeping = camera === "off" || camera === "looking";
-  const sweepMs = camera === "looking" ? 900 : 1800;
+  const sweepMs = camera === "looking" ? 1000 : 2400;
   const color = (camera === "live" || camera === "looking") && !inView ? colors.textSoft : colors.teal;
   const sweep = useRef(new Animated.Value(0)).current;
+  const [height, setHeight] = useState(0);
   useEffect(() => {
     if (!sweeping) {
       sweep.setValue(0); // the beam is transparent at 0
@@ -98,7 +94,11 @@ function ScanFrame({ camera, inView }: { camera: CameraState; inView: boolean })
   }, [sweep, sweeping, sweepMs]);
 
   return (
-    <View pointerEvents="none" style={styles.target}>
+    <View
+      pointerEvents="none"
+      style={StyleSheet.absoluteFill}
+      onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
+    >
       {CORNERS.map((c) => (
         <View key={c} style={[styles.corner, cornerPos[c], { borderColor: color }]} />
       ))}
@@ -114,7 +114,7 @@ function ScanFrame({ camera, inView }: { camera: CameraState; inView: boolean })
               {
                 translateY: sweep.interpolate({
                   inputRange: [0, 1],
-                  outputRange: [6, TARGET - 8],
+                  outputRange: [12, Math.max(12, height - 14)],
                 }),
               },
             ],
@@ -155,10 +155,10 @@ function Status({ text, tone = "plain" }: { text: string; tone?: "plain" | "good
 }
 
 const cornerPos = StyleSheet.create({
-  tl: { top: 0, left: 0, borderTopWidth: 4, borderLeftWidth: 4, borderTopLeftRadius: 22 },
-  tr: { top: 0, right: 0, borderTopWidth: 4, borderRightWidth: 4, borderTopRightRadius: 22 },
-  bl: { bottom: 0, left: 0, borderBottomWidth: 4, borderLeftWidth: 4, borderBottomLeftRadius: 22 },
-  br: { bottom: 0, right: 0, borderBottomWidth: 4, borderRightWidth: 4, borderBottomRightRadius: 22 },
+  tl: { top: 0, left: 0, borderTopWidth: 4, borderLeftWidth: 4, borderTopLeftRadius: 27 },
+  tr: { top: 0, right: 0, borderTopWidth: 4, borderRightWidth: 4, borderTopRightRadius: 27 },
+  bl: { bottom: 0, left: 0, borderBottomWidth: 4, borderLeftWidth: 4, borderBottomLeftRadius: 27 },
+  br: { bottom: 0, right: 0, borderBottomWidth: 4, borderRightWidth: 4, borderBottomRightRadius: 27 },
 });
 
 export function ScanScreen({ onBack, onSubscribed }: ScanScreenProps) {
@@ -510,20 +510,11 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   flash: { backgroundColor: "#ffffff" },
-  target: {
-    position: "absolute",
-    width: TARGET,
-    height: TARGET,
-    top: "50%",
-    left: "50%",
-    marginTop: -TARGET / 2 - TARGET_UP,
-    marginLeft: -TARGET / 2,
-  },
-  corner: { position: "absolute", width: 40, height: 40 },
+  corner: { position: "absolute", width: 56, height: 56 },
   beam: {
     position: "absolute",
-    left: 6,
-    right: 6,
+    left: 14,
+    right: 14,
     height: 2,
     borderRadius: 999,
     backgroundColor: colors.teal,
