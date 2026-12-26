@@ -69,6 +69,10 @@ export function GenerateScreen({ onBack, onGenerated }: GenerateScreenProps) {
           {t("Ask the other person to scan this code, or share the link with them. Once they connect, either of you can notify the other.")}
         </Text>
 
+        {url ? (
+          <Text style={styles.hint}>{t("Lay your phone flat, so the other camera only sees the code.")}</Text>
+        ) : null}
+
         {error ? <Text style={styles.error}>{error}</Text> : null}
 
         {url ? (

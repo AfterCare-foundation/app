@@ -1,6 +1,6 @@
 {
   "ios": {
-    "NSCameraUsageDescription": "AfterCare nutzt die Kamera, um den QR-Code auf deiner Karte zu scannen.",
+    "NSCameraUsageDescription": "AfterCare nutzt die Kamera nur, um nach einem QR-Code zu suchen. Es werden keine Fotos oder Videos aufgenommen.",
     "NSFaceIDUsageDescription": "AfterCare nutzt Face ID, damit niemand sonst deine privaten Daten öffnen kann."
   }
 }

@@ -373,14 +373,11 @@ export default function App() {
     async (card: CardRecord, alreadyKnown: boolean, typed: boolean) => {
       await reload();
       checkPush();
+      if (!typed) {
+        return; // the scan screen stays, with the picture, the result and "Scan another one"
+      }
       setRoute({ name: "home" });
-      say(
-        alreadyKnown
-          ? t("You already have this code.")
-          : typed
-            ? t("Code added.")
-            : t("Card scanned. You can now safely discard it."),
-      );
+      say(alreadyKnown ? t("You already have this code.") : t("Code added."));
     },
     [reload, say, checkPush],
   );
