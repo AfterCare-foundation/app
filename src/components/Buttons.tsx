@@ -18,7 +18,7 @@ interface GradientButtonProps {
   accessibilityLabel?: string;
 }
 
-/** `.why-btn` shape (10px corners, hairline border, glow) in the brand gradient, violet to teal. */
+/** Round ends, hairline border and glow, in the brand gradient, violet to teal. */
 export function GradientButton({
   label,
   onPress,
@@ -182,8 +182,9 @@ const styles = StyleSheet.create({
     borderColor: "rgba(255, 255, 255, 0.4)",
   },
   tileText: { gap: 2 },
-  tileTitle: { color: "#fff", fontFamily: fonts.semibold, fontSize: 20, letterSpacing: -0.4 },
-  tileSubtitle: { color: colors.textMuted, fontFamily: fonts.regular, fontSize: 12.5, lineHeight: 17 },
+  tileTitle: { color: "#fff", fontFamily: fonts.semibold, fontSize: 18, letterSpacing: -0.3 },
+  // Room for two lines, so both titles stand at the same height.
+  tileSubtitle: { minHeight: 34, color: colors.textMuted, fontFamily: fonts.regular, fontSize: 12.5, lineHeight: 17 },
   tileSubtitleOnGradient: { color: "rgba(255, 255, 255, 0.85)" },
   pressable: {
     borderRadius: radius.button,
@@ -236,19 +237,20 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     letterSpacing: 0.12,
   },
+  // No outline and only as wide as its words, so the gradient button stays the main one.
   ghost: {
+    alignSelf: "center",
+    minHeight: 50,
     borderRadius: radius.button,
-    borderWidth: 1,
-    borderColor: colors.borderRaised,
     backgroundColor: colors.surfaceRaised,
-    paddingVertical: 13,
-    paddingHorizontal: 18,
+    paddingVertical: 12,
+    paddingHorizontal: 26,
     alignItems: "center",
     justifyContent: "center",
   },
   ghostLabel: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 15,
+    fontSize: 16,
   },
 });

@@ -1,11 +1,11 @@
 // Scan a code, or enter it. The enter view exists for people without a camera and for the iOS
 // simulator, which has none.
 //
-// The camera fills the screen and reads a code by itself. People scan each other's phones in the
-// bedroom, so only what lies in the frame is shown clearly and the room around it is almost dark;
-// the screen says that nothing is saved; and the camera runs only while someone is aiming. It is
-// gone, with its picture, at the first code, on the enter view, after a minute, and when the app is
-// left. It starts only after a tap that says so ("Opens the camera"). No picture is ever taken.
+// The camera fills the screen and reads a code by itself, anywhere in the picture. People scan each
+// other's phones in the bedroom, so it starts only after a tap that says so ("Opens the camera"), the
+// screen says that nothing is saved, and it runs only while someone is aiming: it is gone, with its
+// picture, at the first code, on the enter view, after a minute, and when the app is left. No picture
+// is ever taken.
 
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from "expo-camera";
 import { LinearGradient } from "expo-linear-gradient";
@@ -55,38 +55,24 @@ const BEAM = ["rgba(45, 212, 191, 0)", colors.teal, "rgba(45, 212, 191, 0)"] as 
 const CORNERS = ["tl", "tr", "bl", "br"] as const;
 
 /**
- * The square to aim with, and the only clear part of the picture: `shade` darkens all around it. A
- * code is read anywhere in the picture. The beam is the one from the website's scan step; it goes
- * down once and rests, so it does not keep crossing the code. It is left out when the phone is set to
- * reduce motion.
+ * The frame to aim with; a code is read anywhere in the picture. The line is the one from the
+ * website's scan step. It is left out when the phone is set to reduce motion.
  */
-function ScanFrame({ shade }: { shade: boolean }) {
+function ScanFrame() {
   const sweep = useRef(new Animated.Value(0)).current;
+  const [still, setStill] = useState(false);
+  // Starts with the camera and has no pauses, so the line is there from the first moment.
   useEffect(() => {
-    let loop: Animated.CompositeAnimation | null = null;
-    let gone = false;
-    void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
-      if (gone || reduce) {
-        return;
-      }
-      sweep.setValue(0);
-      loop = Animated.loop(
-        Animated.sequence([
-          Animated.timing(sweep, { toValue: 1, duration: 2200, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
-          Animated.delay(1400),
-        ]),
-      );
-      loop.start();
-    });
-    return () => {
-      gone = true;
-      loop?.stop();
-    };
+    const move = (toValue: number) =>
+      Animated.timing(sweep, { toValue, duration: 2200, easing: Easing.inOut(Easing.ease), useNativeDriver: true });
+    const loop = Animated.loop(Animated.sequence([move(1), move(0)]));
+    loop.start();
+    void AccessibilityInfo.isReduceMotionEnabled().then(setStill);
+    return () => loop.stop();
   }, [sweep]);
 
   return (
     <View style={styles.frame}>
-      {shade ? <View pointerEvents="none" style={styles.shade} /> : null}
       {CORNERS.map((c) => (
         <View key={c} style={[styles.corner, cornerPos[c]]} />
       ))}
@@ -94,7 +80,7 @@ function ScanFrame({ shade }: { shade: boolean }) {
         style={[
           styles.beam,
           {
-            opacity: sweep.interpolate({ inputRange: [0, 0.12, 0.88, 1], outputRange: [0, 1, 1, 0] }),
+            opacity: still ? 0 : 1,
             transform: [{ translateY: sweep.interpolate({ inputRange: [0, 1], outputRange: [10, FRAME - 12] }) }],
           },
         ]}
@@ -334,27 +320,32 @@ function Scanner({ settled, onClose, onEnter, onSubscribed }: ScannerProps) {
   }
 
   return (
-    <View style={[styles.flex, picture && styles.camera]}>
+    <View style={styles.flex}>
       {picture ? (
-        <CameraView
-          key={view}
-          style={StyleSheet.absoluteFill}
-          facing="back"
-          enableTorch={torch}
-          barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-          onBarcodeScanned={onBarcode}
-        />
+        <>
+          <CameraView
+            key={view}
+            style={StyleSheet.absoluteFill}
+            facing="back"
+            enableTorch={torch}
+            barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
+            onBarcodeScanned={onBarcode}
+          />
+          {/* Only behind the clock and the title; the picture itself is not dimmed. */}
+          <LinearGradient
+            pointerEvents="none"
+            colors={["rgba(10, 10, 16, 0.75)", "rgba(10, 10, 16, 0)"]}
+            style={[styles.top, { height: insets.top + 84 }]}
+          />
+        </>
       ) : null}
-
-      <View style={styles.above}>
-        <SubHeader title={t("Scan a code")} onBack={onClose} />
-      </View>
+      <SubHeader title={t("Scan a code")} onBack={onClose} />
 
       {phase === "starting" ? null : (
         <>
           <View style={styles.middle}>
-            <ScanFrame shade={picture} />
-            <View style={styles.words} accessibilityLiveRegion="polite">
+            <ScanFrame />
+            <View style={[styles.words, picture && styles.onPicture]} accessibilityLiveRegion="polite">
               <Text style={styles.lead}>
                 {waiting ? t("Adding the code…") : (hint ?? t("Point at the code on a card or phone."))}
               </Text>
@@ -362,7 +353,7 @@ function Scanner({ settled, onClose, onEnter, onSubscribed }: ScannerProps) {
             </View>
           </View>
 
-          <View style={[styles.above, styles.bottom, { paddingBottom: insets.bottom + 18 }]}>
+          <View style={[styles.bottom, { paddingBottom: insets.bottom + 18 }]}>
             {waiting ? null : (
               <>
                 <Pressable
@@ -370,11 +361,11 @@ function Scanner({ settled, onClose, onEnter, onSubscribed }: ScannerProps) {
                   accessibilityRole="switch"
                   accessibilityLabel={t("Light")}
                   accessibilityState={{ checked: torch }}
-                  style={({ pressed }) => [styles.torch, torch && styles.torchOn, pressed && styles.pressed]}
+                  style={({ pressed }) => [styles.torch, styles.onPicture, torch && styles.torchOn, pressed && styles.pressed]}
                 >
                   <TorchIcon size={26} color={torch ? colors.bg : colors.text} />
                 </Pressable>
-                <GhostButton label={t("Enter code instead")} onPress={onEnter} style={styles.wide} />
+                <GhostButton label={t("Enter code instead")} onPress={onEnter} style={styles.onPicture} />
               </>
             )}
           </View>
@@ -461,15 +452,13 @@ function EnterCode({ onClose, onScan, onSubscribed }: EnterCodeProps) {
   );
 }
 
-const FRAME = 248;
-const SHADE = 1_200;
+const FRAME = 260;
 
-// Just outside the clear square, so they stay visible against white sheets.
 const cornerPos = StyleSheet.create({
-  tl: { top: -6, left: -6, borderTopWidth: 4, borderLeftWidth: 4, borderTopLeftRadius: 20 },
-  tr: { top: -6, right: -6, borderTopWidth: 4, borderRightWidth: 4, borderTopRightRadius: 20 },
-  bl: { bottom: -6, left: -6, borderBottomWidth: 4, borderLeftWidth: 4, borderBottomLeftRadius: 20 },
-  br: { bottom: -6, right: -6, borderBottomWidth: 4, borderRightWidth: 4, borderBottomRightRadius: 20 },
+  tl: { top: 0, left: 0, borderTopWidth: 4, borderLeftWidth: 4, borderTopLeftRadius: 20 },
+  tr: { top: 0, right: 0, borderTopWidth: 4, borderRightWidth: 4, borderTopRightRadius: 20 },
+  bl: { bottom: 0, left: 0, borderBottomWidth: 4, borderLeftWidth: 4, borderBottomLeftRadius: 20 },
+  br: { bottom: 0, right: 0, borderBottomWidth: 4, borderRightWidth: 4, borderBottomRightRadius: 20 },
 });
 
 const styles = StyleSheet.create({
@@ -491,20 +480,9 @@ const styles = StyleSheet.create({
   },
   panelTitle: { ...type.slideTitle, color: colors.text, textAlign: "center" },
   panelText: { ...type.slideDesc, color: colors.textSoft, textAlign: "center" },
-  camera: { backgroundColor: colors.bg, overflow: "hidden" },
-  /** Above the shade around the frame. */
-  above: { zIndex: 1 },
-  // A border wide enough to reach past every edge of the screen leaves the frame itself clear.
-  shade: {
-    position: "absolute",
-    top: -SHADE,
-    left: -SHADE,
-    right: -SHADE,
-    bottom: -SHADE,
-    borderWidth: SHADE,
-    borderRadius: SHADE + 14,
-    borderColor: "rgba(10, 10, 16, 0.86)",
-  },
+  top: { position: "absolute", top: 0, left: 0, right: 0 },
+  /** Backing for words and buttons on the camera picture, so they stay readable against white sheets. */
+  onPicture: { backgroundColor: "rgba(10, 10, 16, 0.72)" },
   middle: { flex: 1, alignItems: "center", justifyContent: "center", gap: 24, paddingHorizontal: 18 },
   frame: { width: FRAME, height: FRAME },
   beam: {
@@ -519,21 +497,17 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 0 },
   },
   corner: { position: "absolute", width: 34, height: 34, borderColor: colors.teal },
-  words: { alignItems: "center", gap: 4 },
+  words: { alignItems: "center", gap: 4, borderRadius: radius.panel, paddingVertical: 10, paddingHorizontal: 18 },
   lead: { ...type.cardTitle, textAlign: "center" },
   hint: { color: colors.textSoft, fontFamily: fonts.regular, fontSize: 13.5, lineHeight: 20, textAlign: "center" },
   // Always as high as the torch and one button, so the frame does not move while a code is added.
   bottom: { minHeight: 164, alignItems: "center", justifyContent: "flex-end", gap: 20, paddingHorizontal: 18 },
-  wide: { alignSelf: "stretch" },
   torch: {
     width: 60,
     height: 60,
     borderRadius: 30,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: colors.surfaceRaised,
-    borderWidth: 1,
-    borderColor: colors.borderRaised,
   },
   torchOn: { backgroundColor: colors.text },
   pressed: { opacity: 0.6 },
@@ -542,7 +516,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.borderStrong,
-    borderRadius: radius.button,
+    borderRadius: radius.panel,
     paddingVertical: 18,
     paddingHorizontal: 16,
     color: colors.text,

@@ -109,14 +109,14 @@ export function HomeScreen({
           <View style={styles.tiles}>
             <ActionTile
               highlighted
-              title={t("Scan")}
+              title={t("Scan a code")}
               subtitle={t("Opens the camera")}
               onPress={onScan}
               icon={<ScanIcon size={20} color="#fff" />}
             />
             <ActionTile
-              title={t("Create")}
-              subtitle={t("Show a code to scan")}
+              title={t("Show a code")}
+              subtitle={t("No card? Use your phone")}
               onPress={onGenerate}
               icon={<QrIcon size={20} color={colors.teal} />}
             />

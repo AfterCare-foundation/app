@@ -53,7 +53,7 @@ export function GenerateScreen({ onBack, onGenerated }: GenerateScreenProps) {
 
   return (
     <View style={styles.flex}>
-      <SubHeader title={t("Create a code")} onBack={onBack} />
+      <SubHeader title={t("Show a code")} onBack={onBack} />
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.qrBox}>
           {url ? (

@@ -135,7 +135,7 @@ export function ExposureCard({ alert, onDone, contactAt = null, onTested }: Expo
             : t("Your test on {date} does not clear this alert. Get tested when you can.", { date: formatDate(tested.testedAt) })}
         </Text>
       ) : onTested && !alert.noAction ? (
-        <GhostButton label={t("I've been tested recently")} onPress={onTested} style={styles.button} />
+        <GhostButton label={t("I've been tested recently")} onPress={onTested} />
       ) : null}
     </Panel>
   );

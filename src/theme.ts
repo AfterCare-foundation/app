@@ -8,9 +8,8 @@ export const colors = {
   surfaceStrong: "rgba(28, 25, 52, 0.92)",
   border: "rgba(255, 255, 255, 0.1)",
   borderStrong: "rgba(255, 255, 255, 0.14)",
-  /** The outlined button: clear enough to read as a button on the dark background. */
-  surfaceRaised: "rgba(255, 255, 255, 0.08)",
-  borderRaised: "rgba(255, 255, 255, 0.28)",
+  /** The second button and the torch: a fill clear enough to read as a button on the dark background. */
+  surfaceRaised: "rgba(244, 244, 246, 0.14)",
   text: "#f4f4f6",
   textMuted: "#9ca3af",
   textSoft: "#d1d5db",
@@ -39,7 +38,7 @@ export const fonts = {
 export const radius = {
   panel: 18, // .trust li
   card: 20,
-  button: 10, // .why-btn
+  button: 25, // half a button's height: fully round ends
   chip: 999,
 } as const;
 

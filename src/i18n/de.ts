@@ -58,8 +58,8 @@ export const de: Record<string, string> = {
   "You will see it here if someone you connected with reports an STI.":
     "Hier siehst du es, wenn jemand, mit dem du Kontakt hattest, eine STI meldet.",
   "Opens the camera": "Öffnet die Kamera",
-  Create: "Erstellen",
-  "Show a code to scan": "Code zum Scannen zeigen",
+  "Show a code": "Code zeigen",
+  "No card? Use your phone": "Keine Karte? Nimm dein Handy",
   "Tested positive?": "Positiv getestet?",
   "Let the people you met know. They will not learn who you are.":
     "Gib den Menschen Bescheid, die du getroffen hast. Sie erfahren nicht, wer du bist.",
@@ -238,7 +238,6 @@ export const de: Record<string, string> = {
   "Camera access is off. Turn it on in Settings, or enter the code.":
     "Der Kamerazugriff ist aus. Schalte ihn in den Einstellungen ein oder gib den Code ein.",
   "Paste the link someone shared with you.": "Füge den Link ein, den jemand mit dir geteilt hat.",
-  Scan: "Scannen",
   "No photo or video is saved.": "Es wird kein Foto oder Video gespeichert.",
   "Open Settings": "Einstellungen öffnen",
   "Turn on camera": "Kamera einschalten",
@@ -249,7 +248,6 @@ export const de: Record<string, string> = {
   "Sauna codes are coming soon. For now, paste a connect link or card code.":
     "Sauna-Codes kommen bald. Füge vorerst einen Verbindungslink oder Kartencode ein.",
   Connect: "Verbinden",
-  "Create a code": "Code erstellen",
   "No code yet.": "Noch kein Code.",
   "Ask the other person to scan this code, or share the link with them. Once they connect, either of you can notify the other.":
     "Bitte die andere Person, diesen Code zu scannen, oder teile den Link mit ihr. Sobald sie sich verbindet, kann jede*r von euch die andere Person benachrichtigen.",
