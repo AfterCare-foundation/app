@@ -38,7 +38,7 @@ export const fonts = {
 export const radius = {
   panel: 18, // .trust li
   card: 20,
-  button: 25, // half a button's height: fully round ends
+  button: 10, // .why-btn
   chip: 999,
 } as const;
 

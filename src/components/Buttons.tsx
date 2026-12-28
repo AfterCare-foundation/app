@@ -18,7 +18,7 @@ interface GradientButtonProps {
   accessibilityLabel?: string;
 }
 
-/** Round ends, hairline border and glow, in the brand gradient, violet to teal. */
+/** `.why-btn` shape (10px corners, hairline border, glow) in the brand gradient, violet to teal. */
 export function GradientButton({
   label,
   onPress,
@@ -241,7 +241,7 @@ const styles = StyleSheet.create({
   ghost: {
     alignSelf: "center",
     minHeight: 50,
-    borderRadius: radius.button,
+    borderRadius: radius.chip,
     backgroundColor: colors.surfaceRaised,
     paddingVertical: 12,
     paddingHorizontal: 26,
