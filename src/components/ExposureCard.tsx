@@ -144,22 +144,19 @@ export function ExposureCard({ alert, onDone, contactAt = null, onTested }: Expo
 /** Pointer to the test finder, kept apart from the alert because most people already know what to do. */
 export function TestFinderBlock({
   onFindTest,
-  left = false,
   onDismiss,
 }: {
   onFindTest: () => void;
-  /** On a screen where all text starts on the left. */
-  left?: boolean;
   /** Shown where the block can be hidden. */
   onDismiss?: () => void;
 }) {
   return (
     <Panel style={styles.finder}>
-      <Text style={[styles.finderTitle, left && styles.left]}>{t("Need a test?")}</Text>
-      <Text style={[styles.finderText, left && styles.left]}>
+      <Text style={styles.finderTitle}>{t("Need a test?")}</Text>
+      <Text style={styles.finderText}>
         {t("AfterCare is not a medical service. To find a place to get tested, we recommend using the European Test Finder.")}
       </Text>
-      <GhostButton label={t("Find a test")} style={left ? styles.leftButton : undefined} onPress={onFindTest} />
+      <GhostButton label={t("Find a test")} onPress={onFindTest} />
       {onDismiss ? (
         <Pressable
           onPress={onDismiss}
@@ -274,18 +271,13 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 14,
   },
-  // Centred like the message above it.
   finderTitle: {
     ...type.cardTitle,
-    textAlign: "center",
   },
   finderText: {
     ...type.cardDesc,
-    textAlign: "center",
     marginBottom: 8,
   },
-  left: { textAlign: "left" },
-  leftButton: { alignSelf: "flex-start" },
   // Equal choices, so equally wide.
   wide: { alignSelf: "stretch" },
   button: {
