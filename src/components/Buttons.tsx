@@ -115,7 +115,7 @@ interface ActionTileProps {
   subtitle: string;
   icon: ReactNode;
   onPress: () => void;
-  /** The filled brand-gradient tile; the other one is grey, like the second button. */
+  /** The filled brand-gradient tile; the other one is outlined. */
   highlighted?: boolean;
 }
 
@@ -147,7 +147,7 @@ export function ActionTile({ title, subtitle, icon, onPress, highlighted = false
           {content}
         </LinearGradient>
       ) : (
-        <View style={[styles.tile, styles.tilePlain]}>{content}</View>
+        <View style={[styles.tile, styles.tileOutlined]}>{content}</View>
       )}
     </Pressable>
   );
@@ -162,8 +162,11 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   tileFilled: { borderWidth: 1, borderColor: "rgba(255, 255, 255, 0.18)" },
-  // One more than the filled tile, which has a hairline border: the contents line up.
-  tilePlain: { padding: 17, backgroundColor: colors.surfaceRaised },
+  tileOutlined: {
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    backgroundColor: colors.surface,
+  },
   tileIcon: {
     width: 40,
     height: 40,

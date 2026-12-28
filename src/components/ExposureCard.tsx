@@ -184,9 +184,9 @@ export function HelplineBlock() {
       <Text style={styles.finderText}>
         {t("The AIDS-Hilfe offers anonymous counselling by phone, and a chat for gay and bisexual men.")}
       </Text>
-      <GhostButton label={t("Germany: 0180 33 19411")} onPress={() => call("01803319411")} />
-      <GhostButton label={t("Berlin: 030 19411")} onPress={() => call("03019411")} />
-      <GhostButton label={t("Gay Health Chat (online)")} onPress={() => void openWeb("https://www.gayhealthchat.de/")} />
+      <GhostButton label={t("Germany: 0180 33 19411")} style={styles.wide} onPress={() => call("01803319411")} />
+      <GhostButton label={t("Berlin: 030 19411")} style={styles.wide} onPress={() => call("03019411")} />
+      <GhostButton label={t("Gay Health Chat (online)")} style={styles.wide} onPress={() => void openWeb("https://www.gayhealthchat.de/")} />
       <Text style={styles.helplineHours}>
         {t("Germany: Mon–Fri 9–21, Sat and Sun 12–14. Berlin: daily 16–22. Chat: daily 17–20.")}
       </Text>
@@ -278,6 +278,8 @@ const styles = StyleSheet.create({
     ...type.cardDesc,
     marginBottom: 8,
   },
+  // Equal choices, so equally wide.
+  wide: { alignSelf: "stretch" },
   button: {
     alignSelf: "stretch",
     marginTop: 2,
