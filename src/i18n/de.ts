@@ -227,34 +227,30 @@ export const de: Record<string, string> = {
     "Deine Benachrichtigung ist unterwegs. Wer seine Karte noch nicht gescannt hat, bekommt sie, sobald er oder sie es tut.",
 
   // Scan and create
-  "Add a code": "Code hinzufügen",
+  "Scan a code": "Code scannen",
+  "Enter a code": "Code eingeben",
+  "Enter code instead": "Code eingeben",
+  "Scan code instead": "Code scannen",
+  Close: "Schließen",
+  Light: "Licht",
+  "Point at the code on a card or phone.": "Richte die Kamera auf den Code.",
+  "Adding the code…": "Code wird hinzugefügt…",
+  "This is not an AfterCare code.": "Das ist kein AfterCare-Code.",
+  "The camera is off.": "Die Kamera ist aus.",
+  "Camera access is off. Turn it on in Settings, or enter the code.":
+    "Der Kamerazugriff ist aus. Schalte ihn in den Einstellungen ein oder gib den Code ein.",
+  "Paste the link someone shared with you.": "Füge den Link ein, den jemand mit dir geteilt hat.",
   Scan: "Scannen",
-  Enter: "Eingeben",
-  "Camera access is off. Enable it in Settings, or use Enter.":
-    "Der Kamerazugriff ist aus. Schalte ihn in den Einstellungen ein oder nutze „Eingeben“.",
-  "The camera only looks for the code.": "Die Kamera sucht nur nach dem Code.",
   "No photo or video is saved.": "Es wird kein Foto oder Video gespeichert.",
-  "Lay the card or phone flat. Hold yours a hand's length above it.":
-    "Lege Karte oder Handy flach hin. Halte deins eine Handlänge darüber.",
   "Open Settings": "Einstellungen öffnen",
   "Turn on camera": "Kamera einschalten",
-  "Turn off camera": "Kamera ausschalten",
-  "Take the picture": "Bild aufnehmen",
   "Scan another": "Neuer Scan",
-  "Point the camera at the code": "Richte die Kamera auf den Code",
-  "Code in view": "Code im Bild",
   "Code scanned": "Code gescannt",
   "If it was a card, you can throw it away.": "Falls es eine Karte war, kannst du sie wegwerfen.",
-  "No code found. Move closer or back.": "Kein Code gefunden. Näher ran oder weiter weg.",
-  "Looking for a code…": "Suche nach einem Code…",
-  "Enter a link or code": "Link oder Code eingeben",
   "Link or code": "Link oder Code",
-  "Paste a connect link or card code. Sauna reader codes are coming soon.":
-    "Füge einen Verbindungslink oder Kartencode ein. Codes von Sauna-Lesegeräten kommen bald.",
   "Sauna codes are coming soon. For now, paste a connect link or card code.":
     "Sauna-Codes kommen bald. Füge vorerst einen Verbindungslink oder Kartencode ein.",
   Connect: "Verbinden",
-  "Read a code. Registering…": "Code gelesen. Wird registriert…",
   "Create a code": "Code erstellen",
   "No code yet.": "Noch kein Code.",
   "Ask the other person to scan this code, or share the link with them. Once they connect, either of you can notify the other.":
