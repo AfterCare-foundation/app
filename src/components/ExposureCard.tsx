@@ -156,7 +156,7 @@ export function TestFinderBlock({
       <Text style={styles.finderText}>
         {t("AfterCare is not a medical service. To find a place to get tested, we recommend using the European Test Finder.")}
       </Text>
-      <GhostButton label={t("Find a test")} onPress={onFindTest} />
+      <GhostButton label={t("Find a test")} style={styles.finderButton} onPress={onFindTest} />
       {onDismiss ? (
         <Pressable
           onPress={onDismiss}
@@ -278,6 +278,8 @@ const styles = StyleSheet.create({
     ...type.cardDesc,
     marginBottom: 8,
   },
+  // In line with the text above it, and quieter than the buttons of the message.
+  finderButton: { alignSelf: "flex-start" },
   // Equal choices, so equally wide.
   wide: { alignSelf: "stretch" },
   button: {
