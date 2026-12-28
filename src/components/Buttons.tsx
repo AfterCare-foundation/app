@@ -241,7 +241,7 @@ const styles = StyleSheet.create({
   ghost: {
     alignSelf: "center",
     minHeight: 50,
-    borderRadius: radius.chip,
+    borderRadius: radius.button,
     backgroundColor: colors.surfaceRaised,
     paddingVertical: 12,
     paddingHorizontal: 26,

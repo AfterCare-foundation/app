@@ -9,7 +9,7 @@
 
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from "expo-camera";
 import { LinearGradient } from "expo-linear-gradient";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   AccessibilityInfo,
   Animated,
@@ -31,7 +31,6 @@ import { t } from "../i18n";
 import { GhostButton, GradientButton } from "../components/Buttons";
 import { SubHeader } from "../components/Chrome";
 import { CheckIcon, TorchIcon } from "../components/Icons";
-import { Panel } from "../components/Panel";
 import { V3Error } from "../api/client";
 import { describeError, subscribeToCard } from "../flows";
 import { shouldCover } from "../lockPolicy";
@@ -87,6 +86,20 @@ function ScanFrame() {
       >
         <LinearGradient colors={BEAM} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.flex} />
       </Animated.View>
+    </View>
+  );
+}
+
+/** Header, something in the middle, buttons at the bottom. Scrolls when the text is set very large. */
+function CentredScreen({ title, onBack, buttons, children }: { title: string; onBack: () => void; buttons: ReactNode; children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={styles.flex}>
+      <SubHeader title={title} onBack={onBack} />
+      <ScrollView contentContainerStyle={styles.fill} keyboardShouldPersistTaps="handled">
+        <View style={styles.centre}>{children}</View>
+        <View style={[styles.buttons, { paddingBottom: insets.bottom + 18 }]}>{buttons}</View>
+      </ScrollView>
     </View>
   );
 }
@@ -267,55 +280,57 @@ function Scanner({ settled, onClose, onEnter, onSubscribed }: ScannerProps) {
 
   const waiting = phase === "taken" && result === null && failure === null;
 
-  // Camera done or off: a screen like all others.
+  // Camera done or off: the message in the middle, the buttons in reach of the thumb.
   if (result !== null || failure !== null || phase === "off") {
     return (
-      <View style={styles.flex}>
-        <SubHeader title={t("Scan a code")} onBack={onClose} />
-        <ScrollView contentContainerStyle={styles.content}>
-          {result !== null ? (
-            <Panel tint="teal" style={styles.panel}>
-              <View style={styles.panelIcon}>
-                <CheckIcon size={18} color={colors.teal} strokeWidth={2.4} />
-              </View>
-              <Text style={styles.panelTitle}>{result}</Text>
-              <Text style={styles.panelText}>{t("If it was a card, you can throw it away.")}</Text>
-            </Panel>
-          ) : (
-            <Panel style={styles.panel}>
-              <Text style={styles.panelText}>
-                {failure !== null
-                  ? failure.text
-                  : blocked
-                    ? t("Camera access is off. Turn it on in Settings, or enter the code.")
-                    : t("The camera is off.")}
-              </Text>
-            </Panel>
-          )}
-
-          {result !== null ? (
-            <GradientButton label={t("Done")} onPress={onClose} />
-          ) : failure?.retry ? (
-            <GradientButton
-              label={t("Try again")}
-              onPress={() => {
-                if (codeRef.current !== null) {
-                  void submit(codeRef.current);
-                }
-              }}
-            />
-          ) : failure ? null : blocked ? (
-            <GradientButton label={t("Open Settings")} onPress={() => void Linking.openSettings()} />
-          ) : (
-            <GradientButton label={t("Turn on camera")} onPress={() => void start()} />
-          )}
-          {phase === "off" ? (
-            <GhostButton label={t("Enter code instead")} onPress={onEnter} />
-          ) : (
-            <GhostButton label={t("Scan another")} onPress={() => void start()} />
-          )}
-        </ScrollView>
-      </View>
+      <CentredScreen
+        title={t("Scan a code")}
+        onBack={onClose}
+        buttons={
+          <>
+            {result !== null ? (
+              <GradientButton label={t("Done")} onPress={onClose} style={styles.wide} />
+            ) : failure?.retry ? (
+              <GradientButton
+                label={t("Try again")}
+                onPress={() => {
+                  if (codeRef.current !== null) {
+                    void submit(codeRef.current);
+                  }
+                }}
+                style={styles.wide}
+              />
+            ) : failure ? null : blocked ? (
+              <GradientButton label={t("Open Settings")} onPress={() => void Linking.openSettings()} style={styles.wide} />
+            ) : (
+              <GradientButton label={t("Turn on camera")} onPress={() => void start()} style={styles.wide} />
+            )}
+            {phase === "off" ? (
+              <GhostButton label={t("Enter code instead")} onPress={onEnter} />
+            ) : (
+              <GhostButton label={t("Scan another")} onPress={() => void start()} />
+            )}
+          </>
+        }
+      >
+        {result !== null ? (
+          <>
+            <View style={styles.badge}>
+              <CheckIcon size={36} color={colors.bg} strokeWidth={2.6} />
+            </View>
+            <Text style={styles.big}>{result}</Text>
+            <Text style={styles.text}>{t("If it was a card, you can throw it away.")}</Text>
+          </>
+        ) : (
+          <Text style={styles.text}>
+            {failure !== null
+              ? failure.text
+              : blocked
+                ? t("Camera access is off. Turn it on in Settings, or enter the code.")
+                : t("The camera is off.")}
+          </Text>
+        )}
+      </CentredScreen>
     );
   }
 
@@ -418,8 +433,22 @@ function EnterCode({ onClose, onScan, onSubscribed }: EnterCodeProps) {
 
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <SubHeader title={t("Enter a code")} onBack={onClose} />
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <CentredScreen
+        title={t("Enter a code")}
+        onBack={onClose}
+        buttons={
+          <>
+            <GradientButton
+              label={t("Connect")}
+              busy={busy}
+              disabled={!text.trim()}
+              onPress={() => void onConnect()}
+              style={styles.wide}
+            />
+            <GhostButton label={t("Scan code instead")} onPress={onScan} />
+          </>
+        }
+      >
         <TextInput
           value={text}
           onChangeText={(next) => {
@@ -440,14 +469,7 @@ function EnterCode({ onClose, onScan, onSubscribed }: EnterCodeProps) {
         <Text style={[styles.hint, error !== null && styles.error]} accessibilityLiveRegion="polite">
           {error ?? t("Paste the link someone shared with you.")}
         </Text>
-        <GradientButton
-          label={t("Connect")}
-          busy={busy}
-          disabled={!text.trim()}
-          onPress={() => void onConnect()}
-        />
-        <GhostButton label={t("Scan code instead")} onPress={onScan} />
-      </ScrollView>
+      </CentredScreen>
     </KeyboardAvoidingView>
   );
 }
@@ -463,23 +485,21 @@ const cornerPos = StyleSheet.create({
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  // The same box as on the other screens.
-  content: { paddingHorizontal: 18, paddingBottom: 32, gap: 14, alignItems: "stretch" },
-  // As "No new alerts" on the home screen.
-  panel: { padding: 20, alignItems: "center", gap: 8 },
-  panelIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "rgba(45, 212, 191, 0.12)",
-    borderWidth: 1,
-    borderColor: "rgba(45, 212, 191, 0.4)",
+  fill: { flexGrow: 1 },
+  centre: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10, paddingHorizontal: 18, paddingVertical: 14 },
+  buttons: { alignItems: "center", gap: 14, paddingHorizontal: 18 },
+  wide: { alignSelf: "stretch" },
+  badge: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    marginBottom: 8,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 2,
+    backgroundColor: colors.teal,
   },
-  panelTitle: { ...type.slideTitle, color: colors.text, textAlign: "center" },
-  panelText: { ...type.slideDesc, color: colors.textSoft, textAlign: "center" },
+  big: { ...type.sectionTitle, lineHeight: 31, textAlign: "center" },
+  text: { ...type.slideDesc, color: colors.textSoft, textAlign: "center" },
   top: { position: "absolute", top: 0, left: 0, right: 0 },
   /** Backing for words and buttons on the camera picture, so they stay readable against white sheets. */
   onPicture: { backgroundColor: "rgba(10, 10, 16, 0.72)" },
