@@ -8,11 +8,12 @@
 // left. It starts only after a tap that says so ("Opens the camera"). No picture is ever taken.
 
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from "expo-camera";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
-  ActivityIndicator,
+  Animated,
   AppState,
+  Easing,
   KeyboardAvoidingView,
   Linking,
   Platform,
@@ -49,16 +50,42 @@ const CORNERS = ["tl", "tr", "bl", "br"] as const;
 
 /**
  * The square to aim with, and the only clear part of the picture: `shade` darkens all around it. A
- * code is read anywhere in the picture.
+ * code is read anywhere in the picture. The beam is the one from the website's scan step; it stays
+ * still in the middle when the phone is set to reduce motion.
  */
-function ScanFrame({ lit, shade, children }: { lit: boolean; shade: boolean; children?: ReactNode }) {
+function ScanFrame({ lit, shade }: { lit: boolean; shade: boolean }) {
+  const sweep = useRef(new Animated.Value(0.5)).current;
+  useEffect(() => {
+    let loop: Animated.CompositeAnimation | null = null;
+    let gone = false;
+    void AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
+      if (gone || reduce) {
+        return;
+      }
+      const move = (toValue: number) =>
+        Animated.timing(sweep, { toValue, duration: 1700, easing: Easing.inOut(Easing.ease), useNativeDriver: true });
+      sweep.setValue(0);
+      loop = Animated.loop(Animated.sequence([move(1), move(0)]));
+      loop.start();
+    });
+    return () => {
+      gone = true;
+      loop?.stop();
+    };
+  }, [sweep]);
+
   return (
     <View style={styles.frame}>
       {shade ? <View pointerEvents="none" style={styles.shade} /> : null}
       {CORNERS.map((c) => (
         <View key={c} style={[styles.corner, cornerPos[c], lit && styles.cornerLit]} />
       ))}
-      {children}
+      <Animated.View
+        style={[
+          styles.beam,
+          { transform: [{ translateY: sweep.interpolate({ inputRange: [0, 1], outputRange: [10, FRAME - 13] }) }] },
+        ]}
+      />
     </View>
   );
 }
@@ -291,7 +318,7 @@ function Scanner({ settled, onClose, onEnter, onSubscribed }: ScannerProps) {
       <View style={styles.middle}>
         {phase === "live" || waiting ? (
           <>
-            <ScanFrame lit={waiting} shade={picture}>{waiting ? <ActivityIndicator size="large" color={colors.teal} /> : null}</ScanFrame>
+            <ScanFrame lit={waiting} shade={picture} />
             <View style={styles.words} accessibilityLiveRegion="polite">
               <Text style={styles.lead}>
                 {waiting ? t("Adding the code…") : (hint ?? t("Point at the code on a card or phone."))}
@@ -476,7 +503,20 @@ const styles = StyleSheet.create({
   topSide: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
   title: { flex: 1, color: colors.text, fontFamily: fonts.semibold, fontSize: 17, textAlign: "center", textShadowColor: "rgba(0, 0, 0, 0.6)", textShadowRadius: 8 },
   middle: { flex: 1, alignItems: "center", justifyContent: "center", gap: 24, paddingHorizontal: 24 },
-  frame: { width: FRAME, height: FRAME, alignItems: "center", justifyContent: "center" },
+  frame: { width: FRAME, height: FRAME },
+  beam: {
+    position: "absolute",
+    top: 0,
+    left: 10,
+    right: 10,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: colors.teal,
+    shadowColor: colors.teal,
+    shadowOpacity: 0.9,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 0 },
+  },
   corner: { position: "absolute", width: 34, height: 34, borderColor: "#ffffff" },
   cornerLit: { borderColor: colors.teal },
   words: { alignItems: "center", gap: 4 },
