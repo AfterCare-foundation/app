@@ -57,8 +57,7 @@ export const de: Record<string, string> = {
     "Füge den Code von der Karte hinzu, die du mitgenommen hast, damit du auf dem Laufenden bleibst.",
   "You will see it here if someone you connected with reports an STI.":
     "Hier siehst du es, wenn jemand, mit dem du Kontakt hattest, eine STI meldet.",
-  Add: "Hinzufügen",
-  "Scan or enter a code": "Code scannen oder eingeben",
+  "Opens the camera": "Öffnet die Kamera",
   Create: "Erstellen",
   "Show a code to scan": "Code zum Scannen zeigen",
   "Tested positive?": "Positiv getestet?",

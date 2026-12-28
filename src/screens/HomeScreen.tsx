@@ -105,12 +105,12 @@ export function HomeScreen({
       {/* With an alert on screen nothing else is offered; the actions come back once it is dismissed. */}
       {current ? null : (
         <>
-          {/* Used most: adding someone's code, then making one. */}
+          {/* Used most: scanning someone's code, then making one. The first says that the camera opens, because it starts at once. */}
           <View style={styles.tiles}>
             <ActionTile
               highlighted
-              title={t("Add")}
-              subtitle={t("Scan or enter a code")}
+              title={t("Scan")}
+              subtitle={t("Opens the camera")}
               onPress={onScan}
               icon={<ScanIcon size={20} color="#fff" />}
             />

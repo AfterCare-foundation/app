@@ -1,10 +1,11 @@
 // Scan a code, or enter it. The enter view exists for people without a camera and for the iOS
 // simulator, which has none.
 //
-// The camera fills the screen and reads a code by itself. People scan each other's phones at home,
-// so the live picture is dimmed, the screen says that nothing is saved, and the camera only runs
-// while someone is aiming: it stops at the first code, on the enter view, after a minute, and when
-// the app is left. No picture is ever taken: what stays behind the result is the last live view.
+// The camera fills the screen and reads a code by itself. People scan each other's phones in the
+// bedroom, so only what lies in the frame is shown clearly and the room around it is almost dark;
+// the screen says that nothing is saved; and the camera runs only while someone is aiming. It is
+// gone, with its picture, at the first code, on the enter view, after a minute, and when the app is
+// left. It starts only after a tap that says so ("Opens the camera"). No picture is ever taken.
 
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from "expo-camera";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -41,15 +42,19 @@ interface ScanScreenProps {
   onSubscribed: (card: CardRecord, alreadyKnown: boolean, typed: boolean) => void;
 }
 
-/** `starting` = waiting for the camera permission; `taken` = a code was read and the camera stopped. */
+/** `starting` = waiting for the camera permission; `taken` = a code was read and the camera is gone. */
 type Phase = "starting" | "live" | "off" | "taken";
 
 const CORNERS = ["tl", "tr", "bl", "br"] as const;
 
-/** The square to aim with. A code is read anywhere in the picture; this only shows where to hold it. */
-function ScanFrame({ lit, children }: { lit: boolean; children?: ReactNode }) {
+/**
+ * The square to aim with, and the only clear part of the picture: `shade` darkens all around it. A
+ * code is read anywhere in the picture.
+ */
+function ScanFrame({ lit, shade, children }: { lit: boolean; shade: boolean; children?: ReactNode }) {
   return (
     <View style={styles.frame}>
+      {shade ? <View pointerEvents="none" style={styles.shade} /> : null}
       {CORNERS.map((c) => (
         <View key={c} style={[styles.corner, cornerPos[c], lit && styles.cornerLit]} />
       ))}
@@ -114,9 +119,9 @@ function Scanner({ settled, onClose, onEnter, onSubscribed }: ScannerProps) {
   const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();
   const [phase, setPhase] = useState<Phase>("starting");
-  /** The camera view is on the screen: live, or stopped on its last picture. */
+  /** The camera view is on the screen. */
   const [picture, setPicture] = useState(false);
-  /** Counts up for every new camera view: a stopped one stays on its last picture. */
+  /** Counts up for every new camera view, which also restarts the idle minute. */
   const [view, setView] = useState(0);
   const [torch, setTorch] = useState(false);
   /** About a code in view that is not taken. */
@@ -124,7 +129,6 @@ function Scanner({ settled, onClose, onEnter, onSubscribed }: ScannerProps) {
   const [result, setResult] = useState<string | null>(null);
   /** `retry` = the same code can be sent again without scanning it again. */
   const [failure, setFailure] = useState<{ text: string; retry: boolean } | null>(null);
-  const cameraRef = useRef<CameraView>(null);
   const phaseRef = useRef<Phase>(phase);
   phaseRef.current = phase;
   const askedRef = useRef(false);
@@ -233,8 +237,8 @@ function Scanner({ settled, onClose, onEnter, onSubscribed }: ScannerProps) {
       codeRef.current = code;
       setHint(null);
       setTorch(false);
+      setPicture(false);
       setPhase("taken");
-      void cameraRef.current?.pausePreview().catch(() => undefined);
       void submit(code);
     },
     [settled, showHint, submit],
@@ -249,11 +253,14 @@ function Scanner({ settled, onClose, onEnter, onSubscribed }: ScannerProps) {
     return () => clearTimeout(timer);
   }, [phase, view, turnOff]);
 
-  // Leaving the app ends the camera and removes the picture; coming back while aiming starts it
-  // again. A system question (the first scan asks about notifications) does not count as leaving.
+  // Leaving the app switches the camera off, and only a tap switches it on again. A short cover (the
+  // app switcher, the control centre) only pauses it. A system question (the first scan asks about
+  // notifications) does not count as leaving.
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
-      if (shouldCover(state, systemPromptOpen())) {
+      if (state === "background" && phaseRef.current === "live") {
+        turnOff();
+      } else if (shouldCover(state, systemPromptOpen())) {
         setTorch(false);
         setPicture(false);
       } else if (state === "active" && phaseRef.current === "live") {
@@ -262,7 +269,7 @@ function Scanner({ settled, onClose, onEnter, onSubscribed }: ScannerProps) {
       }
     });
     return () => sub.remove();
-  }, []);
+  }, [turnOff]);
 
   const failed = failure !== null;
   const waiting = phase === "taken" && !result && !failed;
@@ -272,24 +279,19 @@ function Scanner({ settled, onClose, onEnter, onSubscribed }: ScannerProps) {
       {picture ? (
         <CameraView
           key={view}
-          ref={cameraRef}
           style={StyleSheet.absoluteFill}
           facing="back"
           enableTorch={torch}
-          // Stopped, the view keeps its last picture and the camera light goes off.
-          active={phase === "live"}
           barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-          onBarcodeScanned={phase === "live" ? onBarcode : undefined}
+          onBarcodeScanned={onBarcode}
         />
       ) : null}
-      <View pointerEvents="none" style={[StyleSheet.absoluteFill, phase === "taken" ? styles.dimMore : styles.dim]} />
-
       <TopBar title={t("Scan a code")} onClose={onClose} />
 
       <View style={styles.middle}>
         {phase === "live" || waiting ? (
           <>
-            <ScanFrame lit={waiting}>{waiting ? <ActivityIndicator size="large" color={colors.teal} /> : null}</ScanFrame>
+            <ScanFrame lit={waiting} shade={picture}>{waiting ? <ActivityIndicator size="large" color={colors.teal} /> : null}</ScanFrame>
             <View style={styles.words} accessibilityLiveRegion="polite">
               <Text style={styles.lead}>
                 {waiting ? t("Adding the code…") : (hint ?? t("Point at the code on a card or phone."))}
@@ -445,37 +447,40 @@ function EnterCode({ onClose, onScan, onSubscribed }: EnterCodeProps) {
   );
 }
 
-const FRAME = 224;
+const FRAME = 248;
+const SHADE = 1_200;
 
+// Just outside the clear square, so they stay visible against white sheets.
 const cornerPos = StyleSheet.create({
-  tl: { top: 0, left: 0, borderTopWidth: 4, borderLeftWidth: 4, borderTopLeftRadius: 14 },
-  tr: { top: 0, right: 0, borderTopWidth: 4, borderRightWidth: 4, borderTopRightRadius: 14 },
-  bl: { bottom: 0, left: 0, borderBottomWidth: 4, borderLeftWidth: 4, borderBottomLeftRadius: 14 },
-  br: { bottom: 0, right: 0, borderBottomWidth: 4, borderRightWidth: 4, borderBottomRightRadius: 14 },
+  tl: { top: -6, left: -6, borderTopWidth: 4, borderLeftWidth: 4, borderTopLeftRadius: 20 },
+  tr: { top: -6, right: -6, borderTopWidth: 4, borderRightWidth: 4, borderTopRightRadius: 20 },
+  bl: { bottom: -6, left: -6, borderBottomWidth: 4, borderLeftWidth: 4, borderBottomLeftRadius: 20 },
+  br: { bottom: -6, right: -6, borderBottomWidth: 4, borderRightWidth: 4, borderBottomRightRadius: 20 },
 });
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  screen: { flex: 1, backgroundColor: colors.bg },
-  dim: { backgroundColor: "rgba(10, 10, 16, 0.5)" },
-  dimMore: { backgroundColor: "rgba(10, 10, 16, 0.6)" },
-  topBar: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14 },
+  screen: { flex: 1, backgroundColor: colors.bg, overflow: "hidden" },
+  // A border wide enough to reach past every edge of the screen leaves the frame itself clear.
+  shade: {
+    position: "absolute",
+    top: -SHADE,
+    left: -SHADE,
+    right: -SHADE,
+    bottom: -SHADE,
+    borderWidth: SHADE,
+    borderRadius: SHADE + 14,
+    borderColor: "rgba(10, 10, 16, 0.86)",
+  },
+  topBar: { zIndex: 1, flexDirection: "row", alignItems: "center", paddingHorizontal: 14 },
   topSide: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
   title: { flex: 1, color: colors.text, fontFamily: fonts.semibold, fontSize: 17, textAlign: "center", textShadowColor: "rgba(0, 0, 0, 0.6)", textShadowRadius: 8 },
   middle: { flex: 1, alignItems: "center", justifyContent: "center", gap: 24, paddingHorizontal: 24 },
   frame: { width: FRAME, height: FRAME, alignItems: "center", justifyContent: "center" },
   corner: { position: "absolute", width: 34, height: 34, borderColor: "#ffffff" },
   cornerLit: { borderColor: colors.teal },
-  // On a dark panel, because the code itself often lies behind the words.
-  words: {
-    alignItems: "center",
-    gap: 4,
-    borderRadius: radius.card,
-    paddingVertical: 12,
-    paddingHorizontal: 18,
-    backgroundColor: "rgba(10, 10, 16, 0.78)",
-  },
-  wordsBig: { gap: 8, paddingVertical: 24, paddingHorizontal: 24, backgroundColor: "rgba(10, 10, 16, 0.88)" },
+  words: { alignItems: "center", gap: 4 },
+  wordsBig: { gap: 8 },
   lead: { color: colors.text, fontFamily: fonts.semibold, fontSize: 16, lineHeight: 23, textAlign: "center" },
   big: { ...type.sectionTitle, lineHeight: 31, textAlign: "center" },
   small: { color: colors.textSoft, fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, textAlign: "center" },
@@ -489,7 +494,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.teal,
   },
   // Always as high as its two buttons, so the frame does not move from step to step.
-  bottom: { minHeight: 170, alignItems: "center", justifyContent: "flex-end", gap: 16, paddingHorizontal: 24 },
+  bottom: { zIndex: 1, minHeight: 170, alignItems: "center", justifyContent: "flex-end", gap: 16, paddingHorizontal: 24 },
   wide: { alignSelf: "stretch" },
   torch: {
     width: 68,
@@ -497,7 +502,7 @@ const styles = StyleSheet.create({
     borderRadius: 34,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(10, 10, 16, 0.6)",
+    backgroundColor: "rgba(244, 244, 246, 0.14)",
   },
   torchOn: { backgroundColor: "#ffffff" },
   pill: {
@@ -507,7 +512,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 26,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(28, 28, 38, 0.82)",
+    backgroundColor: "rgba(244, 244, 246, 0.14)",
   },
   pillText: { color: colors.text, fontFamily: fonts.semibold, fontSize: 16 },
   pressed: { opacity: 0.6 },
