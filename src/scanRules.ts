@@ -30,3 +30,13 @@ export function judge(raw: string, settled: ReadonlyMap<string, Settled>): Seen 
   const code = raw.trim();
   return settled.get(code) ?? (isAfterCareCode(code) ? "take" : "not_ours");
 }
+
+/**
+ * The code in a link that opened the app, or null when the link is not a card's. The phone's own
+ * camera opens such a link after a card was scanned with it (`associatedDomains` in app.json). The
+ * code sits behind the "#", which a browser never sends to the website.
+ */
+export function codeInLink(url: string | null): string | null {
+  const ours = /^(https:\/\/(www\.)?after-care\.eu\/connect\/?|aftercare:\/\/connect\/?)#et=/i;
+  return url !== null && ours.test(url) && isAfterCareCode(url) ? url : null;
+}

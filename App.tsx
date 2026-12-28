@@ -3,7 +3,7 @@ import { DarkTheme, NavigationContainer, useNavigationContainerRef } from "@reac
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, AppState, StyleSheet, Text, View } from "react-native";
+import { Alert, AppState, Linking, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { resolveChoice, setLang, t, type Choice } from "./src/i18n";
@@ -64,13 +64,21 @@ import {
   type SentRecord,
   type TestRecord,
 } from "./src/storage/secureStore";
+import { codeInLink } from "./src/scanRules";
 import { isCovered, type TestResult } from "./src/testRules";
 import { openGroups, untested, type TodoGroup } from "./src/todo";
 import { colors, fonts } from "./src/theme";
 
+interface CardLink {
+  code: string;
+  /** Tells two scans of the same card apart. */
+  at: number;
+}
+
 type Route =
   | { name: "home" }
-  | { name: "scan" }
+  /** `link`: a card was scanned with the phone's own camera, which opened the app. */
+  | { name: "scan"; link?: CardLink }
   | { name: "generate" }
   | { name: "notify"; sti?: string }
   | { name: "tested"; alerts: AlertRecord[]; from?: Celebration };
@@ -116,6 +124,8 @@ export default function App() {
   // The lock has nothing to protect on a fresh install; null until the first load is done.
   const [dataLoaded, setDataLoaded] = useState(false);
   const [route, setRoute] = useState<Route>({ name: "home" });
+  const routeRef = useRef(route);
+  routeRef.current = route;
   const lastDetail = useRef<Route>({ name: "home" });
   // Set by the retry effect below; the inbox check calls it after collecting new partners.
   const retryPendingRef = useRef<() => void>(() => undefined);
@@ -220,6 +230,32 @@ export default function App() {
       setRoute((now) => (now.name === "scan" ? { name: "home" } : now));
     }
   }, [lock.locked]);
+
+  // A card scanned with the phone's own camera opens the app with the card's link. The code waits here
+  // until the app is in front, its data is loaded and it is unlocked; then it is added like a scan.
+  const [link, setLink] = useState<CardLink | null>(null);
+  const [inFront, setInFront] = useState(AppState.currentState === "active");
+  useEffect(() => {
+    const take = (url: string | null) => {
+      const code = codeInLink(url);
+      if (code !== null) {
+        setLink({ code, at: Date.now() });
+      }
+    };
+    void Linking.getInitialURL().then(take);
+    const links = Linking.addEventListener("url", ({ url }) => take(url));
+    const states = AppState.addEventListener("change", (state) => setInFront(state === "active"));
+    return () => {
+      links.remove();
+      states.remove();
+    };
+  }, []);
+  useEffect(() => {
+    if (link !== null && inFront && dataLoaded && !lock.locked) {
+      setLink(null);
+      setRoute({ name: "scan", link });
+    }
+  }, [link, inFront, dataLoaded, lock.locked]);
 
   // No phone code or biometrics: the app cannot lock itself. Warn, but do not block.
   const noPasscode = lock.noPasscode && cards.length + alerts.length + sent.length + tests.length > 0;
@@ -560,7 +596,15 @@ export default function App() {
 
   let detailBody = null;
   if (detail.name === "scan") {
-    detailBody = <ScanScreen onBack={() => setRoute({ name: "home" })} onSubscribed={onSubscribed} />;
+    detailBody = (
+      // A new link starts the screen afresh, also when it is open already.
+      <ScanScreen
+        key={detail.link?.at ?? "camera"}
+        code={detail.link?.code}
+        onBack={() => setRoute({ name: "home" })}
+        onSubscribed={onSubscribed}
+      />
+    );
   } else if (detail.name === "generate") {
     detailBody = (
       <GenerateScreen onBack={() => setRoute({ name: "home" })} onGenerated={() => void reload()} />
@@ -642,7 +686,16 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StatusBar style="light" />
-      <NavigationContainer ref={navigation} theme={NAV_THEME}>
+      <NavigationContainer
+        ref={navigation}
+        theme={NAV_THEME}
+        // At launch and after unlocking, a card's link can ask for its screen before the stack exists.
+        onReady={() => {
+          if (routeRef.current.name === "scan" && navigation.getCurrentRoute()?.name !== "Detail") {
+            navigation.navigate("Detail");
+          }
+        }}
+      >
         <Stack.Navigator screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
           <Stack.Screen name="Main">
             {() => (
