@@ -216,7 +216,7 @@ export function InfoScreen() {
       </View>
 
       <View style={styles.finder}>
-        <TestFinderBlock onFindTest={() => void openLink(TEST_FINDER)} />
+        <TestFinderBlock left onFindTest={() => void openLink(TEST_FINDER)} />
       </View>
 
       <Text style={styles.title}>{t("Learn more")}</Text>
