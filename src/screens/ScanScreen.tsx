@@ -8,6 +8,7 @@
 // left. It starts only after a tap that says so ("Opens the camera"). No picture is ever taken.
 
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from "expo-camera";
+import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
@@ -27,7 +28,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { t } from "../i18n";
-import { GradientButton } from "../components/Buttons";
+import { GhostButton, GradientButton } from "../components/Buttons";
 import { CheckIcon, CloseIcon, TorchIcon } from "../components/Icons";
 import { V3Error } from "../api/client";
 import { describeError, subscribeToCard } from "../flows";
@@ -46,15 +47,19 @@ interface ScanScreenProps {
 /** `starting` = waiting for the camera permission; `taken` = a code was read and the camera is gone. */
 type Phase = "starting" | "live" | "off" | "taken";
 
+/** Fades out at both ends, as on the website. */
+const BEAM = ["rgba(45, 212, 191, 0)", colors.teal, "rgba(45, 212, 191, 0)"] as const;
+
 const CORNERS = ["tl", "tr", "bl", "br"] as const;
 
 /**
  * The square to aim with, and the only clear part of the picture: `shade` darkens all around it. A
- * code is read anywhere in the picture. The beam is the one from the website's scan step; it stays
- * still in the middle when the phone is set to reduce motion.
+ * code is read anywhere in the picture. The beam is the one from the website's scan step; it goes
+ * down once and rests, so it does not keep crossing the code. It is left out when the phone is set to
+ * reduce motion.
  */
-function ScanFrame({ lit, shade }: { lit: boolean; shade: boolean }) {
-  const sweep = useRef(new Animated.Value(0.5)).current;
+function ScanFrame({ shade }: { shade: boolean }) {
+  const sweep = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     let loop: Animated.CompositeAnimation | null = null;
     let gone = false;
@@ -62,10 +67,13 @@ function ScanFrame({ lit, shade }: { lit: boolean; shade: boolean }) {
       if (gone || reduce) {
         return;
       }
-      const move = (toValue: number) =>
-        Animated.timing(sweep, { toValue, duration: 1700, easing: Easing.inOut(Easing.ease), useNativeDriver: true });
       sweep.setValue(0);
-      loop = Animated.loop(Animated.sequence([move(1), move(0)]));
+      loop = Animated.loop(
+        Animated.sequence([
+          Animated.timing(sweep, { toValue: 1, duration: 2200, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+          Animated.delay(1400),
+        ]),
+      );
       loop.start();
     });
     return () => {
@@ -78,28 +86,20 @@ function ScanFrame({ lit, shade }: { lit: boolean; shade: boolean }) {
     <View style={styles.frame}>
       {shade ? <View pointerEvents="none" style={styles.shade} /> : null}
       {CORNERS.map((c) => (
-        <View key={c} style={[styles.corner, cornerPos[c], lit && styles.cornerLit]} />
+        <View key={c} style={[styles.corner, cornerPos[c]]} />
       ))}
       <Animated.View
         style={[
           styles.beam,
-          { transform: [{ translateY: sweep.interpolate({ inputRange: [0, 1], outputRange: [10, FRAME - 13] }) }] },
+          {
+            opacity: sweep.interpolate({ inputRange: [0, 0.12, 0.88, 1], outputRange: [0, 1, 1, 0] }),
+            transform: [{ translateY: sweep.interpolate({ inputRange: [0, 1], outputRange: [10, FRAME - 12] }) }],
+          },
         ]}
-      />
+      >
+        <LinearGradient colors={BEAM} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.flex} />
+      </Animated.View>
     </View>
-  );
-}
-
-/** A dark, see-through button that lies on the picture. */
-function PillButton({ label, onPress }: { label: string; onPress: () => void }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      style={({ pressed }) => [styles.pill, pressed && styles.pressed]}
-    >
-      <Text style={styles.pillText}>{label}</Text>
-    </Pressable>
   );
 }
 
@@ -318,7 +318,7 @@ function Scanner({ settled, onClose, onEnter, onSubscribed }: ScannerProps) {
       <View style={styles.middle}>
         {phase === "live" || waiting ? (
           <>
-            <ScanFrame lit={waiting} shade={picture} />
+            <ScanFrame shade={picture} />
             <View style={styles.words} accessibilityLiveRegion="polite">
               <Text style={styles.lead}>
                 {waiting ? t("Adding the code…") : (hint ?? t("Point at the code on a card or phone."))}
@@ -366,7 +366,7 @@ function Scanner({ settled, onClose, onEnter, onSubscribed }: ScannerProps) {
                   style={styles.wide}
                 />
               ) : null}
-              <PillButton label={t("Scan another")} onPress={() => void start()} />
+              <GhostButton label={t("Scan another")} onPress={() => void start()} style={styles.wide} />
             </>
           )
         ) : (
@@ -379,7 +379,7 @@ function Scanner({ settled, onClose, onEnter, onSubscribed }: ScannerProps) {
                 accessibilityState={{ checked: torch }}
                 style={({ pressed }) => [styles.torch, torch && styles.torchOn, pressed && styles.pressed]}
               >
-                <TorchIcon size={28} color={torch ? colors.bg : colors.text} />
+                <TorchIcon size={28} color={torch ? colors.bg : colors.teal} />
               </Pressable>
             ) : phase === "off" ? (
               blocked ? (
@@ -388,7 +388,7 @@ function Scanner({ settled, onClose, onEnter, onSubscribed }: ScannerProps) {
                 <GradientButton label={t("Turn on camera")} onPress={() => void start()} style={styles.wide} />
               )
             ) : null}
-            <PillButton label={t("Enter code instead")} onPress={onEnter} />
+            <GhostButton label={t("Enter code instead")} onPress={onEnter} style={styles.wide} />
           </>
         )}
       </View>
@@ -468,7 +468,7 @@ function EnterCode({ onClose, onScan, onSubscribed }: EnterCodeProps) {
           onPress={() => void onConnect()}
           style={styles.wide}
         />
-        <PillButton label={t("Scan code instead")} onPress={onScan} />
+        <GhostButton label={t("Scan code instead")} onPress={onScan} style={styles.wide} />
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -509,16 +509,13 @@ const styles = StyleSheet.create({
     top: 0,
     left: 10,
     right: 10,
-    height: 3,
-    borderRadius: 2,
-    backgroundColor: colors.teal,
+    height: 2,
     shadowColor: colors.teal,
-    shadowOpacity: 0.9,
-    shadowRadius: 8,
+    shadowOpacity: 0.7,
+    shadowRadius: 6,
     shadowOffset: { width: 0, height: 0 },
   },
-  corner: { position: "absolute", width: 34, height: 34, borderColor: "#ffffff" },
-  cornerLit: { borderColor: colors.teal },
+  corner: { position: "absolute", width: 34, height: 34, borderColor: colors.teal },
   words: { alignItems: "center", gap: 4 },
   wordsBig: { gap: 8 },
   lead: { color: colors.text, fontFamily: fonts.semibold, fontSize: 16, lineHeight: 23, textAlign: "center" },
@@ -534,27 +531,20 @@ const styles = StyleSheet.create({
     backgroundColor: colors.teal,
   },
   // Always as high as its two buttons, so the frame does not move from step to step.
-  bottom: { zIndex: 1, minHeight: 170, alignItems: "center", justifyContent: "flex-end", gap: 16, paddingHorizontal: 24 },
+  bottom: { zIndex: 1, minHeight: 164, alignItems: "center", justifyContent: "flex-end", gap: 12, paddingHorizontal: 24 },
   wide: { alignSelf: "stretch" },
   torch: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    marginBottom: 8,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(244, 244, 246, 0.14)",
+    backgroundColor: "rgba(45, 212, 191, 0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(45, 212, 191, 0.4)",
   },
-  torchOn: { backgroundColor: "#ffffff" },
-  pill: {
-    minHeight: 50,
-    borderRadius: 25,
-    paddingVertical: 12,
-    paddingHorizontal: 26,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(244, 244, 246, 0.14)",
-  },
-  pillText: { color: colors.text, fontFamily: fonts.semibold, fontSize: 16 },
+  torchOn: { backgroundColor: colors.teal },
   pressed: { opacity: 0.6 },
   enter: { alignItems: "center", gap: 16, paddingTop: 28, paddingHorizontal: 24, paddingBottom: 24 },
   input: {
