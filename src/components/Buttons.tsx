@@ -183,8 +183,7 @@ const styles = StyleSheet.create({
   },
   tileText: { gap: 2 },
   tileTitle: { color: "#fff", fontFamily: fonts.semibold, fontSize: 18, letterSpacing: -0.3 },
-  // Room for two lines, so both titles stand at the same height.
-  tileSubtitle: { minHeight: 34, color: colors.textMuted, fontFamily: fonts.regular, fontSize: 12.5, lineHeight: 17 },
+  tileSubtitle: { color: colors.textMuted, fontFamily: fonts.regular, fontSize: 12.5, lineHeight: 17 },
   tileSubtitleOnGradient: { color: "rgba(255, 255, 255, 0.85)" },
   pressable: {
     borderRadius: radius.button,

@@ -116,7 +116,7 @@ export function HomeScreen({
             />
             <ActionTile
               title={t("Show a code")}
-              subtitle={t("No card? Use your phone")}
+              subtitle={t("No card needed")}
               onPress={onGenerate}
               icon={<QrIcon size={20} color={colors.teal} />}
             />

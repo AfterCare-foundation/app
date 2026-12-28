@@ -59,7 +59,7 @@ export const de: Record<string, string> = {
     "Hier siehst du es, wenn jemand, mit dem du Kontakt hattest, eine STI meldet.",
   "Opens the camera": "Öffnet die Kamera",
   "Show a code": "Code zeigen",
-  "No card? Use your phone": "Keine Karte? Nimm dein Handy",
+  "No card needed": "Keine Karte nötig",
   "Tested positive?": "Positiv getestet?",
   "Let the people you met know. They will not learn who you are.":
     "Gib den Menschen Bescheid, die du getroffen hast. Sie erfahren nicht, wer du bist.",
