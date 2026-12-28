@@ -29,7 +29,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { t } from "../i18n";
 import { GhostButton, GradientButton } from "../components/Buttons";
-import { CheckIcon, CloseIcon, TorchIcon } from "../components/Icons";
+import { SubHeader } from "../components/Chrome";
+import { CheckIcon, TorchIcon } from "../components/Icons";
+import { Panel } from "../components/Panel";
 import { V3Error } from "../api/client";
 import { describeError, subscribeToCard } from "../flows";
 import { shouldCover } from "../lockPolicy";
@@ -99,27 +101,6 @@ function ScanFrame({ shade }: { shade: boolean }) {
       >
         <LinearGradient colors={BEAM} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.flex} />
       </Animated.View>
-    </View>
-  );
-}
-
-function TopBar({ title, onClose }: { title: string; onClose: () => void }) {
-  const insets = useSafeAreaInsets();
-  return (
-    <View style={[styles.topBar, { paddingTop: insets.top + 6 }]}>
-      <Pressable
-        onPress={onClose}
-        hitSlop={8}
-        accessibilityRole="button"
-        accessibilityLabel={t("Close")}
-        style={({ pressed }) => [styles.topSide, pressed && styles.pressed]}
-      >
-        <CloseIcon size={26} color={colors.text} />
-      </Pressable>
-      <Text style={styles.title} accessibilityRole="header">
-        {title}
-      </Text>
-      <View style={styles.topSide} />
     </View>
   );
 }
@@ -298,11 +279,62 @@ function Scanner({ settled, onClose, onEnter, onSubscribed }: ScannerProps) {
     return () => sub.remove();
   }, [turnOff]);
 
-  const failed = failure !== null;
-  const waiting = phase === "taken" && !result && !failed;
+  const waiting = phase === "taken" && result === null && failure === null;
+
+  // Camera done or off: a screen like all others.
+  if (result !== null || failure !== null || phase === "off") {
+    return (
+      <View style={styles.flex}>
+        <SubHeader title={t("Scan a code")} onBack={onClose} />
+        <ScrollView contentContainerStyle={styles.content}>
+          {result !== null ? (
+            <Panel tint="teal" style={styles.panel}>
+              <View style={styles.panelIcon}>
+                <CheckIcon size={18} color={colors.teal} strokeWidth={2.4} />
+              </View>
+              <Text style={styles.panelTitle}>{result}</Text>
+              <Text style={styles.panelText}>{t("If it was a card, you can throw it away.")}</Text>
+            </Panel>
+          ) : (
+            <Panel style={styles.panel}>
+              <Text style={styles.panelText}>
+                {failure !== null
+                  ? failure.text
+                  : blocked
+                    ? t("Camera access is off. Turn it on in Settings, or enter the code.")
+                    : t("The camera is off.")}
+              </Text>
+            </Panel>
+          )}
+
+          {result !== null ? (
+            <GradientButton label={t("Done")} onPress={onClose} />
+          ) : failure?.retry ? (
+            <GradientButton
+              label={t("Try again")}
+              onPress={() => {
+                if (codeRef.current !== null) {
+                  void submit(codeRef.current);
+                }
+              }}
+            />
+          ) : failure ? null : blocked ? (
+            <GradientButton label={t("Open Settings")} onPress={() => void Linking.openSettings()} />
+          ) : (
+            <GradientButton label={t("Turn on camera")} onPress={() => void start()} />
+          )}
+          {phase === "off" ? (
+            <GhostButton label={t("Enter code instead")} onPress={onEnter} />
+          ) : (
+            <GhostButton label={t("Scan another")} onPress={() => void start()} />
+          )}
+        </ScrollView>
+      </View>
+    );
+  }
 
   return (
-    <View style={styles.screen}>
+    <View style={[styles.flex, picture && styles.camera]}>
       {picture ? (
         <CameraView
           key={view}
@@ -313,85 +345,41 @@ function Scanner({ settled, onClose, onEnter, onSubscribed }: ScannerProps) {
           onBarcodeScanned={onBarcode}
         />
       ) : null}
-      <TopBar title={t("Scan a code")} onClose={onClose} />
 
-      <View style={styles.middle}>
-        {phase === "live" || waiting ? (
-          <>
+      <View style={styles.above}>
+        <SubHeader title={t("Scan a code")} onBack={onClose} />
+      </View>
+
+      {phase === "starting" ? null : (
+        <>
+          <View style={styles.middle}>
             <ScanFrame shade={picture} />
             <View style={styles.words} accessibilityLiveRegion="polite">
               <Text style={styles.lead}>
                 {waiting ? t("Adding the code…") : (hint ?? t("Point at the code on a card or phone."))}
               </Text>
-              <Text style={styles.small}>{t("No photo or video is saved.")}</Text>
+              <Text style={styles.hint}>{t("No photo or video is saved.")}</Text>
             </View>
-          </>
-        ) : result ? (
-          <View style={[styles.words, styles.wordsBig]}>
-            <View style={styles.badge}>
-              <CheckIcon size={36} color={colors.bg} strokeWidth={2.6} />
-            </View>
-            <Text style={styles.big}>{result}</Text>
-            <Text style={styles.small}>{t("If it was a card, you can throw it away.")}</Text>
           </View>
-        ) : failure ? (
-          <View style={[styles.words, styles.wordsBig]}>
-            <Text style={styles.big}>{failure.text}</Text>
-          </View>
-        ) : phase === "off" ? (
-          <View style={styles.words}>
-            <Text style={styles.lead}>
-              {blocked
-                ? t("Camera access is off. Turn it on in Settings, or enter the code.")
-                : t("The camera is off.")}
-            </Text>
-          </View>
-        ) : null}
-      </View>
 
-      <View style={[styles.bottom, { paddingBottom: insets.bottom + 20 }]}>
-        {phase === "taken" ? (
-          waiting ? null : (
-            <>
-              {result ? (
-                <GradientButton label={t("Done")} onPress={onClose} style={styles.wide} />
-              ) : failure?.retry ? (
-                <GradientButton
-                  label={t("Try again")}
-                  onPress={() => {
-                    if (codeRef.current !== null) {
-                      void submit(codeRef.current);
-                    }
-                  }}
-                  style={styles.wide}
-                />
-              ) : null}
-              <GhostButton label={t("Scan another")} onPress={() => void start()} style={styles.wide} />
-            </>
-          )
-        ) : (
-          <>
-            {phase === "live" ? (
-              <Pressable
-                onPress={() => setTorch((on) => !on)}
-                accessibilityRole="switch"
-                accessibilityLabel={t("Light")}
-                accessibilityState={{ checked: torch }}
-                style={({ pressed }) => [styles.torch, torch && styles.torchOn, pressed && styles.pressed]}
-              >
-                <TorchIcon size={28} color={torch ? colors.bg : colors.teal} />
-              </Pressable>
-            ) : phase === "off" ? (
-              blocked ? (
-                <GradientButton label={t("Open Settings")} onPress={() => void Linking.openSettings()} style={styles.wide} />
-              ) : (
-                <GradientButton label={t("Turn on camera")} onPress={() => void start()} style={styles.wide} />
-              )
-            ) : null}
-            <GhostButton label={t("Enter code instead")} onPress={onEnter} style={styles.wide} />
-          </>
-        )}
-      </View>
+          <View style={[styles.above, styles.bottom, { paddingBottom: insets.bottom + 18 }]}>
+            {waiting ? null : (
+              <>
+                <Pressable
+                  onPress={() => setTorch((on) => !on)}
+                  accessibilityRole="switch"
+                  accessibilityLabel={t("Light")}
+                  accessibilityState={{ checked: torch }}
+                  style={({ pressed }) => [styles.torch, torch && styles.torchOn, pressed && styles.pressed]}
+                >
+                  <TorchIcon size={26} color={torch ? colors.bg : colors.text} />
+                </Pressable>
+                <GhostButton label={t("Enter code instead")} onPress={onEnter} style={styles.wide} />
+              </>
+            )}
+          </View>
+        </>
+      )}
     </View>
   );
 }
@@ -439,8 +427,8 @@ function EnterCode({ onClose, onScan, onSubscribed }: EnterCodeProps) {
 
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <TopBar title={t("Enter a code")} onClose={onClose} />
-      <ScrollView contentContainerStyle={styles.enter} keyboardShouldPersistTaps="handled">
+      <SubHeader title={t("Enter a code")} onBack={onClose} />
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <TextInput
           value={text}
           onChangeText={(next) => {
@@ -458,7 +446,7 @@ function EnterCode({ onClose, onScan, onSubscribed }: EnterCodeProps) {
           style={[styles.input, error !== null && styles.inputError]}
           accessibilityLabel={t("Link or code")}
         />
-        <Text style={[styles.help, error !== null && styles.helpError]} accessibilityLiveRegion="polite">
+        <Text style={[styles.hint, error !== null && styles.error]} accessibilityLiveRegion="polite">
           {error ?? t("Paste the link someone shared with you.")}
         </Text>
         <GradientButton
@@ -466,9 +454,8 @@ function EnterCode({ onClose, onScan, onSubscribed }: EnterCodeProps) {
           busy={busy}
           disabled={!text.trim()}
           onPress={() => void onConnect()}
-          style={styles.wide}
         />
-        <GhostButton label={t("Scan code instead")} onPress={onScan} style={styles.wide} />
+        <GhostButton label={t("Scan code instead")} onPress={onScan} />
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -487,7 +474,26 @@ const cornerPos = StyleSheet.create({
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  screen: { flex: 1, backgroundColor: colors.bg, overflow: "hidden" },
+  // The same box as on the other screens.
+  content: { paddingHorizontal: 18, paddingBottom: 32, gap: 14, alignItems: "stretch" },
+  // As "No new alerts" on the home screen.
+  panel: { padding: 20, alignItems: "center", gap: 8 },
+  panelIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: "rgba(45, 212, 191, 0.12)",
+    borderWidth: 1,
+    borderColor: "rgba(45, 212, 191, 0.4)",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 2,
+  },
+  panelTitle: { ...type.slideTitle, color: colors.text, textAlign: "center" },
+  panelText: { ...type.slideDesc, color: colors.textSoft, textAlign: "center" },
+  camera: { backgroundColor: colors.bg, overflow: "hidden" },
+  /** Above the shade around the frame. */
+  above: { zIndex: 1 },
   // A border wide enough to reach past every edge of the screen leaves the frame itself clear.
   shade: {
     position: "absolute",
@@ -499,10 +505,7 @@ const styles = StyleSheet.create({
     borderRadius: SHADE + 14,
     borderColor: "rgba(10, 10, 16, 0.86)",
   },
-  topBar: { zIndex: 1, flexDirection: "row", alignItems: "center", paddingHorizontal: 14 },
-  topSide: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
-  title: { flex: 1, color: colors.text, fontFamily: fonts.semibold, fontSize: 17, textAlign: "center", textShadowColor: "rgba(0, 0, 0, 0.6)", textShadowRadius: 8 },
-  middle: { flex: 1, alignItems: "center", justifyContent: "center", gap: 24, paddingHorizontal: 24 },
+  middle: { flex: 1, alignItems: "center", justifyContent: "center", gap: 24, paddingHorizontal: 18 },
   frame: { width: FRAME, height: FRAME },
   beam: {
     position: "absolute",
@@ -517,36 +520,23 @@ const styles = StyleSheet.create({
   },
   corner: { position: "absolute", width: 34, height: 34, borderColor: colors.teal },
   words: { alignItems: "center", gap: 4 },
-  wordsBig: { gap: 8 },
-  lead: { color: colors.text, fontFamily: fonts.semibold, fontSize: 16, lineHeight: 23, textAlign: "center" },
-  big: { ...type.sectionTitle, lineHeight: 31, textAlign: "center" },
-  small: { color: colors.textSoft, fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, textAlign: "center" },
-  badge: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-    marginBottom: 6,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.teal,
-  },
-  // Always as high as its two buttons, so the frame does not move from step to step.
-  bottom: { zIndex: 1, minHeight: 164, alignItems: "center", justifyContent: "flex-end", gap: 12, paddingHorizontal: 24 },
+  lead: { ...type.cardTitle, textAlign: "center" },
+  hint: { color: colors.textSoft, fontFamily: fonts.regular, fontSize: 13.5, lineHeight: 20, textAlign: "center" },
+  // Always as high as the torch and one button, so the frame does not move while a code is added.
+  bottom: { minHeight: 164, alignItems: "center", justifyContent: "flex-end", gap: 20, paddingHorizontal: 18 },
   wide: { alignSelf: "stretch" },
   torch: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    marginBottom: 8,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(45, 212, 191, 0.12)",
+    backgroundColor: colors.surfaceRaised,
     borderWidth: 1,
-    borderColor: "rgba(45, 212, 191, 0.4)",
+    borderColor: colors.borderRaised,
   },
-  torchOn: { backgroundColor: colors.teal },
+  torchOn: { backgroundColor: colors.text },
   pressed: { opacity: 0.6 },
-  enter: { alignItems: "center", gap: 16, paddingTop: 28, paddingHorizontal: 24, paddingBottom: 24 },
   input: {
     alignSelf: "stretch",
     backgroundColor: colors.surface,
@@ -560,6 +550,5 @@ const styles = StyleSheet.create({
     fontSize: 17,
   },
   inputError: { borderColor: colors.dangerBorder },
-  help: { color: colors.textMuted, fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, textAlign: "center" },
-  helpError: { color: colors.danger },
+  error: { color: colors.danger },
 });

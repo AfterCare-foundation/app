@@ -239,8 +239,8 @@ const styles = StyleSheet.create({
   ghost: {
     borderRadius: radius.button,
     borderWidth: 1,
-    borderColor: colors.borderStrong,
-    backgroundColor: colors.surface,
+    borderColor: colors.borderRaised,
+    backgroundColor: colors.surfaceRaised,
     paddingVertical: 13,
     paddingHorizontal: 18,
     alignItems: "center",

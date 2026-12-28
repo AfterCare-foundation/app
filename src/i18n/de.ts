@@ -230,7 +230,6 @@ export const de: Record<string, string> = {
   "Enter a code": "Code eingeben",
   "Enter code instead": "Code eingeben",
   "Scan code instead": "Code scannen",
-  Close: "Schließen",
   Light: "Licht",
   "Point at the code on a card or phone.": "Richte die Kamera auf den Code.",
   "Adding the code…": "Code wird hinzugefügt…",

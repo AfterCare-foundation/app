@@ -8,6 +8,9 @@ export const colors = {
   surfaceStrong: "rgba(28, 25, 52, 0.92)",
   border: "rgba(255, 255, 255, 0.1)",
   borderStrong: "rgba(255, 255, 255, 0.14)",
+  /** The outlined button: clear enough to read as a button on the dark background. */
+  surfaceRaised: "rgba(255, 255, 255, 0.08)",
+  borderRaised: "rgba(255, 255, 255, 0.28)",
   text: "#f4f4f6",
   textMuted: "#9ca3af",
   textSoft: "#d1d5db",
