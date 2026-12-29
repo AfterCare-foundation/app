@@ -336,8 +336,8 @@ export const de: Record<string, string> = {
   Generate: "Erzeugen",
   "Generate your personal QR code in the app. No card needed.": "Erzeug deinen QR-Code in der App, ganz ohne Karte.",
   Show: "Zeigen",
-  "Show your QR to the other person. They scan it in their app.":
-    "Zeig der anderen Person deinen QR-Code. Sie scannt ihn in ihrer App.",
+  "Show your QR to the other person. They scan it in the app.":
+    "Zeig der anderen Person deinen QR-Code. Sie scannt ihn in der App.",
   "On your phone": "Auf deinem Handy",
   "Your codes, contacts, alerts and test dates stay on this phone.": "Deine Codes, Kontakte, Meldungen und Testdaten bleiben auf diesem Handy.",
   "On our server": "Auf unserem Server",
