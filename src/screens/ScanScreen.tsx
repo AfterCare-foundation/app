@@ -294,6 +294,9 @@ function Scanner({ code: linkCode, settled, onClose, onEnter, onSubscribed }: Sc
         return;
       }
       const seen = judge(data, settled);
+      if (seen === "added" && severalRef.current) {
+        return; // the last card still lies there; the screen asks for the next one already
+      }
       if (seen !== "take") {
         showHint(
           seen === "added"
