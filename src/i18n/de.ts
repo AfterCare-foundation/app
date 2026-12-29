@@ -222,8 +222,8 @@ export const de: Record<string, string> = {
     "Du hast das Limit für Benachrichtigungen erreicht. Versuche es in {days} Tagen noch einmal.",
   "You've reached the limit for notifications. Try again tomorrow.":
     "Du hast das Limit für Benachrichtigungen erreicht. Versuche es morgen noch einmal.",
-  "Your alert is on its way. Anyone who hasn't scanned their card yet will get it as soon as they do.":
-    "Deine Benachrichtigung ist unterwegs. Wer seine Karte noch nicht gescannt hat, bekommt sie, sobald er oder sie es tut.",
+  "Your alert is on its way. Anyone who hasn't scanned their card yet will get it after they do.":
+    "Deine Benachrichtigung ist unterwegs. Wer seine Karte noch nicht gescannt hat, bekommt sie nach dem Scannen.",
 
   // Scan and create
   "Scan a code": "Code scannen",

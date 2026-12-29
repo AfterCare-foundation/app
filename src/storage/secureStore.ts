@@ -79,6 +79,7 @@ const KEY_TESTS = "tests.index";
 const KEY_SENDER_LOG = "sender.log";
 const KEY_SENDS = "sends.index";
 const KEY_SEND_GROUPS = "sendgroups.index";
+const KEY_HELD = "held.index";
 
 export interface CardRecord {
   etHash: string;
@@ -148,6 +149,17 @@ export interface PendingSend {
   payload: string;
   /** When the first request for this alert went out; retries stop 7 days later. */
   firstTriedAt?: string;
+}
+
+/**
+ * An alert that came with a scan and is not shown yet (matching.ts `holdAlerts`). Still locked: it is
+ * opened with the card's key when it is due.
+ */
+export interface HeldAlert {
+  id: string;
+  etHash: string;
+  enc: string;
+  dueAt: string;
 }
 
 export interface AlertRecord {
@@ -583,7 +595,9 @@ async function wipeRecords(): Promise<void> {
   const tests = await readIndex(KEY_TESTS);
   const sends = await readIndex(KEY_SENDS);
   const groups = await readIndex(KEY_SEND_GROUPS);
+  const held = await readIndex(KEY_HELD);
   await Promise.all([
+    ...held.map((id) => store.deleteItem(`held.${id}`)),
     ...sends.map((id) => store.deleteItem(`send.${id}`)),
     ...groups.map((id) => store.deleteItem(`sendgroup.${id}`)),
     ...cards.map((id) => store.deleteItem(`card.${id}`)),
@@ -599,6 +613,7 @@ async function wipeRecords(): Promise<void> {
     KEY_TESTS,
     KEY_SENDS,
     KEY_SEND_GROUPS,
+    KEY_HELD,
     LEGACY_KEY_DEVICE,
     KEY_MATCH_DEVICE,
     KEY_INSTALL_SECRET,
@@ -694,6 +709,25 @@ export async function deletePendingGroup(id: string): Promise<void> {
   }
   await writeIndex(KEY_SEND_GROUPS, (await readIndex(KEY_SEND_GROUPS)).filter((x) => x !== id));
   await store.deleteItem(`sendgroup.${id}`);
+}
+
+// ---- Alerts that came with a scan and wait to be shown (matching.ts) ----
+
+export async function listHeldAlerts(): Promise<HeldAlert[]> {
+  const ids = await readIndex(KEY_HELD);
+  const held = await Promise.all(ids.map((id) => readJson<HeldAlert>(`held.${id}`)));
+  return held.filter((x): x is HeldAlert => x !== null);
+}
+
+export async function saveHeldAlert(alert: Omit<HeldAlert, "id">): Promise<void> {
+  const id = randomUuid();
+  await writeJson(`held.${id}`, { ...alert, id });
+  await writeIndex(KEY_HELD, [...(await readIndex(KEY_HELD)), id]);
+}
+
+export async function removeHeldAlert(id: string): Promise<void> {
+  await writeIndex(KEY_HELD, (await readIndex(KEY_HELD)).filter((x) => x !== id));
+  await store.deleteItem(`held.${id}`);
 }
 
 // ---- Sender log (senderLimit.ts) ----

@@ -60,6 +60,8 @@ export async function saveMessages(
   messages: readonly V3Message[],
   keyed: readonly KeyedCard[],
   now: number = Date.now(),
+  /** For an alert the phone held back: when it was due, instead of now. */
+  receivedAt?: string,
 ): Promise<{ saved: AlertRecord[]; confirmIds: string[] }> {
   const known = await listAlerts();
   const sent = await listSent();
@@ -108,7 +110,7 @@ export async function saveMessages(
         sti,
         ...(noAction ? { noAction } : {}),
         ...(found.kind !== "none" ? { testCheck: testCheck(found, found.testedAt) } : {}),
-      });
+      }, receivedAt);
       saved.push(record);
       known.push(record);
     }

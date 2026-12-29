@@ -334,7 +334,7 @@ export default function App() {
     };
   }, [ready, reload, say]);
 
-  // Alerts saved but not yet sent (busy server, no connection, partner not scanned yet): tried
+  // Alerts saved but not yet sent (busy server, no connection): tried
   // again at launch, when the app comes to the front, after each inbox check and every few minutes
   // while it is open. Agreed with the founders.
   useEffect(() => {
@@ -350,10 +350,10 @@ export default function App() {
       inFlight = true;
       try {
         const result = await retryPendingNotifications();
-        if (active && result.sent > 0) {
+        if (active && result.sent + result.left > 0) {
           await reload();
           if (result.pending === 0) {
-            say(t("Your partners have been notified. Thanks for taking care of them."), 9000);
+            say(result.left > 0 ? onItsWayText() : t("Your partners have been notified. Thanks for taking care of them."), 9000);
           }
         }
       } finally {
@@ -396,15 +396,15 @@ export default function App() {
       if (__DEV__) {
         // Development log only. Counts are never shown in the UI.
         console.log(
-          `[notify] sent ${outcome.sent}, pending ${outcome.pending}, waiting ${outcome.waiting}, expired ${outcome.expired}`,
+          `[notify] sent ${outcome.sent}, left with the card ${outcome.left}, pending ${outcome.pending}, waiting ${outcome.waiting}, expired ${outcome.expired}`,
         );
       }
-      // Someone still to scan: "on its way" is true whether some, all or none were sent now.
+      // Someone still to scan: their alert waits with the card. One that could not go out at all comes first.
       say(
-        outcome.waiting > 0
-          ? onItsWayText()
-          : outcome.pending > 0
-            ? sendPendingText()
+        outcome.pending > 0
+          ? sendPendingText()
+          : outcome.left + outcome.waiting > 0
+            ? onItsWayText()
             : outcome.sent === 0
               ? t("Your contacts could not be reached. Their connections may have expired.")
               : t("Your partners have been notified. Thanks for taking care of them."),
