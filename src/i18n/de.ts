@@ -325,7 +325,7 @@ export const de: Record<string, string> = {
   Tear: "Zerreißen",
   "Split a card in half, like a cloakroom stub: one side each.": "Reiß die Karte durch wie eine Garderobenmarke. Jede*r bekommt eine Hälfte.",
   Keep: "Behalten",
-  "Hang onto your half.": "Heb deine Hälfte auf.",
+  "Keep your half.": "Heb deine Hälfte auf.",
   "Scan it in the app, whenever you're ready.": "Scann sie in der App, wann es dir passt.",
   Pair: "Koppeln",
   "Tap the reader with your wristband, then the other person taps theirs right after. A blinking light confirms you're connected.":

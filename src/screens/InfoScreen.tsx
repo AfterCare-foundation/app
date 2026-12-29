@@ -42,7 +42,7 @@ const connected = (extra: string): Step => ({
 const STEPS: Record<UseCase, Step[]> = {
   club: [
     { title: "Tear", desc: "Split a card in half, like a cloakroom stub: one side each." },
-    { title: "Keep", desc: "Hang onto your half." },
+    { title: "Keep", desc: "Keep your half." },
     { title: "Scan", desc: "Scan it in the app, whenever you're ready." },
     connected("Your halves match up once you've both scanned."),
     NOTIFIED,
