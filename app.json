@@ -15,6 +15,7 @@
     },
     "ios": {
       "bundleIdentifier": "eu.after-care.app",
+      "associatedDomains": ["applinks:after-care.eu", "applinks:www.after-care.eu"],
       "supportsTablet": false,
       "config": {
         "usesNonExemptEncryption": false

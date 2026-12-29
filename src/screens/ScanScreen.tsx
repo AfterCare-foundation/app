@@ -40,6 +40,8 @@ import { duringSystemPrompt, systemPromptOpen } from "../systemPrompt";
 import { actionGradient, colors, fonts, radius, type } from "../theme";
 
 interface ScanScreenProps {
+  /** A code from a link that opened the app: added at once, and the camera stays off. */
+  code?: string;
   onBack: () => void;
   /** `typed`: the code was entered by hand, not scanned. */
   onSubscribed: (card: CardRecord, alreadyKnown: boolean, typed: boolean) => void;
@@ -104,28 +106,35 @@ function CentredScreen({ title, onBack, buttons, children }: { title: string; on
   );
 }
 
-export function ScanScreen({ onBack, onSubscribed }: ScanScreenProps) {
+export function ScanScreen({ code, onBack, onSubscribed }: ScanScreenProps) {
   const [entering, setEntering] = useState(false);
+  // Used once: back from the enter view, the camera starts as usual.
+  const codeRef = useRef(code);
+  const onEnter = () => {
+    codeRef.current = undefined;
+    setEntering(true);
+  };
   /** Codes added or refused on this visit; kept here so a look at the enter view does not lose them. */
   const settled = useRef(new Map<string, Settled>()).current;
   return entering ? (
     <EnterCode onClose={onBack} onScan={() => setEntering(false)} onSubscribed={onSubscribed} />
   ) : (
-    <Scanner settled={settled} onClose={onBack} onEnter={() => setEntering(true)} onSubscribed={onSubscribed} />
+    <Scanner code={codeRef.current} settled={settled} onClose={onBack} onEnter={onEnter} onSubscribed={onSubscribed} />
   );
 }
 
 interface ScannerProps {
+  code?: string;
   settled: Map<string, Settled>;
   onClose: () => void;
   onEnter: () => void;
   onSubscribed: ScanScreenProps["onSubscribed"];
 }
 
-function Scanner({ settled, onClose, onEnter, onSubscribed }: ScannerProps) {
+function Scanner({ code: linkCode, settled, onClose, onEnter, onSubscribed }: ScannerProps) {
   const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();
-  const [phase, setPhase] = useState<Phase>("starting");
+  const [phase, setPhase] = useState<Phase>(linkCode ? "taken" : "starting");
   /** The camera view is on the screen. */
   const [picture, setPicture] = useState(false);
   /** Counts up for every new camera view, which also restarts the idle minute. */
@@ -138,8 +147,8 @@ function Scanner({ settled, onClose, onEnter, onSubscribed }: ScannerProps) {
   const [failure, setFailure] = useState<{ text: string; retry: boolean } | null>(null);
   const phaseRef = useRef<Phase>(phase);
   phaseRef.current = phase;
-  const askedRef = useRef(false);
-  const codeRef = useRef<string | null>(null);
+  const askedRef = useRef(linkCode !== undefined);
+  const codeRef = useRef<string | null>(linkCode ?? null);
   const hintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const blocked = permission?.granted === false && !permission.canAskAgain;
@@ -206,6 +215,14 @@ function Scanner({ settled, onClose, onEnter, onSubscribed }: ScannerProps) {
     },
     [onSubscribed, settled],
   );
+
+  const sentRef = useRef(false);
+  useEffect(() => {
+    if (linkCode !== undefined && !sentRef.current) {
+      sentRef.current = true;
+      void submit(linkCode);
+    }
+  }, [linkCode, submit]);
 
   const showHint = useCallback((text: string) => {
     if (hintTimer.current) {
