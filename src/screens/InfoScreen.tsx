@@ -252,7 +252,7 @@ const styles = StyleSheet.create({
   toggleText: { fontFamily: fonts.regular, fontSize: 14, color: colors.textSoft },
   toggleTextActive: { fontFamily: fonts.semibold, color: colors.text },
   step: { flexDirection: "row", alignItems: "flex-start", gap: 14, padding: 18 },
-  num: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.button, alignItems: "center", justifyContent: "center" },
+  num: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.buttonOnPanel, alignItems: "center", justifyContent: "center" },
   numText: { ...type.cardTitle, fontSize: 15 },
   linkRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 16, paddingHorizontal: 18 },
   stepBody: { flex: 1, gap: 2 },
