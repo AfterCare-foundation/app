@@ -234,7 +234,7 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onSent }: Notif
           {choice !== null && contacts.length > 0 ? (
             <>
               <Text style={styles.cardMeta}>{reason}</Text>
-              <Text style={styles.cardMeta}>{t(stiValue === "mycoplasma" ? "Sources: international STI guidelines, only approximate here. More under Info." : "Sources: international STI guidelines. More under Info.")}</Text>
+              <Text style={styles.cardMeta}>{t(stiValue === "mycoplasma" ? "Sources: international STI guidelines, only approximate here (see Info)." : "Sources: international STI guidelines (see Info).")}</Text>
             </>
           ) : null}
         </Panel>
