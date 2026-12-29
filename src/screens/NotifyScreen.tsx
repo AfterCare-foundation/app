@@ -153,7 +153,7 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent 
             </Text>
           </Panel>
           {tooMany ? (
-            <Text style={styles.warning}>
+            <Text style={styles.sectionHint}>
               {t("You have more contacts than one send can reach. The most recent ones come first. Send again afterwards to reach the rest.")}
             </Text>
           ) : null}
