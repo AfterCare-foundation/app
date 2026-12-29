@@ -36,7 +36,7 @@ export function GradientButton({ label, onPress, disabled = false, busy = false,
 interface GhostButtonProps {
   label: string;
   onPress?: () => void;
-  /** Inside a panel: a lighter fill, so it still reads as a button. */
+  /** Inside a panel: a little smaller, with corners that follow the panel's. */
   onPanel?: boolean;
   /** Only as wide as its words. For the camera, where a wide button would cover the picture. */
   compact?: boolean;
@@ -118,7 +118,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  ghostOnPanel: { minHeight: 50, borderRadius: radius.buttonSmall, backgroundColor: colors.buttonOnPanel },
+  ghostOnPanel: { minHeight: 50, borderRadius: radius.buttonSmall },
   ghostCompact: { alignSelf: "center", minHeight: 48, borderRadius: radius.buttonSmall },
   ghostLabel: { color: colors.text, fontFamily: fonts.semibold, fontSize: 15, textAlign: "center" },
   rowWrap: { borderRadius: radius.panel },
@@ -135,6 +135,6 @@ const styles = StyleSheet.create({
   rowPlain: { backgroundColor: colors.button },
   rowText: { flex: 1 },
   rowTitle: { color: "#fff", fontFamily: fonts.semibold, fontSize: 18, lineHeight: 25, letterSpacing: -0.3 },
-  rowSubtitle: { color: colors.textMuted, fontFamily: fonts.regular, fontSize: 13, lineHeight: 19 },
+  rowSubtitle: { color: colors.textSoft, fontFamily: fonts.regular, fontSize: 13, lineHeight: 19 },
   rowSubtitleOnGradient: { color: "#fff" },
 });
