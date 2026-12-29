@@ -255,7 +255,7 @@ export const de: Record<string, string> = {
   "Open Settings": "Einstellungen öffnen",
   "Turn on camera": "Kamera einschalten",
   "Scan more": "Weitere scannen",
-  "Point at the next code.": "Richte die Kamera auf den nächsten Code.",
+  "Point at the next code.": "Jetzt den nächsten Code.",
   "{n} codes scanned": "{n} Codes gescannt",
   "You can throw the scanned cards away.": "Die gescannten Karten kannst du wegwerfen.",
   "Code scanned": "Code gescannt",
