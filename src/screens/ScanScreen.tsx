@@ -138,7 +138,7 @@ function Scanner({ settled, onClose, onEnter, onSubscribed }: ScannerProps) {
   const [hint, setHint] = useState<string | null>(null);
   /** After "Scan more": the camera stays on from code to code. */
   const [several, setSeveral] = useState(false);
-  /** New codes on this visit. */
+  /** New codes on this visit. Never shown: the app does not count partners for anyone. */
   const [added, setAdded] = useState(0);
   /** A code is on its way to the server while the camera stays on. */
   const [adding, setAdding] = useState(false);
@@ -386,7 +386,7 @@ function Scanner({ settled, onClose, onEnter, onSubscribed }: ScannerProps) {
             <View style={styles.badge}>
               <CheckIcon size={36} color={colors.bg} strokeWidth={2.6} />
             </View>
-            <Text style={styles.big}>{many ? t("{n} codes scanned", { n: added }) : done}</Text>
+            <Text style={styles.big}>{many ? t("Codes scanned") : done}</Text>
             <Text style={styles.text}>
               {many ? t("You can throw the scanned cards away.") : t("If it was a card, you can throw it away.")}
             </Text>
@@ -435,7 +435,7 @@ function Scanner({ settled, onClose, onEnter, onSubscribed }: ScannerProps) {
                 {waiting || adding
                   ? t("Adding the code…")
                   : fresh !== null
-                    ? `✓ ${many ? t("{n} codes scanned", { n: added }) : t("Code scanned")}`
+                    ? `✓ ${t("Code scanned")}`
                     : (hint ?? (several ? t("Point at the next code.") : t("Point at the code on a card or phone.")))}
               </Text>
               <Text style={styles.hint}>{t("No photo or video is saved.")}</Text>
