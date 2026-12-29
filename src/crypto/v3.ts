@@ -130,16 +130,17 @@ export function encryptMessageWithNonceForTesting(
   date: string,
   messageId: Uint8Array,
   nonce: Uint8Array,
+  by?: string,
 ): string {
   assertLength(key, KEY_BYTES, "msg_key");
   assertLength(messageId, MESSAGE_ID_BYTES, "message id");
   assertLength(nonce, NONCE_BYTES, "nonce");
-  return encryptAlertWithKey(key, sti, date, messageId, nonce);
+  return encryptAlertWithKey(key, sti, date, messageId, nonce, by);
 }
 
-/** An alert payload for one partner, with a fresh message id and nonce. `date` is the UTC send date. */
-export function encryptMessage(key: Uint8Array, sti: readonly string[], date: string): string {
-  return encryptMessageWithNonceForTesting(key, sti, date, randomMessageId(), randomNonce());
+/** An alert payload for one partner, with a fresh message id and nonce. `date` is the UTC send date, `by` see `AlertPayload`. */
+export function encryptMessage(key: Uint8Array, sti: readonly string[], date: string, by?: string): string {
+  return encryptMessageWithNonceForTesting(key, sti, date, randomMessageId(), randomNonce(), by);
 }
 
 /** Opens a payload with this card's msg_key. Throws for anything that is not a padded v2 message. */

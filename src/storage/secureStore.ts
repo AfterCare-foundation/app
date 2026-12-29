@@ -172,6 +172,12 @@ export interface AlertRecord {
   /** Card that decrypted it, or null when no local token fits. */
   etHash: string | null;
   sti: string | null;
+  /**
+   * Set on an alert that waited with the card: the latest the contact can have been, by the sender's
+   * own scan, or null when that is too long ago for prevention. This phone may have scanned the card
+   * much later, so its own scan says little. Absent on other alerts. Never shown.
+   */
+  contactBy?: string | null;
   /** Set when the user taps the card's button. Local only. */
   acknowledgedAt: string | null;
   /** The retest reminder with this many days has been dismissed (see advice.ts `retestDue`). */

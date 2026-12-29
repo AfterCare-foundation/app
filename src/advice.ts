@@ -129,6 +129,15 @@ export function pepLine(sti: string, scannedAt: string | null, now: number = Dat
     : t("It may not be too late for preventive treatment (PEP). Contact a clinic or emergency department today.");
 }
 
+/** The end of a UTC day (YYYY-MM-DD). */
+export const endOfDay = (day: string): number => new Date(`${day}T00:00:00Z`).getTime() + DAY_MS;
+
+/** Whether PEP or a vaccine can still help, for a contact that was at the latest at `contactBy`. */
+export function preventionPossible(sti: string, contactBy: number, now: number): boolean {
+  const hours = adviceFor(sti)?.deadlineHours ?? null;
+  return hours !== null && now - contactBy <= hours * HOUR_MS;
+}
+
 /**
  * Short advice lines for a decrypted alert. The contact is taken to be on the day the card was
  * saved. A contact is never after the save, so the save time is the latest it can have been, and

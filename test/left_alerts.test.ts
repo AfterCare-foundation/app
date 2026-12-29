@@ -19,6 +19,7 @@ import {
   type NotifyHooks,
   type PushInfo,
 } from "../src/matching";
+import { pepLine } from "../src/advice";
 import { DAY_MS } from "../src/senderLimit";
 import {
   getCard,
@@ -28,6 +29,7 @@ import {
   listPendingSends,
   loadSenderLog,
   setStoreBackendForTesting,
+  updateCard,
 } from "../src/storage/secureStore";
 import { matchingServer, memoryStore, reset, setup, type FakeServer, type MatchingServer, type MemoryStore } from "./support";
 
@@ -113,15 +115,60 @@ test("the delay is not always the same", async () => {
   assert.ok(dues.size > 1);
 });
 
-for (const sti of ["hiv", "mpox"]) {
-  test(`${sti} shows at once, because prevention only helps for a short time`, async () => {
-    const token = await reported(sti, "gonorrhoea");
-    as(b);
-    await scanCard(connectUrl(token), push, T0 + DAY_MS);
-    assert.deepEqual((await listAlerts()).map((x) => x.sti), [sti]);
-    assert.equal((await listHeldAlerts()).length, 1, "the other one still waits");
+/** A saved the card at `saved`, reports at `tap`; B scans at `scan`. Returns what B sees at the scan. */
+async function lateScan(sti: string, tap: number, scan: number): Promise<{ token: Uint8Array; atOnce: boolean }> {
+  const token = randomToken();
+  as(a);
+  const card = await scanCard(connectUrl(token), push, T0);
+  await updateCard(card.etHash, { scannedAt: new Date(T0).toISOString() });
+  await sendAlerts([card], sti, hooks, tap);
+  as(b);
+  const mine = await scanCard(connectUrl(token), push, scan);
+  await updateCard(mine.etHash, { scannedAt: new Date(scan).toISOString() });
+  return { token, atOnce: (await listAlerts()).length === 1 };
+}
+
+// T0 is 10:00 UTC. The day A saved the card counts to its end, so the window closes 72 hours (or 14
+// days) after the following midnight.
+const HOUR = 3600_000;
+const MIDNIGHT = T0 + 14 * HOUR;
+for (const [sti, hours] of [["hiv", 72], ["mpox", 14 * 24]] as const) {
+  test(`${sti}: at once while prevention can still help, with the line about it`, async () => {
+    const scan = MIDNIGHT + (hours - 1) * HOUR;
+    const { atOnce } = await lateScan(sti, T0 + HOUR, scan);
+    assert.equal(atOnce, true);
+    const [alert] = await listAlerts();
+    assert.ok(new Date(alert!.contactBy!).getTime() <= MIDNIGHT);
+    assert.notEqual(pepLine(sti, alert!.contactBy!, scan), null);
+  });
+
+  test(`${sti}: the usual delay when the window closed before the scan, and no such line`, async () => {
+    const scan = MIDNIGHT + (hours + 1) * HOUR;
+    const { atOnce } = await lateScan(sti, T0 + HOUR, scan);
+    assert.equal(atOnce, false);
+    const due = new Date((await listHeldAlerts())[0]!.dueAt).getTime();
+    assert.ok(due >= scan + HOLD_MIN_MS - 1000);
+    const { received } = await pullInbox(due);
+    assert.equal(pepLine(sti, received[0]!.contactBy!, due), null, "although this phone scanned only hours ago");
+  });
+
+  test(`${sti}: a contact already too old when reported gets the delay, and the alert carries no day`, async () => {
+    const tap = MIDNIGHT + (hours + 1) * HOUR;
+    const { token, atOnce } = await lateScan(sti, tap, tap + HOUR);
+    assert.equal(atOnce, false);
+    const sentBody = (server.bodies.get(LEAVE) as { payload: string }[])[0]!;
+    assert.equal(decryptMessage(msgKey(token), sentBody.payload).by, undefined);
+    const { received } = await pullInbox(tap + 2 * DAY_MS);
+    assert.equal(received[0]!.contactBy, null);
   });
 }
+
+test("other infections never carry the day, and wait even when recent", async () => {
+  const { token, atOnce } = await lateScan("gonorrhoea", T0 + HOUR, T0 + 2 * HOUR);
+  assert.equal(atOnce, false);
+  const sentBody = (server.bodies.get(LEAVE) as { payload: string }[])[0]!;
+  assert.equal(decryptMessage(msgKey(token), sentBody.payload).by, undefined);
+});
 
 test("two infections from one card share one delay", async () => {
   const token = await reported("chlamydia", "gonorrhoea");

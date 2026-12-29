@@ -28,8 +28,8 @@ import {
   type V3JoinResponse,
   type V3Message,
 } from "./api/client";
-import { etHash, parseConnectInput, type Platform } from "./crypto/contract";
-import { adviceFor } from "./advice";
+import { etHash, parseConnectInput, type AlertPayload, type Platform } from "./crypto/contract";
+import { endOfDay, preventionPossible } from "./advice";
 import { randomCredential, randomDelayMs, randomUuid } from "./crypto/random";
 import { DAY_MS, SenderLimitError, checkSend, daysUntilMonthSlot } from "./senderLimit";
 import { decryptMessage, encryptMessage, makeBox, matchKey, msgKey, openBox, pickupSecret, routeId } from "./crypto/v3";
@@ -340,8 +340,13 @@ async function finishJoin(card: CardRecord, answer: V3JoinResponse, proof: V3Car
 export const HOLD_MIN_MS = 2 * 60 * 60 * 1000;
 export const HOLD_MAX_MS = DAY_MS;
 
-/** Prevention only helps for a short time (HIV: PEP, mpox: vaccine), so these are never held back. */
-const urgent = (sti: string): boolean => (adviceFor(sti)?.deadlineHours ?? null) !== null;
+/**
+ * Prevention only helps for a short time (HIV: PEP, 72 hours; mpox: vaccine, 14 days), so an alert is
+ * not held back while that time runs. It counts from the day the sender saved the card (`by`), which
+ * is the latest the contact can have been; an alert without that day was too late already when sent.
+ */
+const urgent = (payload: AlertPayload, now: number): boolean =>
+  payload.by !== undefined && payload.sti.some((sti) => preventionPossible(sti, endOfDay(payload.by!), now));
 
 /** Stores the alerts of one card, still locked. What the card's key does not open is junk and is left out. */
 async function holdAlerts(card: CardRecord, alerts: readonly string[], now: number): Promise<void> {
@@ -352,13 +357,13 @@ async function holdAlerts(card: CardRecord, alerts: readonly string[], now: numb
     if (known.has(enc)) {
       continue; // the same join was answered twice
     }
-    let stis: readonly string[];
+    let payload: AlertPayload;
     try {
-      stis = decryptMessage(msgKey(cardToken(card)), enc).sti;
+      payload = decryptMessage(msgKey(cardToken(card)), enc);
     } catch {
       continue;
     }
-    await saveHeldAlert({ etHash: card.etHash, enc, dueAt: isoOf(stis.some(urgent) ? now : later) });
+    await saveHeldAlert({ etHash: card.etHash, enc, dueAt: isoOf(urgent(payload, now) ? now : later) });
   }
 }
 
@@ -373,7 +378,7 @@ async function showHeldNow(now: number): Promise<AlertRecord[]> {
     if (card !== null) {
       const key = msgKey(cardToken(card));
       const message = { id: held.id, inbox_id: "", enc: held.enc };
-      const { saved } = await saveMessages([message], [{ card, open: (enc) => decryptMessage(key, enc) }], now, held.dueAt);
+      const { saved } = await saveMessages([message], [{ card, open: (enc) => decryptMessage(key, enc) }], now, held.dueAt, true);
       shown.push(...saved);
     }
     await removeHeldAlert(held.id);
@@ -779,12 +784,15 @@ async function sendAlertsNow(
     if (have.has(card.etHash)) {
       continue;
     }
+    // Only a partner who may scan much later needs the day, and only while prevention is possible.
+    const saved = utcDay(new Date(card.scannedAt).getTime());
+    const by = card.pairing === "waiting" && preventionPossible(sti, endOfDay(saved), now) ? saved : undefined;
     await savePendingSend({
       id: randomUuid(),
       groupId: group.id,
       etHash: card.etHash,
       createdAt: isoOf(now),
-      payload: encryptMessage(msgKey(cardToken(card)), [sti], sentOn),
+      payload: encryptMessage(msgKey(cardToken(card)), [sti], sentOn, by),
     });
   }
   const items = (await listPendingSends()).filter((x) => x.groupId === group.id);

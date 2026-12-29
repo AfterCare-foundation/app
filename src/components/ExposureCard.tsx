@@ -86,7 +86,7 @@ interface ExposureCardProps {
   alert: AlertRecord;
   /** "OK": mark the alert as seen. */
   onDone: () => void;
-  /** When this phone saved the card the alert came through, or null when unknown. */
+  /** The latest the contact can have been, for the prevention line only; null when unknown or too long ago. */
   contactAt?: string | null;
   /** "I've been tested recently": opens the test date form, once per alert. Omitted where it makes no sense. */
   onTested?: () => void;
