@@ -163,8 +163,8 @@ export const de: Record<string, string> = {
   "More…": "Mehr…",
   "When were you last {negative}?": "Wann warst du zuletzt {negative}?",
   negative: "negativ",
-  "Date of your last negative test for {sti}, as saved on this phone. Change it if it is wrong.":
-    "Datum deines letzten negativen Tests auf {sti}, wie auf diesem Handy gespeichert. Ändere es, wenn es nicht stimmt.",
+  "Your last negative test for {sti}, as saved on this phone. Change it if it is wrong.":
+    "Dein letzter negativer Test auf {sti}, wie hier gespeichert. Ändere ihn, wenn er nicht stimmt.",
   "Date of your last negative test for {sti}. It helps to work out who to notify.":
     "Datum deines letzten negativen Tests auf {sti}. Es hilft dabei, zu bestimmen, wer benachrichtigt wird.",
   "Date of your last negative test, as saved on this phone. Change it if it is wrong.":
@@ -176,15 +176,16 @@ export const de: Record<string, string> = {
   "Pick the infection first": "Wähle zuerst die Infektion",
   "No contacts to notify": "Keine Kontakte zu benachrichtigen",
   "Contacts since {date}": "Kontakte seit {date}",
-  "Contacts since {date} will be notified": "Kontakte seit {date} werden benachrichtigt",
+  "Contacts since {date} will be notified":
+    "Geht an Kontakte seit {date}",
   "A test can miss an infection from the {window} days before it, so those contacts are included. Your negative test rules out anyone earlier.":
-    "Ein Test kann eine Infektion aus den {window} Tagen davor übersehen, daher zählen diese Kontakte mit. Alle früheren schließt dein negativer Test aus.",
+    "Ein Test kann eine Infektion aus den {window} Tagen davor übersehen, daher zählen diese Kontakte mit. Frühere schließt dein Test aus.",
   "A test can miss an infection from the {window} days before it. Adding those goes past the usual {days} days, so we use the usual period.":
-    "Ein Test kann eine Infektion aus den {window} Tagen davor übersehen. Mit ihnen wären es mehr als die üblichen {days} Tage, daher gilt der übliche Zeitraum.",
+    "Ein Test kann eine Infektion aus den {window} Tagen davor übersehen. Mit ihnen wären es mehr als die üblichen {days} Tage, daher gelten diese.",
   "A test can miss an infection from the {window} days before it. Adding those goes further back than we can reach, so we use all {days} days.":
     "Ein Test kann eine Infektion aus den {window} Tagen davor übersehen. Mit ihnen ginge es weiter zurück, als wir können, daher gelten alle {days} Tage.",
-  "We have no reliable figure for how long this infection can be missed by a test, so your negative test rules nobody out. We go back the usual {days} days.":
-    "Wir haben keine verlässliche Angabe, wie lange ein Test diese Infektion übersehen kann. Dein negativer Test schließt deshalb niemanden aus. Wir gehen die üblichen {days} Tage zurück.",
+  "We don't know how long a test can miss this infection, so your negative test rules nobody out. We go back the usual {days} days.":
+    "Wir wissen nicht, wie lange ein Test diese Infektion übersehen kann. Dein negativer Test schließt daher niemanden aus. Es gelten die üblichen {days} Tage.",
   "Sources: {source}.":
     "Quellen: {source}.",
   "No test date, so we go back as far as we can reach: {days} days.":
@@ -195,8 +196,9 @@ export const de: Record<string, string> = {
   "British and European syphilis guidelines":
     "Britische und europäische Syphilis-Leitlinien",
   "WIR sexual health centre, Bochum":
-    "WIR, Zentrum für sexuelle Gesundheit, Bochum",
-  "German and European STI guidelines": "Deutsche und europäische STI-Leitlinien",
+    "WIR Bochum (sexuelle Gesundheit)",
+  "German and European STI guidelines":
+    "deutsche und europäische STI-Leitlinien",
   "German and European STI guidelines (approximate for this infection)":
     "Deutsche und europäische STI-Leitlinien (für diese Infektion nur ungefähre Angaben)",
   "Is this date right?": "Stimmt dieses Datum?",

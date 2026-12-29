@@ -125,7 +125,7 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onSent }: Notif
           ? t("A test can miss an infection from the {window} days before it. Adding those goes further back than we can reach, so we use all {days} days.", { window: basis.window, days: basis.days })
           : t("A test can miss an infection from the {window} days before it. Adding those goes past the usual {days} days, so we use the usual period.", { window: basis.window, days: basis.days })
         : basis.basis === "no-window"
-          ? t("We have no reliable figure for how long this infection can be missed by a test, so your negative test rules nobody out. We go back the usual {days} days.", { days: basis.days })
+          ? t("We don't know how long a test can miss this infection, so your negative test rules nobody out. We go back the usual {days} days.", { days: basis.days })
           : basis.capped
             ? t("No test date, so we go back as far as we can reach: {days} days.", { days: basis.days })
             : t("No test date, so we go back the usual {days} days.", { days: basis.days });
@@ -202,7 +202,7 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onSent }: Notif
           {chosenName
             ? rich(
                 storedMs !== null
-                  ? "Date of your last negative test for {sti}, as saved on this phone. Change it if it is wrong."
+                  ? "Your last negative test for {sti}, as saved on this phone. Change it if it is wrong."
                   : "Date of your last negative test for {sti}. It helps to work out who to notify.",
                 { sti: <Text style={styles.underline}>{chosenName}</Text> },
               )
@@ -258,7 +258,6 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onSent }: Notif
         <GradientButton
           label={t("Notify Partners")}
           colors={gradients.primary}
-          style={styles.spaced}
           busy={busy}
           disabled={choice === null || contacts.length === 0}
           onPress={() => {
