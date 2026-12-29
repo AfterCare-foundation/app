@@ -29,11 +29,11 @@ function Sti({ named }: { named: string | null }) {
  * The alert sentence, as nested text so the infection can be underlined. Disease names start
  * with a capital; the generic type reads "an STI" and is not underlined.
  */
-export function ReportedText({ sti }: { sti: string }) {
+export function ReportedText({ sti, urgent = false }: { sti: string; /** The PEP or vaccine line follows: it says to go today. */ urgent?: boolean }) {
   const named = findSti(sti) ? stiLabel(sti) : null;
   return (
     <>
-      {rich("Someone you connected with has reported {sti}. Get tested when you can.", { sti: <Sti named={named} /> })}
+      {rich(urgent ? "Someone you connected with has reported {sti}." : "Someone you connected with has reported {sti}. Get tested when you can.", { sti: <Sti named={named} /> })}
     </>
   );
 }
@@ -111,7 +111,7 @@ export function ExposureCard({ alert, onDone, contactAt = null, onTested }: Expo
   // Worked out when the alert is shown, so the deadline reflects the time that has passed.
   const pep = alert.sti && !okay ? pepLine(alert.sti, contactAt) : null;
   // The line breaks in these texts were made for a centred card; here the words run on.
-  const headline = (recent ? t("No action needed for now") : okay ? t("No action needed") : alert.retestOf ? t("Time to get\ntested again") : t("You may have been\nexposed to an STI")).replace("\n", " ");
+  const headline = (recent ? t("No action for now") : okay ? t("No action needed") : alert.retestOf ? t("Time to get\ntested again") : t("You may have been\nexposed to an STI")).replace("\n", " ");
   const short = useShortScreen();
   return (
     <View style={styles.card}>
@@ -127,7 +127,7 @@ export function ExposureCard({ alert, onDone, contactAt = null, onTested }: Expo
           ) : alert.retestOf ? (
             <RetestText sti={alert.sti} />
           ) : (
-            <ReportedText sti={alert.sti} />
+            <ReportedText sti={alert.sti} urgent={pep !== null} />
           )
         ) : (
           alert.alert
