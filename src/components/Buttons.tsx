@@ -38,16 +38,18 @@ interface GhostButtonProps {
   onPress?: () => void;
   /** Inside a panel: a lighter fill, so it still reads as a button. */
   onPanel?: boolean;
+  /** Only as wide as its words. For the camera, where a wide button would cover the picture. */
+  compact?: boolean;
   style?: ViewStyle;
 }
 
-/** The second action. No outline and only as wide as its words, so the gradient button stays the main one. */
-export function GhostButton({ label, onPress, onPanel = false, style }: GhostButtonProps) {
+/** The second action: as wide as the main one, but without its light, so it stays quiet. */
+export function GhostButton({ label, onPress, onPanel = false, compact = false, style }: GhostButtonProps) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      style={({ pressed }) => [styles.ghost, onPanel && styles.ghostOnPanel, pressed && styles.pressed, style]}
+      style={({ pressed }) => [styles.ghost, onPanel && styles.ghostOnPanel, compact && styles.ghostCompact, pressed && styles.pressed, style]}
     >
       <Text style={styles.ghostLabel}>{label}</Text>
     </Pressable>
@@ -107,16 +109,17 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.86, transform: [{ scale: 0.98 }] },
   disabled: { opacity: 0.5 },
   ghost: {
-    alignSelf: "center",
-    minHeight: 48,
-    borderRadius: radius.buttonSmall,
+    alignSelf: "stretch",
+    minHeight: 56,
+    borderRadius: radius.button,
     backgroundColor: colors.button,
     paddingVertical: 11,
     paddingHorizontal: 26,
     alignItems: "center",
     justifyContent: "center",
   },
-  ghostOnPanel: { backgroundColor: colors.buttonOnPanel },
+  ghostOnPanel: { minHeight: 50, borderRadius: radius.buttonSmall, backgroundColor: colors.buttonOnPanel },
+  ghostCompact: { alignSelf: "center", minHeight: 48, borderRadius: radius.buttonSmall },
   ghostLabel: { color: colors.text, fontFamily: fonts.semibold, fontSize: 15, textAlign: "center" },
   rowWrap: { borderRadius: radius.panel },
   row: {
