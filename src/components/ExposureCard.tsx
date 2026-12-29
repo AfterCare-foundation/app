@@ -227,7 +227,7 @@ const styles = StyleSheet.create({
   prevention: { ...type.slideDesc, color: colors.text },
   finder: { padding: 20, gap: 8 },
   calm: { ...type.slideDesc },
-  lastTest: { ...type.cardDesc, color: colors.textSoft, textAlign: "center" },
+  lastTest: { ...type.cardDesc, color: colors.textSoft },
   calmLead: { fontFamily: fonts.semibold, color: colors.text },
   stiName: {
     textDecorationLine: "underline",
