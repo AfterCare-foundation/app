@@ -53,7 +53,7 @@ export function GenerateScreen({ onBack, onGenerated }: GenerateScreenProps) {
 
   return (
     <View style={styles.flex}>
-      <SubHeader title={t("Create a code")} onBack={onBack} />
+      <SubHeader title={t("Show a code")} onBack={onBack} />
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.qrBox}>
           {url ? (
@@ -68,6 +68,10 @@ export function GenerateScreen({ onBack, onGenerated }: GenerateScreenProps) {
         <Text style={styles.hint}>
           {t("Ask the other person to scan this code, or share the link with them. Once they connect, either of you can notify the other.")}
         </Text>
+
+        {url ? (
+          <Text style={styles.hint}>{t("Lay your phone flat, so the other camera only sees the code.")}</Text>
+        ) : null}
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
 

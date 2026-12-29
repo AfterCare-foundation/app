@@ -214,6 +214,13 @@ export default function App() {
   // Notifications switched off for AfterCare: checked on open, on coming to the front, and after a scan.
   const [pushBlocked, setPushBlocked] = useState(false);
   const checkPush = useCallback(() => void pushIsBlocked().then(setPushBlocked), []);
+  // The scanner starts the camera as it opens, so it must not open by itself after unlocking.
+  useEffect(() => {
+    if (lock.locked) {
+      setRoute((now) => (now.name === "scan" ? { name: "home" } : now));
+    }
+  }, [lock.locked]);
+
   // No phone code or biometrics: the app cannot lock itself. Warn, but do not block.
   const noPasscode = lock.noPasscode && cards.length + alerts.length + sent.length + tests.length > 0;
   useEffect(() => {
@@ -373,14 +380,11 @@ export default function App() {
     async (card: CardRecord, alreadyKnown: boolean, typed: boolean) => {
       await reload();
       checkPush();
+      if (!typed) {
+        return; // the scan screen stays, with the result and "Scan another"
+      }
       setRoute({ name: "home" });
-      say(
-        alreadyKnown
-          ? t("You already have this code.")
-          : typed
-            ? t("Code added.")
-            : t("Card scanned. You can now safely discard it."),
-      );
+      say(alreadyKnown ? t("You already have this code.") : t("Code added."));
     },
     [reload, say, checkPush],
   );

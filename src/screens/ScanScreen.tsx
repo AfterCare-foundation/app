@@ -1,16 +1,22 @@
-// Scan the card QR, or paste the connect URL. The paste field exists so two
-// simulators can share one token; the iOS simulator has no real camera.
+// Scan a code, or enter it. The enter view exists for people without a camera and for the iOS
+// simulator, which has none.
+//
+// The camera fills the screen and reads a code by itself, anywhere in the picture. People scan each
+// other's phones in the bedroom, so it starts only after a tap that says so ("Opens the camera"), the
+// screen says that nothing is saved, and it runs only while someone is aiming: it is gone, with its
+// picture, at the first code, on the enter view, after a minute, and when the app is left. No picture
+// is ever taken.
 
+import { CameraView, useCameraPermissions, type BarcodeScanningResult } from "expo-camera";
+import { LinearGradient } from "expo-linear-gradient";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  CameraView,
-  useCameraPermissions,
-  type BarcodeScanningResult,
-} from "expo-camera";
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import {
+  AccessibilityInfo,
   Animated,
+  AppState,
   Easing,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -19,15 +25,18 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { t } from "../i18n";
 import { GhostButton, GradientButton } from "../components/Buttons";
 import { SubHeader } from "../components/Chrome";
-import { Panel } from "../components/Panel";
+import { CheckIcon, TorchIcon } from "../components/Icons";
 import { V3Error } from "../api/client";
 import { describeError, subscribeToCard } from "../flows";
+import { shouldCover } from "../lockPolicy";
+import { CAMERA_IDLE_MS, HINT_MS, isAfterCareCode, judge, type Settled } from "../scanRules";
 import type { CardRecord } from "../storage/secureStore";
-import { duringSystemPrompt } from "../systemPrompt";
+import { duringSystemPrompt, systemPromptOpen } from "../systemPrompt";
 import { colors, fonts, radius, type } from "../theme";
 
 interface ScanScreenProps {
@@ -36,377 +45,504 @@ interface ScanScreenProps {
   onSubscribed: (card: CardRecord, alreadyKnown: boolean, typed: boolean) => void;
 }
 
-type AddMode = "scan" | "enter";
+/** `starting` = waiting for the camera permission; `taken` = a code was read and the camera is gone. */
+type Phase = "starting" | "live" | "off" | "taken";
 
-const MODES: readonly { id: AddMode; label: string }[] = [
-  { id: "scan", label: "Scan" },
-  { id: "enter", label: "Enter" },
-];
+/** Fades out at both ends, as on the website. */
+const BEAM = ["rgba(45, 212, 191, 0)", colors.teal, "rgba(45, 212, 191, 0)"] as const;
 
 const CORNERS = ["tl", "tr", "bl", "br"] as const;
 
-// Teal corner brackets with a beam sweeping the frame, as in the website's scan step.
+/**
+ * The frame to aim with; a code is read anywhere in the picture. The line is the one from the
+ * website's scan step. It is left out when the phone is set to reduce motion.
+ */
 function ScanFrame() {
   const sweep = useRef(new Animated.Value(0)).current;
-  // The frame fills the camera view, so the beam travels whatever height that turns out to be.
-  const [height, setHeight] = useState(250);
+  const [still, setStill] = useState(false);
+  // Starts with the camera and has no pauses, so the line is there from the first moment.
   useEffect(() => {
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(sweep, {
-          toValue: 1,
-          duration: 1800,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-        Animated.delay(500),
-        Animated.timing(sweep, {
-          toValue: 0,
-          duration: 0,
-          useNativeDriver: true,
-        }),
-      ]),
-    );
+    const move = (toValue: number) =>
+      Animated.timing(sweep, { toValue, duration: 2200, easing: Easing.inOut(Easing.ease), useNativeDriver: true });
+    const loop = Animated.loop(Animated.sequence([move(1), move(0)]));
     loop.start();
+    void AccessibilityInfo.isReduceMotionEnabled().then(setStill);
     return () => loop.stop();
   }, [sweep]);
 
   return (
-    <View
-      pointerEvents="none"
-      style={styles.frame}
-      onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
-    >
+    <View style={styles.frame}>
       {CORNERS.map((c) => (
-        <Fragment key={c}>
-          <View style={[styles.corner, styles.cornerH, cornerPos[c]]} />
-          <View style={[styles.corner, styles.cornerV, cornerPos[c]]} />
-        </Fragment>
+        <View key={c} style={[styles.corner, cornerPos[c]]} />
       ))}
       <Animated.View
         style={[
           styles.beam,
           {
-            opacity: sweep.interpolate({
-              inputRange: [0, 0.05, 0.9, 1],
-              outputRange: [0, 1, 1, 0],
-            }),
-            transform: [
-              {
-                translateY: sweep.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [8, Math.max(8, height - 10)],
-                }),
-              },
-            ],
+            opacity: still ? 0 : 1,
+            transform: [{ translateY: sweep.interpolate({ inputRange: [0, 1], outputRange: [10, FRAME - 12] }) }],
           },
         ]}
-      />
+      >
+        <LinearGradient colors={BEAM} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.flex} />
+      </Animated.View>
     </View>
   );
 }
 
-const cornerPos = StyleSheet.create({
-  tl: { top: 0, left: 0 },
-  tr: { top: 0, right: 0 },
-  bl: { bottom: 0, left: 0 },
-  br: { bottom: 0, right: 0 },
-});
+/** Header, something in the middle, buttons at the bottom. Scrolls when the text is set very large. */
+function CentredScreen({ title, onBack, buttons, children }: { title: string; onBack: () => void; buttons: ReactNode; children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={styles.flex}>
+      <SubHeader title={title} onBack={onBack} />
+      <ScrollView contentContainerStyle={styles.fill} keyboardShouldPersistTaps="handled">
+        <View style={styles.centre}>{children}</View>
+        <View style={[styles.buttons, { paddingBottom: insets.bottom + 18 }]}>{buttons}</View>
+      </ScrollView>
+    </View>
+  );
+}
 
 export function ScanScreen({ onBack, onSubscribed }: ScanScreenProps) {
+  const [entering, setEntering] = useState(false);
+  /** Codes added or refused on this visit; kept here so a look at the enter view does not lose them. */
+  const settled = useRef(new Map<string, Settled>()).current;
+  return entering ? (
+    <EnterCode onClose={onBack} onScan={() => setEntering(false)} onSubscribed={onSubscribed} />
+  ) : (
+    <Scanner settled={settled} onClose={onBack} onEnter={() => setEntering(true)} onSubscribed={onSubscribed} />
+  );
+}
+
+interface ScannerProps {
+  settled: Map<string, Settled>;
+  onClose: () => void;
+  onEnter: () => void;
+  onSubscribed: ScanScreenProps["onSubscribed"];
+}
+
+function Scanner({ settled, onClose, onEnter, onSubscribed }: ScannerProps) {
+  const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();
-  const [mode, setMode] = useState<AddMode>("scan");
-  const [pasted, setPasted] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [lastScan, setLastScan] = useState<string | null>(null);
-  const lockRef = useRef(false);
-  // Codes the server answered "already in use" for: a final answer, so the camera does not send them again.
-  const refusedRef = useRef(new Set<string>());
+  const [phase, setPhase] = useState<Phase>("starting");
+  /** The camera view is on the screen. */
+  const [picture, setPicture] = useState(false);
+  /** Counts up for every new camera view, which also restarts the idle minute. */
+  const [view, setView] = useState(0);
+  const [torch, setTorch] = useState(false);
+  /** About a code in view that is not taken. */
+  const [hint, setHint] = useState<string | null>(null);
+  const [result, setResult] = useState<string | null>(null);
+  /** `retry` = the same code can be sent again without scanning it again. */
+  const [failure, setFailure] = useState<{ text: string; retry: boolean } | null>(null);
+  const phaseRef = useRef<Phase>(phase);
+  phaseRef.current = phase;
+  const askedRef = useRef(false);
+  const codeRef = useRef<string | null>(null);
+  const hintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const blocked = permission?.granted === false && !permission.canAskAgain;
+
+  const goLive = useCallback(() => {
+    codeRef.current = null;
+    setHint(null);
+    setResult(null);
+    setFailure(null);
+    setView((n) => n + 1);
+    setPicture(true);
+    setPhase("live");
+  }, []);
+
+  const turnOff = useCallback(() => {
+    setTorch(false);
+    setPicture(false);
+    setPhase("off");
+  }, []);
+
+  const start = useCallback(async () => {
+    const answer = permission?.granted ? permission : await duringSystemPrompt(requestPermission);
+    if (answer.granted) {
+      goLive();
+    } else {
+      setPhase("off");
+    }
+  }, [goLive, permission, requestPermission]);
+
+  // The camera opens with the screen: the user tapped "Scan" to get here.
+  useEffect(() => {
+    if (permission === null || askedRef.current) {
+      return;
+    }
+    askedRef.current = true;
+    if (blocked) {
+      setPhase("off");
+    } else {
+      void start();
+    }
+  }, [permission, blocked, start]);
 
   const submit = useCallback(
-    async (raw: string, typed: boolean) => {
-      if (lockRef.current) {
-        return;
-      }
-      lockRef.current = true;
-      setBusy(true);
-      setError(null);
+    async (code: string) => {
+      setFailure(null);
       try {
         const before = Date.now();
-        const card = await subscribeToCard(raw);
+        const card = await subscribeToCard(code);
         const alreadyKnown = new Date(card.scannedAt).getTime() < before - 1000;
-        onSubscribed(card, alreadyKnown, typed);
+        settled.set(code, "added");
+        const text = alreadyKnown ? t("You already have this code.") : t("Code scanned");
+        setResult(text);
+        AccessibilityInfo.announceForAccessibility(text);
+        onSubscribed(card, alreadyKnown, false);
       } catch (e) {
-        setError(describeError(e));
-        if (e instanceof V3Error && e.code === "code_in_use") {
-          refusedRef.current.add(raw.trim());
+        const inUse = e instanceof V3Error && e.code === "code_in_use";
+        if (inUse) {
+          settled.set(code, "in_use");
         }
-        // Allow another attempt after a short pause so one bad frame does
-        // not spam the server.
-        setTimeout(() => {
-          lockRef.current = false;
-        }, 1500);
-      } finally {
-        setBusy(false);
+        const text = describeError(e);
+        setFailure({ text, retry: !inUse });
+        AccessibilityInfo.announceForAccessibility(text);
       }
     },
-    [onSubscribed],
+    [onSubscribed, settled],
   );
 
-  // Sauna reader codes are short numbers; anything else (link or card token) goes to the card parser.
-  const onEnter = useCallback(async () => {
-    if (/^[\d\s-]{1,12}$/.test(pasted.trim())) {
-      setError(
-        t("Sauna codes are coming soon. For now, paste a connect link or card code."),
-      );
-      return;
+  const showHint = useCallback((text: string) => {
+    if (hintTimer.current) {
+      clearTimeout(hintTimer.current);
     }
-    if (refusedRef.current.has(pasted.trim())) {
-      setError(t("This code is already in use."));
-      return;
-    }
-    await submit(pasted, true);
-  }, [pasted, submit]);
+    hintTimer.current = setTimeout(() => setHint(null), HINT_MS);
+    setHint(text);
+  }, []);
+  useEffect(
+    () => () => {
+      if (hintTimer.current) {
+        clearTimeout(hintTimer.current);
+      }
+    },
+    [],
+  );
 
   const onBarcode = useCallback(
-    (result: BarcodeScanningResult) => {
-      if (lockRef.current || !result.data || refusedRef.current.has(result.data.trim())) {
+    ({ data }: BarcodeScanningResult) => {
+      // The camera may report a code once more before it has stopped.
+      if (!data || codeRef.current !== null || phaseRef.current !== "live") {
         return;
       }
-      setLastScan(result.data);
-      void submit(result.data, false);
+      const seen = judge(data, settled);
+      if (seen !== "take") {
+        showHint(
+          seen === "added"
+            ? t("You already have this code.")
+            : seen === "in_use"
+              ? t("This code is already in use.")
+              : t("This is not an AfterCare code."),
+        );
+        return;
+      }
+      const code = data.trim();
+      codeRef.current = code;
+      setHint(null);
+      setTorch(false);
+      setPicture(false);
+      setPhase("taken");
+      void submit(code);
     },
-    [submit],
+    [settled, showHint, submit],
   );
 
-  const cameraGranted = permission?.granted === true;
+  // The camera goes off when nothing is scanned for a while.
+  useEffect(() => {
+    if (phase !== "live") {
+      return;
+    }
+    const timer = setTimeout(turnOff, CAMERA_IDLE_MS);
+    return () => clearTimeout(timer);
+  }, [phase, view, turnOff]);
 
-  return (
-    <KeyboardAvoidingView
-      style={styles.flex}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-    >
-      <SubHeader title={t("Add a code")} onBack={onBack} />
-      <ScrollView
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-      >
-        <View style={styles.toggle} accessibilityRole="tablist">
-          {MODES.map((m) => {
-            const active = m.id === mode;
-            return (
-              <Pressable
-                key={m.id}
-                onPress={() => {
-                  setMode(m.id);
-                  setError(null);
-                }}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
-                style={[styles.toggleBtn, active && styles.toggleBtnActive]}
-              >
-                <Text
-                  style={[styles.toggleText, active && styles.toggleTextActive]}
-                >
-                  {t(m.label)}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+  // Leaving the app switches the camera off, and only a tap switches it on again. A short cover (the
+  // app switcher, the control centre) only pauses it. A system question (the first scan asks about
+  // notifications) does not count as leaving.
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "background" && phaseRef.current === "live") {
+        turnOff();
+      } else if (shouldCover(state, systemPromptOpen())) {
+        setTorch(false);
+        setPicture(false);
+      } else if (state === "active" && phaseRef.current === "live") {
+        setView((n) => n + 1);
+        setPicture(true);
+      }
+    });
+    return () => sub.remove();
+  }, [turnOff]);
 
-        {mode === "scan" ? (
+  const waiting = phase === "taken" && result === null && failure === null;
+
+  // Camera done or off: the message in the middle, the buttons in reach of the thumb.
+  if (result !== null || failure !== null || phase === "off") {
+    return (
+      <CentredScreen
+        title={t("Scan a code")}
+        onBack={onClose}
+        buttons={
           <>
-            <Text style={styles.label}>{t("Scan the code")}</Text>
-
-            <View style={styles.viewfinder}>
-              <View style={styles.camera}>
-                {cameraGranted ? (
-                  <CameraView
-                    style={StyleSheet.absoluteFill}
-                    facing="back"
-                    barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-                    onBarcodeScanned={busy ? undefined : onBarcode}
-                  />
-                ) : (
-                  <View style={styles.permission}>
-                    <Text style={styles.permissionText}>
-                      {permission === null
-                        ? t("Checking camera access…")
-                        : permission.canAskAgain
-                          ? t("Allow camera access to scan the QR on your card half.")
-                          : t("Camera access is off. Enable it in Settings, or use Enter.")}
-                    </Text>
-                    {permission?.canAskAgain !== false ? (
-                      <GhostButton
-                        label={t("Allow camera")}
-                        onPress={() => void duringSystemPrompt(requestPermission)}
-                      />
-                    ) : null}
-                  </View>
-                )}
-              </View>
-              <ScanFrame />
+            {result !== null ? (
+              <GradientButton label={t("Done")} onPress={onClose} style={styles.wide} />
+            ) : failure?.retry ? (
+              <GradientButton
+                label={t("Try again")}
+                onPress={() => {
+                  if (codeRef.current !== null) {
+                    void submit(codeRef.current);
+                  }
+                }}
+                style={styles.wide}
+              />
+            ) : failure ? null : blocked ? (
+              <GradientButton label={t("Open Settings")} onPress={() => void Linking.openSettings()} style={styles.wide} />
+            ) : (
+              <GradientButton label={t("Turn on camera")} onPress={() => void start()} style={styles.wide} />
+            )}
+            {phase === "off" ? (
+              <GhostButton label={t("Enter code instead")} onPress={onEnter} />
+            ) : (
+              <GhostButton label={t("Scan another")} onPress={() => void start()} />
+            )}
+          </>
+        }
+      >
+        {result !== null ? (
+          <>
+            <View style={styles.badge}>
+              <CheckIcon size={36} color={colors.bg} strokeWidth={2.6} />
             </View>
+            <Text style={styles.big}>{result}</Text>
+            <Text style={styles.text}>{t("If it was a card, you can throw it away.")}</Text>
           </>
         ) : (
+          <Text style={styles.text}>
+            {failure !== null
+              ? failure.text
+              : blocked
+                ? t("Camera access is off. Turn it on in Settings, or enter the code.")
+                : t("The camera is off.")}
+          </Text>
+        )}
+      </CentredScreen>
+    );
+  }
+
+  return (
+    <View style={styles.flex}>
+      {picture ? (
+        <>
+          <CameraView
+            key={view}
+            style={StyleSheet.absoluteFill}
+            facing="back"
+            enableTorch={torch}
+            barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
+            onBarcodeScanned={onBarcode}
+          />
+          {/* Only behind the clock and the title; the picture itself is not dimmed. */}
+          <LinearGradient
+            pointerEvents="none"
+            colors={["rgba(10, 10, 16, 0.75)", "rgba(10, 10, 16, 0)"]}
+            style={[styles.top, { height: insets.top + 84 }]}
+          />
+        </>
+      ) : null}
+      <SubHeader title={t("Scan a code")} onBack={onClose} />
+
+      {phase === "starting" ? null : (
+        <>
+          <View style={styles.middle}>
+            <ScanFrame />
+            <View style={[styles.words, picture && styles.onPicture]} accessibilityLiveRegion="polite">
+              <Text style={styles.lead}>
+                {waiting ? t("Adding the code…") : (hint ?? t("Point at the code on a card or phone."))}
+              </Text>
+              <Text style={styles.hint}>{t("No photo or video is saved.")}</Text>
+            </View>
+          </View>
+
+          <View style={[styles.bottom, { paddingBottom: insets.bottom + 18 }]}>
+            {waiting ? null : (
+              <>
+                <Pressable
+                  onPress={() => setTorch((on) => !on)}
+                  accessibilityRole="switch"
+                  accessibilityLabel={t("Light")}
+                  accessibilityState={{ checked: torch }}
+                  style={({ pressed }) => [styles.torch, styles.onPicture, torch && styles.torchOn, pressed && styles.pressed]}
+                >
+                  <TorchIcon size={26} color={torch ? colors.bg : colors.text} />
+                </Pressable>
+                <GhostButton label={t("Enter code instead")} onPress={onEnter} style={styles.onPicture} />
+              </>
+            )}
+          </View>
+        </>
+      )}
+    </View>
+  );
+}
+
+interface EnterCodeProps {
+  onClose: () => void;
+  onScan: () => void;
+  onSubscribed: ScanScreenProps["onSubscribed"];
+}
+
+function EnterCode({ onClose, onScan, onSubscribed }: EnterCodeProps) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const lockRef = useRef(false);
+
+  const onConnect = async () => {
+    const code = text.trim();
+    if (!code || lockRef.current) {
+      return;
+    }
+    // Sauna reader codes are short numbers; anything else (link or card token) goes to the card parser.
+    if (/^[\d\s-]{1,12}$/.test(code)) {
+      setError(t("Sauna codes are coming soon. For now, paste a connect link or card code."));
+      return;
+    }
+    if (!isAfterCareCode(code)) {
+      setError(t("This is not an AfterCare code."));
+      return;
+    }
+    lockRef.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      const before = Date.now();
+      const card = await subscribeToCard(code);
+      onSubscribed(card, new Date(card.scannedAt).getTime() < before - 1000, true);
+    } catch (e) {
+      setError(describeError(e));
+    } finally {
+      lockRef.current = false;
+      setBusy(false);
+    }
+  };
+
+  return (
+    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <CentredScreen
+        title={t("Enter a code")}
+        onBack={onClose}
+        buttons={
           <>
-            <Text style={styles.label}>{t("Enter a link or code")}</Text>
-            <TextInput
-              value={pasted}
-              onChangeText={setPasted}
-              placeholder={t("Link or code")}
-              placeholderTextColor="rgba(156, 163, 175, 0.55)"
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="url"
-              returnKeyType="go"
-              onSubmitEditing={() => void onEnter()}
-              style={styles.input}
-              accessibilityLabel={t("Link or code")}
-            />
-            <Text style={styles.hint}>
-              {t("Paste a connect link or card code. Sauna reader codes are coming soon.")}
-            </Text>
             <GradientButton
               label={t("Connect")}
               busy={busy}
-              disabled={!pasted.trim()}
-              onPress={() => void onEnter()}
+              disabled={!text.trim()}
+              onPress={() => void onConnect()}
+              style={styles.wide}
             />
+            <GhostButton label={t("Scan code instead")} onPress={onScan} />
           </>
-        )}
-
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        {lastScan && !error ? (
-          <Text style={styles.scanned}>{t("Read a code. Registering…")}</Text>
-        ) : null}
-
-        <Panel style={styles.privacy}>
-          <Text style={styles.privacyTitle}>{t("Private by design")}</Text>
-          <Text style={styles.privacyText}>
-            {t("Only a hash of the card leaves this phone. The card itself is never sent.")}
-          </Text>
-        </Panel>
-      </ScrollView>
+        }
+      >
+        <TextInput
+          value={text}
+          onChangeText={(next) => {
+            setText(next);
+            setError(null);
+          }}
+          autoFocus
+          placeholder={t("Link or code")}
+          placeholderTextColor="rgba(156, 163, 175, 0.75)"
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="url"
+          returnKeyType="go"
+          onSubmitEditing={() => void onConnect()}
+          style={[styles.input, error !== null && styles.inputError]}
+          accessibilityLabel={t("Link or code")}
+        />
+        <Text style={[styles.hint, error !== null && styles.error]} accessibilityLiveRegion="polite">
+          {error ?? t("Paste the link someone shared with you.")}
+        </Text>
+      </CentredScreen>
     </KeyboardAvoidingView>
   );
 }
 
+const FRAME = 260;
+
+const cornerPos = StyleSheet.create({
+  tl: { top: 0, left: 0, borderTopWidth: 4, borderLeftWidth: 4, borderTopLeftRadius: 20 },
+  tr: { top: 0, right: 0, borderTopWidth: 4, borderRightWidth: 4, borderTopRightRadius: 20 },
+  bl: { bottom: 0, left: 0, borderBottomWidth: 4, borderLeftWidth: 4, borderBottomLeftRadius: 20 },
+  br: { bottom: 0, right: 0, borderBottomWidth: 4, borderRightWidth: 4, borderBottomRightRadius: 20 },
+});
+
 const styles = StyleSheet.create({
-  flex: {
-    flex: 1,
-  },
-  content: {
-    paddingHorizontal: 18,
-    paddingBottom: 32,
-    gap: 14,
-  },
-  // The brackets sit on the outer edge; the camera is clipped to the box inside them.
-  viewfinder: {
-    alignSelf: "center",
-    width: "85%",
-    aspectRatio: 1,
-    padding: 14,
-  },
-  camera: {
-    flex: 1,
-    borderRadius: 12,
-    overflow: "hidden",
-    backgroundColor: "#000",
+  flex: { flex: 1 },
+  fill: { flexGrow: 1 },
+  centre: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10, paddingHorizontal: 18, paddingVertical: 14 },
+  buttons: { alignItems: "center", gap: 14, paddingHorizontal: 18 },
+  wide: { alignSelf: "stretch" },
+  badge: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    marginBottom: 8,
     alignItems: "center",
     justifyContent: "center",
-  },
-  label: { ...type.slideTitle, color: colors.text, textAlign: "center" },
-  frame: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
-  corner: {
-    position: "absolute",
     backgroundColor: colors.teal,
-    borderRadius: 2,
   },
-  cornerH: { width: 36, height: 5 },
-  cornerV: { width: 5, height: 36 },
+  big: { ...type.sectionTitle, lineHeight: 31, textAlign: "center" },
+  text: { ...type.slideDesc, color: colors.textSoft, textAlign: "center" },
+  top: { position: "absolute", top: 0, left: 0, right: 0 },
+  /** Backing for words and buttons on the camera picture, so they stay readable against white sheets. */
+  onPicture: { backgroundColor: "rgba(10, 10, 16, 0.72)" },
+  middle: { flex: 1, alignItems: "center", justifyContent: "center", gap: 24, paddingHorizontal: 18 },
+  frame: { width: FRAME, height: FRAME },
   beam: {
     position: "absolute",
-    left: 4,
-    right: 4,
+    top: 0,
+    left: 10,
+    right: 10,
     height: 2,
-    borderRadius: 999,
-    backgroundColor: colors.teal,
     shadowColor: colors.teal,
     shadowOpacity: 0.7,
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 0 },
   },
-  permission: {
-    padding: 24,
-    gap: 14,
+  corner: { position: "absolute", width: 34, height: 34, borderColor: colors.teal },
+  words: { alignItems: "center", gap: 4, borderRadius: radius.panel, paddingVertical: 10, paddingHorizontal: 18 },
+  lead: { ...type.cardTitle, textAlign: "center" },
+  hint: { color: colors.textSoft, fontFamily: fonts.regular, fontSize: 13.5, lineHeight: 20, textAlign: "center" },
+  // Always as high as the torch and one button, so the frame does not move while a code is added.
+  bottom: { minHeight: 164, alignItems: "center", justifyContent: "flex-end", gap: 20, paddingHorizontal: 18 },
+  torch: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     alignItems: "center",
+    justifyContent: "center",
   },
-  permissionText: {
-    color: colors.textSoft,
-    fontFamily: fonts.regular,
-    fontSize: 14,
-    lineHeight: 21,
-    textAlign: "center",
-  },
-  hint: {
-    color: colors.textMuted,
-    fontFamily: fonts.regular,
-    fontSize: 13,
-    textAlign: "center",
-  },
-  toggle: {
-    flexDirection: "row",
-    alignSelf: "center",
-    gap: 6,
-    padding: 4,
-    backgroundColor: "rgba(244, 244, 246, 0.05)",
-    borderWidth: 1,
-    borderColor: "rgba(244, 244, 246, 0.10)",
-    borderRadius: 999,
-  },
-  toggleBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    borderRadius: 999,
-    paddingVertical: 7,
-    paddingHorizontal: 18,
-  },
-  toggleBtnActive: { backgroundColor: "rgba(244, 244, 246, 0.18)" },
-  toggleText: {
-    fontFamily: fonts.regular,
-    fontSize: 14,
-    color: "rgba(244, 244, 246, 0.55)",
-  },
-  toggleTextActive: { color: colors.text },
+  torchOn: { backgroundColor: colors.text },
+  pressed: { opacity: 0.6 },
   input: {
+    alignSelf: "stretch",
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.borderStrong,
-    borderRadius: radius.button,
-    paddingVertical: 13,
-    paddingHorizontal: 14,
+    borderRadius: radius.panel,
+    paddingVertical: 18,
+    paddingHorizontal: 16,
     color: colors.text,
     fontFamily: fonts.regular,
-    fontSize: 14,
+    fontSize: 17,
   },
-  error: {
-    color: colors.danger,
-    fontFamily: fonts.regular,
-    fontSize: 13.5,
-    lineHeight: 20,
-    textAlign: "center",
-  },
-  scanned: {
-    color: colors.teal,
-    fontFamily: fonts.regular,
-    fontSize: 13,
-    textAlign: "center",
-  },
-  privacy: { padding: 16, gap: 4, marginTop: 6 },
-  privacyTitle: { ...type.cardTitle },
-  privacyText: { ...type.cardDesc },
+  inputError: { borderColor: colors.dangerBorder },
+  error: { color: colors.danger },
 });

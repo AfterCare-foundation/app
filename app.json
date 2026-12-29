@@ -22,7 +22,7 @@
       "infoPlist": {
         "CFBundleDevelopmentRegion": "en",
         "CFBundleLocalizations": ["en", "de"],
-        "NSCameraUsageDescription": "AfterCare uses the camera to scan the QR code on your card.",
+        "NSCameraUsageDescription": "AfterCare uses the camera only to look for a QR code. No photos or videos are recorded.",
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true,
           "NSExceptionDomains": {
@@ -54,7 +54,9 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "AfterCare uses the camera to scan the QR code on your card."
+          "cameraPermission": "AfterCare uses the camera only to look for a QR code. No photos or videos are recorded.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
         }
       ],
       "expo-secure-store",

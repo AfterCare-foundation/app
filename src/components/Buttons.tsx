@@ -182,7 +182,7 @@ const styles = StyleSheet.create({
     borderColor: "rgba(255, 255, 255, 0.4)",
   },
   tileText: { gap: 2 },
-  tileTitle: { color: "#fff", fontFamily: fonts.semibold, fontSize: 20, letterSpacing: -0.4 },
+  tileTitle: { color: "#fff", fontFamily: fonts.semibold, fontSize: 18, letterSpacing: -0.3 },
   tileSubtitle: { color: colors.textMuted, fontFamily: fonts.regular, fontSize: 12.5, lineHeight: 17 },
   tileSubtitleOnGradient: { color: "rgba(255, 255, 255, 0.85)" },
   pressable: {
@@ -236,19 +236,20 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     letterSpacing: 0.12,
   },
+  // No outline and only as wide as its words, so the gradient button stays the main one.
   ghost: {
+    alignSelf: "center",
+    minHeight: 50,
     borderRadius: radius.button,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    backgroundColor: colors.surface,
-    paddingVertical: 13,
-    paddingHorizontal: 18,
+    backgroundColor: colors.surfaceRaised,
+    paddingVertical: 12,
+    paddingHorizontal: 26,
     alignItems: "center",
     justifyContent: "center",
   },
   ghostLabel: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 15,
+    fontSize: 16,
   },
 });

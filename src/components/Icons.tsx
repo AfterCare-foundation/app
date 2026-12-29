@@ -81,6 +81,15 @@ export function CheckIcon({ size = 14, color = "#fff", strokeWidth = 2 }: IconPr
   );
 }
 
+export function TorchIcon({ size = 24, color = "#fff", strokeWidth = 1.75 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M17 3H7v3c0 2 2 2.6 2 4.6V19a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2v-8.4c0-2 2-2.6 2-4.6V3Z" />
+      <Path d="M7 6.5h10M12 12v2" />
+    </Svg>
+  );
+}
+
 export function BackIcon({ size = 20, color = "#fff", strokeWidth = 1.8 }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">

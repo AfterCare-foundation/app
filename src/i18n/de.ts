@@ -57,10 +57,9 @@ export const de: Record<string, string> = {
     "Füge den Code von der Karte hinzu, die du mitgenommen hast, damit du auf dem Laufenden bleibst.",
   "You will see it here if someone you connected with reports an STI.":
     "Hier siehst du es, wenn jemand, mit dem du Kontakt hattest, eine STI meldet.",
-  Add: "Hinzufügen",
-  "Scan or enter a code": "Code scannen oder eingeben",
-  Create: "Erstellen",
-  "Show a code to scan": "Code zum Scannen zeigen",
+  "Opens the camera": "Öffnet die Kamera",
+  "Show a code": "Code zeigen",
+  "No card needed": "Keine Karte nötig",
   "Tested positive?": "Positiv getestet?",
   "Let the people you met know. They will not learn who you are.":
     "Gib den Menschen Bescheid, die du getroffen hast. Sie erfahren nicht, wer du bist.",
@@ -227,26 +226,28 @@ export const de: Record<string, string> = {
     "Deine Benachrichtigung ist unterwegs. Wer seine Karte noch nicht gescannt hat, bekommt sie, sobald er oder sie es tut.",
 
   // Scan and create
-  "Add a code": "Code hinzufügen",
-  Scan: "Scannen",
-  Enter: "Eingeben",
-  "Scan the code": "Code scannen",
-  "Checking camera access…": "Kamerazugriff wird geprüft…",
-  "Allow camera access to scan the QR on your card half.": "Erlaube den Kamerazugriff, um den QR-Code auf deiner Kartenhälfte zu scannen.",
-  "Camera access is off. Enable it in Settings, or use Enter.":
-    "Der Kamerazugriff ist aus. Schalte ihn in den Einstellungen ein oder nutze „Eingeben“.",
-  "Allow camera": "Kamera erlauben",
-  "Enter a link or code": "Link oder Code eingeben",
+  "Scan a code": "Code scannen",
+  "Enter a code": "Code eingeben",
+  "Enter code instead": "Code eingeben",
+  "Scan code instead": "Code scannen",
+  Light: "Licht",
+  "Point at the code on a card or phone.": "Richte die Kamera auf den Code.",
+  "Adding the code…": "Code wird hinzugefügt…",
+  "This is not an AfterCare code.": "Das ist kein AfterCare-Code.",
+  "The camera is off.": "Die Kamera ist aus.",
+  "Camera access is off. Turn it on in Settings, or enter the code.":
+    "Der Kamerazugriff ist aus. Schalte ihn in den Einstellungen ein oder gib den Code ein.",
+  "Paste the link someone shared with you.": "Füge den Link ein, den jemand mit dir geteilt hat.",
+  "No photo or video is saved.": "Es wird kein Foto oder Video gespeichert.",
+  "Open Settings": "Einstellungen öffnen",
+  "Turn on camera": "Kamera einschalten",
+  "Scan another": "Neuer Scan",
+  "Code scanned": "Code gescannt",
+  "If it was a card, you can throw it away.": "Falls es eine Karte war, kannst du sie wegwerfen.",
   "Link or code": "Link oder Code",
-  "Paste a connect link or card code. Sauna reader codes are coming soon.":
-    "Füge einen Verbindungslink oder Kartencode ein. Codes von Sauna-Lesegeräten kommen bald.",
   "Sauna codes are coming soon. For now, paste a connect link or card code.":
     "Sauna-Codes kommen bald. Füge vorerst einen Verbindungslink oder Kartencode ein.",
   Connect: "Verbinden",
-  "Read a code. Registering…": "Code gelesen. Wird registriert…",
-  "Only a hash of the card leaves this phone. The card itself is never sent.":
-    "Nur ein Hash der Karte verlässt dieses Handy. Die Karte selbst wird nie gesendet.",
-  "Create a code": "Code erstellen",
   "No code yet.": "Noch kein Code.",
   "Ask the other person to scan this code, or share the link with them. Once they connect, either of you can notify the other.":
     "Bitte die andere Person, diesen Code zu scannen, oder teile den Link mit ihr. Sobald sie sich verbindet, kann jede*r von euch die andere Person benachrichtigen.",
@@ -255,7 +256,6 @@ export const de: Record<string, string> = {
     "Dieser Code bedeutet nur „diese beiden Handys haben sich getroffen“. Er enthält keinen Namen, keine Nummer und keinen Ort, und der Server sieht nur einen Hash davon.",
   "You already have this code.": "Du hast diesen Code schon.",
   "Code added.": "Code hinzugefügt.",
-  "Card scanned. You can now safely discard it.": "Karte gescannt. Du kannst sie jetzt bedenkenlos wegwerfen.",
   "New alert: {sti}.": "Neue Meldung: {sti}.",
   "New alert. No card on this phone could open the details.":
     "Neue Meldung. Keine Karte auf diesem Handy konnte die Details öffnen.",
@@ -336,8 +336,8 @@ export const de: Record<string, string> = {
   Generate: "Erzeugen",
   "Generate your personal QR code in the app. No card needed.": "Erzeuge deinen persönlichen QR-Code in der App. Keine Karte nötig.",
   Show: "Zeigen",
-  "Show your QR to the other person. They scan it with their phone camera.":
-    "Zeige der anderen Person deinen QR-Code. Sie scannt ihn mit der Handykamera.",
+  "Show your QR to the other person. They scan it in their app.":
+    "Zeige der anderen Person deinen QR-Code. Sie scannt ihn in ihrer App.",
   "On your phone": "Auf deinem Handy",
   "Your codes, contacts, alerts and test dates stay on this phone.": "Deine Codes, Kontakte, Meldungen und Testdaten bleiben auf diesem Handy.",
   "On our server": "Auf unserem Server",

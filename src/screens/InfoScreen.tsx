@@ -63,7 +63,7 @@ const STEPS: Record<UseCase, Step[]> = {
   ],
   home: [
     { title: "Generate", desc: "Generate your personal QR code in the app. No card needed." },
-    { title: "Show", desc: "Show your QR to the other person. They scan it with their phone camera." },
+    { title: "Show", desc: "Show your QR to the other person. They scan it in their app." },
     connected("Once the other person scans, the connection is established."),
     NOTIFIED,
     TREATED,
