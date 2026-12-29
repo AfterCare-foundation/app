@@ -1,4 +1,4 @@
-// A box of tinted glass: the background shines through, blue-green on the left and violet on the right.
+// A box of grey glass, with a little of the violet light on the right.
 
 import { LinearGradient } from "expo-linear-gradient";
 import type { ReactNode } from "react";

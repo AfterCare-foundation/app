@@ -366,7 +366,7 @@ function Scanner({ code: linkCode, settled, onClose, onEnter, onSubscribed }: Sc
           {/* Only behind the clock and the title; the picture itself is not dimmed. */}
           <LinearGradient
             pointerEvents="none"
-            colors={["rgba(14, 11, 28, 0.86)", "rgba(14, 11, 28, 0.66)", "rgba(14, 11, 28, 0)"]}
+            colors={["rgba(14, 13, 18, 0.86)", "rgba(14, 13, 18, 0.66)", "rgba(14, 13, 18, 0)"]}
             locations={[0, 0.6, 1]}
             style={[styles.top, { height: insets.top + 92 }]}
           />

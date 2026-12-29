@@ -57,7 +57,7 @@ export function GenerateScreen({ onBack, onGenerated }: GenerateScreenProps) {
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.qrBox}>
           {url ? (
-            <QRCode value={url} size={220} backgroundColor="#ffffff" color="#1b1040" />
+            <QRCode value={url} size={220} backgroundColor="#ffffff" color="#15141a" />
           ) : busy ? (
             <ActivityIndicator color={colors.violet} />
           ) : (
@@ -111,11 +111,11 @@ const styles = StyleSheet.create({
     borderRadius: radius.card,
     // Brand glow around the card; the code itself stays dark on white so it scans.
     shadowColor: "#845cf0",
-    shadowOpacity: 0.7,
+    shadowOpacity: 0.5,
     shadowRadius: 30,
     shadowOffset: { width: 0, height: 0 },
   },
-  qrFallback: { color: "#0e0b1c", fontFamily: fonts.regular },
+  qrFallback: { color: colors.bg, fontFamily: fonts.regular },
   hint: {
     color: colors.textSoft,
     fontFamily: fonts.regular,

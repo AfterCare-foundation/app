@@ -39,7 +39,7 @@ interface LightSpec {
 
 const percent = (part: number) => `${part * 100}%`;
 
-/** The night sky behind every screen: violet light from the right, teal from the left, deep blue below. */
+/** Behind every screen: a grey room with one violet light from the right. */
 export function Screen({ children, glow = "home" }: { children: ReactNode; glow?: Glow }) {
   // The first loading screen is drawn outside the provider, where useSafeAreaInsets would throw.
   const insetTop = useContext(SafeAreaInsetsContext)?.top ?? 0;
@@ -50,9 +50,7 @@ export function Screen({ children, glow = "home" }: { children: ReactNode; glow?
   // Two screens can be drawn at once (one slides over the other), so their gradients need their own names.
   const own = useId().replace(/[^a-zA-Z0-9]/g, "");
   const lights: LightSpec[] = [
-    { id: "water", colour: "#26809e", strength: 0.34, half: 0.17, cx: 0.08, cy: 0.8, rx: 1.07, ry: 0.39 },
-    { id: "teal", colour: "#2dc4b6", strength: 0.54 * strength, half: 0.26 * strength, cx: 0.02, cy: y + 0.06, rx: 0.85, ry: 0.3 },
-    { id: "violet", colour: "#744ed0", strength: 0.9 * strength, half: 0.42 * strength, cx: 0.98, cy: y, rx: 0.95, ry: 0.36 },
+    { id: "violet", colour: "#744ed0", strength: 0.65 * strength, half: 0.3 * strength, cx: 0.98, cy: y, rx: 0.95, ry: 0.36 },
   ];
   return (
     <View style={styles.screen}>
@@ -136,7 +134,7 @@ export function TabBar({ active, onSelect, todoCount = 0 }: { active: Tab; onSel
   ];
   return (
     <View style={[styles.barArea, { paddingBottom: Math.max(insets.bottom - 8, 12) }]} pointerEvents="box-none">
-      <Fade colors={["rgba(14, 11, 28, 0)", "rgba(14, 11, 28, 0.88)", colors.bg]} locations={[0, 0.4, 0.75]} style={StyleSheet.absoluteFill} pointerEvents="none" />
+      <Fade colors={["rgba(14, 13, 18, 0)", "rgba(14, 13, 18, 0.88)", colors.bg]} locations={[0, 0.4, 0.75]} style={StyleSheet.absoluteFill} pointerEvents="none" />
       <View style={styles.tabBar}>
         {items.map((item) => {
         const isActive = item.key === active;
@@ -190,7 +188,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 22,
-    backgroundColor: "rgba(167, 139, 250, 0.18)",
+    backgroundColor: "rgba(255, 255, 255, 0.1)",
   },
   backOnPicture: { backgroundColor: colors.onPicture },
   subTitle: {

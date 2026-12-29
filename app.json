@@ -7,11 +7,11 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
-    "backgroundColor": "#0e0b1c",
+    "backgroundColor": "#0e0d12",
     "splash": {
       "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#0e0b1c"
+      "backgroundColor": "#0e0d12"
     },
     "ios": {
       "bundleIdentifier": "eu.after-care.app",
@@ -40,7 +40,7 @@
     "android": {
       "package": "eu.aftercare.app",
       "adaptiveIcon": {
-        "backgroundColor": "#0e0b1c",
+        "backgroundColor": "#0e0d12",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
