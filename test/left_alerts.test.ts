@@ -28,6 +28,7 @@ import {
   listPendingGroups,
   listPendingSends,
   loadSenderLog,
+  saveTest,
   setStoreBackendForTesting,
 } from "../src/storage/secureStore";
 import { matchingServer, memoryStore, reset, setup, type FakeServer, type MatchingServer, type MemoryStore } from "./support";
@@ -280,4 +281,21 @@ test("junk left with a card is ignored", async () => {
   as(b);
   await scanCard(connectUrl(token), push, T0);
   assert.equal((await listHeldAlerts()).length + (await listAlerts()).length, 0);
+});
+
+test("a stored test that came too soon after the contact is not mentioned when the alert arrives; a late enough one is", async () => {
+  for (const [days, kind] of [[2, undefined], [40, "negative"]] as const) {
+    const token = randomToken();
+    as((a = memoryStore(events)));
+    const card = await scanCard(connectUrl(token), push, T0);
+    as((b = memoryStore(events)));
+    await scanCard(connectUrl(token), push, T0);
+    await saveTest("gonorrhoea", "negative", new Date(T0 + days * DAY_MS).toISOString());
+    as(a);
+    await collectPartners(T0);
+    await sendAlerts([card], "gonorrhoea", hooks, T0 + 41 * DAY_MS);
+    as(b);
+    const { received } = await pullInbox(T0 + 41 * DAY_MS);
+    assert.equal(received[0]!.testCheck?.kind, kind);
+  }
 });

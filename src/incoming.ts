@@ -110,7 +110,9 @@ export async function saveMessages(
         continue;
       }
       const noAction = contactBeforePositive(sti, card.scannedAt, sent);
-      // Judged once, on arrival, against the tests stored now.
+      // Compared once, on arrival, with the tests stored now. Only a test that covers the contact is
+      // kept: "too early" would say that the contact was shortly before that test. The user hears that
+      // a test does not count only after entering one on this alert (`judgeEntry`).
       const found = coverage(sti, card.scannedAt, tests);
       const record = await saveAlert({
         alert: genericAlert(),
@@ -120,7 +122,7 @@ export async function saveMessages(
         sti,
         ...(leftWithCard || payload.by !== undefined ? { contactBy: contactBy(payload, card) } : {}),
         ...(noAction ? { noAction } : {}),
-        ...(found.kind !== "none" ? { testCheck: testCheck(found, found.testedAt) } : {}),
+        ...(found.kind === "positive" || found.kind === "negative" ? { testCheck: testCheck(found, found.testedAt) } : {}),
       }, receivedAt);
       saved.push(record);
       known.push(record);

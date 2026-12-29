@@ -29,11 +29,11 @@ function Sti({ named }: { named: string | null }) {
  * The alert sentence, as nested text so the infection can be underlined. Disease names start
  * with a capital; the generic type reads "an STI" and is not underlined.
  */
-export function ReportedText({ sti }: { sti: string }) {
+export function ReportedText({ sti, urgent = false }: { sti: string; /** The PEP or vaccine line follows: it says to go today. */ urgent?: boolean }) {
   const named = findSti(sti) ? stiLabel(sti) : null;
   return (
     <>
-      {rich("Someone you connected with has reported {sti}. Get tested when you can.", { sti: <Sti named={named} /> })}
+      {rich(urgent ? "Someone you connected with has reported {sti}." : "Someone you connected with has reported {sti}. Get tested when you can.", { sti: <Sti named={named} /> })}
     </>
   );
 }
@@ -116,7 +116,7 @@ export function ExposureCard({ alert, onDone, contactAt = null, onTested }: Expo
         <BellIcon size={18} color={okay ? colors.teal : colors.violetLight} />
       </View>
       <Text style={styles.headline}>
-        {recent ? t("No action needed for now") : okay ? t("No action needed") : alert.retestOf ? t("Time to get\ntested again") : t("You may have been\nexposed to an STI")}
+        {recent ? t("No action for now") : okay ? t("No action needed") : alert.retestOf ? t("Time to get\ntested again") : t("You may have been\nexposed to an STI")}
       </Text>
       <Text style={styles.body}>
         {alert.sti ? (
@@ -127,7 +127,7 @@ export function ExposureCard({ alert, onDone, contactAt = null, onTested }: Expo
           ) : alert.retestOf ? (
             <RetestText sti={alert.sti} />
           ) : (
-            <ReportedText sti={alert.sti} />
+            <ReportedText sti={alert.sti} urgent={pep !== null} />
           )
         ) : (
           alert.alert
