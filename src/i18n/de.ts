@@ -169,6 +169,12 @@ export const de: Record<string, string> = {
 
   // Notify
   "What did you test positive for?": "Worauf wurdest du positiv getestet?",
+  "You can pick up to {max}.": "Du kannst bis zu {max} auswählen.",
+  "It helps to work out who to notify. A date you pick also fills in where one is missing.":
+    "Es hilft dabei, zu bestimmen, wer benachrichtigt wird. Ein gewähltes Datum gilt auch dort, wo noch keins steht.",
+  "{sti}: contacts since {date}": "{sti}: Kontakte seit {date}",
+  "{sti}: no contacts to notify": "{sti}: keine Kontakte zu benachrichtigen",
+  "Each contact hears only about the infections that concern them.": "Jeder Kontakt erfährt nur von den Infektionen, die ihn betreffen.",
   Less: "Weniger",
   "More…": "Mehr…",
   "When were you last {negative}?": "Wann warst du zuletzt {negative}?",
@@ -177,8 +183,6 @@ export const de: Record<string, string> = {
     "Dein letzter negativer Test auf {sti}, wie hier gespeichert. Ändere ihn, wenn er nicht stimmt.",
   "Date of your last negative test for {sti}. It helps to work out who to notify.":
     "Datum deines letzten negativen Tests auf {sti}. Es hilft dabei, zu bestimmen, wer benachrichtigt wird.",
-  "Date of your last negative test, as saved on this phone. Change it if it is wrong.":
-    "Datum deines letzten negativen Tests, wie auf diesem Handy gespeichert. Ändere es, wenn es nicht stimmt.",
   "Date of your last negative test. It helps to work out who to notify.":
     "Datum deines letzten negativen Tests. Es hilft dabei, zu bestimmen, wer benachrichtigt wird.",
   "I'm not sure": "Ich bin nicht sicher",
@@ -204,6 +208,7 @@ export const de: Record<string, string> = {
     "Kein Testdatum, daher gehen wir so weit zurück, wie wir können: {days} Tage.",
   "No test date, so we go back the usual {days} days.": "Kein Testdatum, daher gehen wir die üblichen {days} Tage zurück.",
   "Is this date right?": "Stimmt dieses Datum?",
+  "Are these dates right?": "Stimmen diese Daten?",
   "Your last negative {sti} test: {date}.": "Dein letzter negativer {sti}-Test: {date}.",
   "Yes, continue": "Ja, weiter",
   "The infection is encrypted on this phone. The server cannot read it.":

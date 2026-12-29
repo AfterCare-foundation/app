@@ -15,7 +15,6 @@ import {
   pullInbox,
   retryPendingSends,
   scanCard,
-  sendAlerts,
   type NotifyHooks,
   type PushInfo,
 } from "../src/matching";
@@ -31,7 +30,7 @@ import {
   saveTest,
   setStoreBackendForTesting,
 } from "../src/storage/secureStore";
-import { matchingServer, memoryStore, reset, setup, type FakeServer, type MatchingServer, type MemoryStore } from "./support";
+import { matchingServer, memoryStore, reset, setup, type FakeServer, type MatchingServer, type MemoryStore, sendOne } from "./support";
 
 let events: string[];
 let server: FakeServer;
@@ -41,8 +40,8 @@ let b: MemoryStore;
 let hookCalls: string[];
 
 const hooks: NotifyHooks = {
-  async afterFirstDelivery(sti) {
-    hookCalls.push(sti);
+  async afterFirstDelivery(stis) {
+    hookCalls.push(...stis);
   },
 };
 beforeEach(() => {
@@ -65,7 +64,7 @@ async function reported(...stis: string[]): Promise<Uint8Array> {
   as(a);
   const card = await scanCard(connectUrl(token), push, T0);
   for (const sti of stis) {
-    assert.deepEqual(await sendAlerts([card], sti, hooks, T0), { sent: 0, left: 1, pending: 0, waiting: 0, expired: 0 });
+    assert.deepEqual(await sendOne([card], sti, hooks, T0), { sent: 0, left: 1, pending: 0, waiting: 0, expired: 0 });
   }
   return token;
 }
@@ -120,7 +119,7 @@ async function lateScan(sti: string, tap: number, scan: number): Promise<{ token
   const token = randomToken();
   as(a);
   const card = await scanCard(connectUrl(token), push, T0);
-  await sendAlerts([card], sti, hooks, tap);
+  await sendOne([card], sti, hooks, tap);
   as(b);
   await scanCard(connectUrl(token), push, scan);
   return { token, atOnce: (await listAlerts()).length === 1 };
@@ -212,7 +211,7 @@ test("the partner scanned a moment earlier: it goes to their inbox in the same t
   as(b);
   await scanCard(connectUrl(token), push, T0);
   as(a);
-  assert.deepEqual(await sendAlerts([card], "chlamydia", hooks, T0), { sent: 1, left: 0, pending: 0, waiting: 0, expired: 0 });
+  assert.deepEqual(await sendOne([card], "chlamydia", hooks, T0), { sent: 1, left: 0, pending: 0, waiting: 0, expired: 0 });
   assert.equal((await loadSenderLog(T0)).length, 1);
   as(b);
   assert.equal((await pullInbox(T0 + 1000)).received.length, 1);
@@ -230,7 +229,7 @@ test("a lost answer to leaving it, and a scan before the retry: the partner stil
     }
     return answer;
   }) as typeof fetch;
-  assert.deepEqual(await sendAlerts([card], "chlamydia", hooks, T0), { sent: 0, left: 0, pending: 1, waiting: 0, expired: 0 });
+  assert.deepEqual(await sendOne([card], "chlamydia", hooks, T0), { sent: 0, left: 0, pending: 1, waiting: 0, expired: 0 });
   globalThis.fetch = realFetch;
   as(b);
   await scanCard(connectUrl(token), push, T0 + 1000);
@@ -255,7 +254,7 @@ test("offline: it stays saved and the retry leaves it", async () => {
     }
     return realFetch(url, init);
   }) as typeof fetch;
-  assert.deepEqual(await sendAlerts([card], "hiv", hooks, T0), { sent: 0, left: 0, pending: 1, waiting: 0, expired: 0 });
+  assert.deepEqual(await sendOne([card], "hiv", hooks, T0), { sent: 0, left: 0, pending: 1, waiting: 0, expired: 0 });
   assert.equal((await loadSenderLog(T0)).length, 0, "not counted yet");
   down = false;
   assert.deepEqual(await retryPendingSends(hooks, T0 + DAY_MS), { status: "ok", sent: 0, left: 1, pending: 0 });
@@ -293,7 +292,7 @@ test("a stored test that came too soon after the contact is not mentioned when t
     await saveTest("gonorrhoea", "negative", new Date(T0 + days * DAY_MS).toISOString());
     as(a);
     await collectPartners(T0);
-    await sendAlerts([card], "gonorrhoea", hooks, T0 + 41 * DAY_MS);
+    await sendOne([card], "gonorrhoea", hooks, T0 + 41 * DAY_MS);
     as(b);
     const { received } = await pullInbox(T0 + 41 * DAY_MS);
     assert.equal(received[0]!.testCheck?.kind, kind);

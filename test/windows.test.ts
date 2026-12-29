@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { CardRecord } from "../src/storage/secureStore.ts";
 import { MAX_CONTACTS_PER_CAMPAIGN } from "../src/senderLimit.ts";
-import { DAY_MS, MAX_AGE_DAYS, lookbackDays, needsSecondSend, notifyFrom, selectContacts, windowBasis } from "../src/windows.ts";
+import { DAY_MS, MAX_AGE_DAYS, lookbackDays, notifyFrom, selectTargets, windowBasis, type NotifyCriteria } from "../src/windows.ts";
 
 const NOW = Date.UTC(2026, 9, 3, 12, 0, 0);
 const daysAgo = (d: number) => NOW - d * DAY_MS;
@@ -20,6 +20,8 @@ function card(id: string, scannedDaysAgo: number, notifiedSti: string | string[]
   };
 }
 
+const selectContacts = (cards: CardRecord[], one: NotifyCriteria, now: number) => selectTargets(cards, [one], now).targets.map((x) => x.card);
+const needsSecondSend = (cards: CardRecord[], one: NotifyCriteria, now: number) => selectTargets(cards, [one], now).more;
 const ids = (cards: CardRecord[]) => cards.map((c) => c.etHash);
 const cards = [card("a", 1), card("b", 6), card("c", 13), card("d", 20), card("e", 45), card("f", 70), card("g", 200)];
 
@@ -142,4 +144,33 @@ test("windowBasis: a recent negative test, an old one, none, and a capped period
   assert.equal(syphilis.days, MAX_AGE_DAYS);
   assert.equal(syphilis.capped, true);
   assert.equal(windowBasis({ sti: "gonorrhoea", lastNegative: null }, NOW).capped, false);
+});
+
+test("two infections: each contact only gets the ones whose period they fall into, newest first", () => {
+  // Gonorrhoea goes back 90 days, chlamydia 180.
+  const list = [card("old", 120), card("new", 10), card("told", 20, "chlamydia"), card("gone", 200)];
+  const both = [
+    { sti: "chlamydia", lastNegative: null },
+    { sti: "gonorrhoea", lastNegative: null },
+  ];
+  const { targets, more } = selectTargets(list, both, NOW);
+  assert.deepEqual(targets.map((x) => [x.card.etHash, x.stis]), [
+    ["new", ["chlamydia", "gonorrhoea"]],
+    ["told", ["gonorrhoea"]],
+    ["old", ["chlamydia"]],
+  ]);
+  assert.equal(more, false);
+});
+
+test("two infections: a negative test for one of them does not shorten the other", () => {
+  const list = [card("a", 5), card("b", 60)];
+  const { targets } = selectTargets(list, [{ sti: "chlamydia", lastNegative: null }, { sti: "gonorrhoea", lastNegative: daysAgo(10) }], NOW);
+  assert.deepEqual(targets.map((x) => [x.card.etHash, x.stis]), [["a", ["chlamydia", "gonorrhoea"]], ["b", ["chlamydia"]]]);
+});
+
+test("two infections: the cap counts people, not infections", () => {
+  const list = Array.from({ length: MAX_CONTACTS_PER_CAMPAIGN }, (_, i) => card(`p${i}`, i * 0.2));
+  const both = [{ sti: "chlamydia", lastNegative: null }, { sti: "gonorrhoea", lastNegative: null }];
+  assert.equal(selectTargets(list, both, NOW).targets.length, MAX_CONTACTS_PER_CAMPAIGN);
+  assert.equal(selectTargets(list, both, NOW).more, false);
 });

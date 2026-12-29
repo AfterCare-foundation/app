@@ -127,32 +127,44 @@ export function notifyFrom(criteria: NotifyCriteria, now: number = Date.now()): 
   return Math.max(floor, start);
 }
 
-/** Every contact inside the period and not yet told about this infection, newest first. */
+/** Every contact inside the period and not yet told about this infection. */
 function inPeriod(cards: readonly CardRecord[], criteria: NotifyCriteria, now: number): CardRecord[] {
   const from = notifyFrom(criteria, now);
-  return cards
-    .filter((card) => {
-      const t = new Date(card.scannedAt).getTime();
-      return t >= from && t <= now && !alreadyTold(card, criteria.sti);
-    })
-    .sort((a, b) => new Date(b.scannedAt).getTime() - new Date(a.scannedAt).getTime());
+  return cards.filter((card) => {
+    const t = new Date(card.scannedAt).getTime();
+    return t >= from && t <= now && !alreadyTold(card, criteria.sti);
+  });
 }
 
-/** Contacts to notify in one send: the newest ones, never more than the cap (see `needsSecondSend`). */
-export function selectContacts(
-  cards: readonly CardRecord[],
-  criteria: NotifyCriteria,
-  now: number = Date.now(),
-): CardRecord[] {
-  return inPeriod(cards, criteria, now).slice(0, MAX_CONTACTS_PER_CAMPAIGN);
+/** One contact and what to tell them: only the infections whose period they fall into. */
+export interface Target {
+  card: CardRecord;
+  stis: string[];
 }
 
 /**
- * More contacts than one send may reach. The screen must say so: those told are skipped the next time,
- * so sending again reaches the rest.
+ * Whom one send reaches, newest contact first. Each infection has its own period and its own last
+ * negative test, so with two infections a contact from four months ago may hear about chlamydia and
+ * not about gonorrhoea. Everyone gets one alert, whatever it names.
+ *
+ * `more` = there are more contacts than one send may reach. The screen must say so: those told are
+ * skipped the next time, so sending again reaches the rest.
  */
-export function needsSecondSend(cards: readonly CardRecord[], criteria: NotifyCriteria, now: number = Date.now()): boolean {
-  return inPeriod(cards, criteria, now).length > MAX_CONTACTS_PER_CAMPAIGN;
+export function selectTargets(
+  cards: readonly CardRecord[],
+  criteria: readonly NotifyCriteria[],
+  now: number = Date.now(),
+): { targets: Target[]; more: boolean } {
+  const found = new Map<string, Target>();
+  for (const one of criteria) {
+    for (const card of inPeriod(cards, one, now)) {
+      const target = found.get(card.etHash) ?? { card, stis: [] };
+      target.stis.push(one.sti);
+      found.set(card.etHash, target);
+    }
+  }
+  const all = [...found.values()].sort((a, b) => new Date(b.card.scannedAt).getTime() - new Date(a.card.scannedAt).getTime());
+  return { targets: all.slice(0, MAX_CONTACTS_PER_CAMPAIGN), more: all.length > MAX_CONTACTS_PER_CAMPAIGN };
 }
 
 export type WindowBasis = "negative-test" | "test-reaches-further" | "no-window" | "standard";

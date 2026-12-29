@@ -122,10 +122,11 @@ export interface MatchDevice {
   registeredOn: string | null;
 }
 
-/** One tap of Notify (one infection) whose alerts are not all sent yet. */
+/** One tap of Notify (one or more infections) whose alerts are not all sent yet. */
 export interface PendingGroup {
   id: string;
-  sti: string;
+  /** Every infection reported with this tap. */
+  stis: string[];
   createdAt: string;
   /** The campaign went into the sender log (its first request was accepted). Set once. */
   counted: boolean;
@@ -145,6 +146,8 @@ export interface PendingSend {
    */
   deviceId?: string;
   inboxId?: string;
+  /** What `payload` tells this contact: the reported infections whose period they fall into. */
+  stis: string[];
   /** 380 Base64 characters, already encrypted. Replayed unchanged on every retry. */
   payload: string;
   /** When the first request for this alert went out; retries stop 7 days later. */
@@ -676,14 +679,16 @@ export async function resetOldDataOnce(): Promise<boolean> {
 
 export async function listPendingGroups(): Promise<PendingGroup[]> {
   const ids = await readIndex(KEY_SEND_GROUPS);
-  const groups = await Promise.all(ids.map((id) => readJson<PendingGroup>(`sendgroup.${id}`)));
-  return groups.filter((g): g is PendingGroup => g !== null);
+  // Test builds before co-infections stored one infection as `sti`.
+  const groups = await Promise.all(ids.map((id) => readJson<PendingGroup & { sti?: string }>(`sendgroup.${id}`)));
+  return groups.flatMap((g) => (g === null ? [] : [{ ...g, stis: g.stis ?? (g.sti === undefined ? [] : [g.sti]) }]));
 }
 
 export async function listPendingSends(): Promise<PendingSend[]> {
   const ids = await readIndex(KEY_SENDS);
-  const sends = await Promise.all(ids.map((id) => readJson<PendingSend>(`send.${id}`)));
-  return sends.filter((x): x is PendingSend => x !== null);
+  const sends = (await Promise.all(ids.map((id) => readJson<PendingSend>(`send.${id}`)))).filter((x): x is PendingSend => x !== null);
+  const old = sends.some((x) => x.stis === undefined) ? await listPendingGroups() : [];
+  return sends.map((x) => (x.stis === undefined ? { ...x, stis: old.find((g) => g.id === x.groupId)?.stis ?? [] } : x));
 }
 
 export async function savePendingGroup(group: PendingGroup): Promise<void> {

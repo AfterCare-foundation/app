@@ -1,5 +1,7 @@
 // Notify partners. Not tied to one card and nobody is picked by hand: the
-// infection and the last negative test decide who is reached (see windows.ts).
+// infections and the last negative tests decide who is reached (see windows.ts).
+// Infections found together are reported together: one confirmation, and one alert
+// per contact that names only the infections whose period they fall into.
 // Contacts are never counted on screen.
 
 import { useMemo, useState } from "react";
@@ -11,17 +13,17 @@ import { Chip } from "../components/Chip";
 import { DateWheel } from "../components/DateWheel";
 import { SubHeader } from "../components/Chrome";
 import { HoldToConfirm } from "../components/HoldToConfirm";
-import { ReportedText, stiTitle } from "../components/ExposureCard";
-import { STI_OPTIONS, UNSPECIFIED_STI, chipText, findSti, stiLabel } from "../sti";
+import { ReportedText } from "../components/ExposureCard";
+import { STI_OPTIONS, chipText, stiLabel } from "../sti";
 import { Panel } from "../components/Panel";
 import { describeError, notifyContacts, type NotifyOutcome } from "../flows";
 import { saveTest, type CardRecord, type TestRecord } from "../storage/secureStore";
 import { startOfLocalDay } from "../testRules";
 import { colors, fonts, type } from "../theme";
-import { needsSecondSend, notifyFrom, selectContacts, windowBasis } from "../windows";
+import { notifyFrom, selectTargets, windowBasis, type NotifyCriteria } from "../windows";
 
-// The id of an option from sti.ts, or null until one is picked: the infection is always named.
-type Choice = string | null;
+/** More than this in one send gets long to check; the rest can go in a second one. */
+const MAX_INFECTIONS = 3;
 
 const COMMON = STI_OPTIONS.filter((option) => option.common);
 const MORE = STI_OPTIONS.filter((option) => !option.common);
@@ -29,6 +31,25 @@ const MORE = STI_OPTIONS.filter((option) => !option.common);
 function formatDay(ms: number, withYear = false): string {
   const d = new Date(ms);
   return dayMonth(d, withYear || d.getFullYear() !== new Date().getFullYear());
+}
+
+/** Why the period of one infection starts where it does. */
+function reasonFor(criteria: NotifyCriteria): string {
+  const { basis, capped, window, days } = windowBasis(criteria);
+  if (basis === "negative-test") {
+    return t("A test can miss an infection from the {window} days before it, so those contacts are included. Your negative test rules out anyone earlier.", { window });
+  }
+  if (basis === "test-reaches-further") {
+    return capped
+      ? t("A test can miss an infection from the {window} days before it. Adding those goes further back than we can reach, so we use all {days} days.", { window, days })
+      : t("A test can miss an infection from the {window} days before it. Adding those goes past the usual {days} days, so we use the usual period.", { window, days });
+  }
+  if (basis === "no-window") {
+    return t("We don't know how long a test can miss this infection, so your negative test rules nobody out. We go back the usual {days} days.", { days });
+  }
+  return capped
+    ? t("No test date, so we go back as far as we can reach: {days} days.", { days })
+    : t("No test date, so we go back the usual {days} days.", { days });
 }
 
 interface NotifyScreenProps {
@@ -44,63 +65,60 @@ interface NotifyScreenProps {
 }
 
 export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent }: NotifyScreenProps) {
-  const [choice, setChoice] = useState<Choice>(
-    initialSti !== undefined && STI_OPTIONS.some((option) => option.id === initialSti) ? initialSti : null,
+  // Ids from sti.ts. Nothing is sent before one is picked: the infection is always named.
+  const [picked, setPicked] = useState<readonly string[]>(
+    initialSti !== undefined && STI_OPTIONS.some((option) => option.id === initialSti) ? [initialSti] : [],
   );
+  const toggle = (id: string) => setPicked((now) => (now.includes(id) ? now.filter((x) => x !== id) : now.length < MAX_INFECTIONS ? [...now, id] : now));
   const [moreOpen, setMoreOpen] = useState(false);
-  // A date picked here, for one infection; a null date is "I'm not sure". Without one, the stored test is used.
-  const [picked, setPicked] = useState<{ sti: string; ms: number | null } | null>(null);
-  // What actually gets encrypted. Nothing is sent before an infection is picked.
-  const stiValue: string = choice ?? UNSPECIFIED_STI;
-  // The newest negative test stored for this infection. Contacts count from there, less the infection's waiting time; those from before
-  // an earlier positive were already told (marked on their cards), and a positive entered in the
-  // To-do tab is the result being reported, so neither is used as a starting point.
-  const storedMs = useMemo(() => {
-    if (choice === null) {
-      return null;
-    }
-    const latest = tests
-      .filter((x) => x.sti === stiValue && x.result === "negative")
-      .reduce<string | null>((a, x) => (a === null || x.testedAt > a ? x.testedAt : a), null);
-    return latest === null ? null : startOfLocalDay(new Date(latest).getTime());
-  }, [tests, choice, stiValue]);
-  // Start of the day of the last test; null = not known.
-  const lastNegative: number | null = picked && picked.sti === stiValue ? picked.ms : storedMs;
-  const setLastNegative = (ms: number | null) => setPicked({ sti: stiValue, ms });
-  const contacts = useMemo(
-    () => selectContacts(cards, { sti: stiValue, lastNegative }),
-    [cards, stiValue, lastNegative],
+  // Dates picked here, per infection; null is "I'm not sure". Without one, the stored test is used.
+  const [dates, setDates] = useState<Readonly<Record<string, number | null>>>({});
+  // The date picked last. People are mostly tested for several infections at once, so it fills in for
+  // every infection that has no date of its own.
+  const [sharedMs, setSharedMs] = useState<number | null>(null);
+  // In the order of the list. `storedMs` is the newest negative test stored for the infection. Contacts count from there, less
+  // the infection's waiting time; those from before an earlier positive were already told (marked on their cards), and a positive
+  // entered in the To-do tab is the result being reported, so neither is used as a starting point.
+  const infections = useMemo(
+    () =>
+      STI_OPTIONS.filter((option) => picked.includes(option.id)).map(({ id }) => {
+        const latest = tests
+          .filter((x) => x.sti === id && x.result === "negative")
+          .reduce<string | null>((a, x) => (a === null || x.testedAt > a ? x.testedAt : a), null);
+        const storedMs = latest === null ? null : startOfLocalDay(new Date(latest).getTime());
+        const own = dates[id];
+        // Start of the day of the last test; null = not known.
+        return { sti: id, name: stiLabel(id), storedMs, lastNegative: own !== undefined ? own : (storedMs ?? sharedMs) };
+      }),
+    [picked, tests, dates, sharedMs],
   );
-  const tooMany = useMemo(
-    () => needsSecondSend(cards, { sti: stiValue, lastNegative }),
-    [cards, stiValue, lastNegative],
-  );
-  const fromMs = notifyFrom({ sti: stiValue, lastNegative });
-  const chosenName = findSti(stiValue) ? stiLabel(stiValue) : "";
-  // An infection from "More…" moves up next to the common ones once picked.
-  const pickedExtra = MORE.find((option) => option.id === choice) ?? null;
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const { targets, more: tooMany } = useMemo(() => selectTargets(cards, infections), [cards, infections]);
+  const single = infections.length === 1 ? infections[0]! : null;
+  // A date entered or changed here is kept as the last test.
+  const changed = infections.filter((x) => x.lastNegative !== null && x.lastNegative !== x.storedMs);
+  /** The infection whose date wheel is open; "" before one is picked. */
+  const [wheelFor, setWheelFor] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const chooseDate = () => setPickerOpen((open) => !open);
 
   const send = async () => {
     setBusy(true);
     setError(null);
     try {
       if (__DEV__) {
-        console.log(
-          `[notify] ${stiValue}, from ${new Date(fromMs).toISOString()}, last negative ${lastNegative === null ? "unknown" : new Date(lastNegative).toISOString()}: ${contacts.length} contacts selected`,
-        );
-        // Scan times only (no hashes or tokens), to see where the contacts came from.
-        console.log(`[notify] scanned at: ${contacts.map((c) => c.scannedAt.slice(0, 16)).join(", ")}`);
+        // Infections, dates and scan times only (no hashes or tokens), to see where the contacts came from.
+        for (const x of infections) {
+          const hit = targets.filter((target) => target.stis.includes(x.sti));
+          console.log(
+            `[notify] ${x.sti}, from ${new Date(notifyFrom(x)).toISOString()}, last negative ${x.lastNegative === null ? "unknown" : new Date(x.lastNegative).toISOString()}: scanned at ${hit.map((target) => target.card.scannedAt.slice(0, 16)).join(", ")}`,
+          );
+        }
       }
-      const outcome = await notifyContacts(contacts, stiValue);
+      const outcome = await notifyContacts(targets, infections.map((x) => x.sti));
       // A changed date becomes the stored test (a negative, taken before today's result).
-      if (choice !== null && lastNegative !== null && lastNegative !== storedMs) {
-        await saveTest(stiValue, "negative", new Date(lastNegative).toISOString());
+      for (const x of changed) {
+        await saveTest(x.sti, "negative", new Date(x.lastNegative as number).toISOString());
       }
       onSent(outcome);
     } catch (e) {
@@ -110,20 +128,46 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent 
     }
   };
 
-  const basis = windowBasis({ sti: stiValue, lastNegative });
-  const reason =
-    basis.basis === "negative-test"
-      ? t("A test can miss an infection from the {window} days before it, so those contacts are included. Your negative test rules out anyone earlier.", { window: basis.window })
-      : basis.basis === "test-reaches-further"
-        ? basis.capped
-          ? t("A test can miss an infection from the {window} days before it. Adding those goes further back than we can reach, so we use all {days} days.", { window: basis.window, days: basis.days })
-          : t("A test can miss an infection from the {window} days before it. Adding those goes past the usual {days} days, so we use the usual period.", { window: basis.window, days: basis.days })
-        : basis.basis === "no-window"
-          ? t("We don't know how long a test can miss this infection, so your negative test rules nobody out. We go back the usual {days} days.", { days: basis.days })
-          : basis.capped
-            ? t("No test date, so we go back as far as we can reach: {days} days.", { days: basis.days })
-            : t("No test date, so we go back the usual {days} days.", { days: basis.days });
-  const since = t("Contacts since {date}", { date: formatDay(fromMs) });
+  const reached = (sti: string) => targets.some((target) => target.stis.includes(sti));
+
+  // One infection: the screen talks about "your last negative test". Several: one row each.
+  const dateChips = (key: string, lastNegative: number | null, storedMs: number | null) => (
+    <>
+      <View style={styles.chips}>
+        {storedMs === null ? (
+          <Chip
+            label={t("I'm not sure")}
+            selected={lastNegative === null}
+            onPress={() => {
+              if (key === "") {
+                setSharedMs(null);
+              } else {
+                setDates((now) => ({ ...now, [key]: null }));
+              }
+              setWheelFor(null);
+            }}
+          />
+        ) : null}
+        <Chip
+          label={lastNegative === null ? t("Pick a date") : formatDay(lastNegative, true)}
+          selected={lastNegative !== null}
+          onPress={() => setWheelFor((open) => (open === key ? null : key))}
+        />
+      </View>
+      {wheelFor === key ? (
+        <DateWheel
+          initial={lastNegative ?? Date.now()}
+          onDone={(ms) => {
+            setSharedMs(ms);
+            if (key !== "") {
+              setDates((now) => ({ ...now, [key]: ms }));
+            }
+            setWheelFor(null);
+          }}
+        />
+      ) : null}
+    </>
+  );
 
   if (confirming) {
     return (
@@ -132,15 +176,26 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent 
         <ScrollView contentContainerStyle={styles.content}>
           <Text style={styles.sectionTitle}>{t("Send this notification?")}</Text>
           <Panel style={styles.cardBox}>
-            <Text style={styles.cardLabel}>{stiTitle(stiValue)}</Text>
-            <Text style={styles.cardMeta}>{since}</Text>
+            {infections.map((x, i) => (
+              <View key={x.sti} style={i > 0 && styles.nextInfection}>
+                <Text style={styles.cardLabel}>{x.name}</Text>
+                <Text style={styles.cardMeta}>
+                  {reached(x.sti) ? t("Contacts since {date}", { date: formatDay(notifyFrom(x)) }) : t("No contacts to notify")}
+                </Text>
+              </View>
+            ))}
           </Panel>
           <Panel style={styles.preview}>
             <Text style={styles.previewLabel}>{t("They will see")}</Text>
             <Text style={styles.previewLock}>{t("You have a new message. Open the app to read it.")}</Text>
-            <Text style={styles.previewIn}>
-              {rich('Inside the app: "{text}"', { text: <ReportedText sti={stiValue} /> })}
-            </Text>
+            {infections.filter((x) => reached(x.sti)).map((x) => (
+              <Text key={x.sti} style={styles.previewIn}>
+                {rich('Inside the app: "{text}"', { text: <ReportedText sti={x.sti} /> })}
+              </Text>
+            ))}
+            {single === null ? (
+              <Text style={styles.previewIn}>{t("Each contact hears only about the infections that concern them.")}</Text>
+            ) : null}
           </Panel>
           {tooMany ? (
             <Text style={styles.sectionHint}>
@@ -174,29 +229,19 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent 
       <SubHeader title={t("Notify Partners|title")} onBack={onBack} />
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={styles.sectionTitle}>{t("What did you test positive for?")}</Text>
+        <Text style={styles.sectionHint}>{t("You can pick up to {max}.", { max: MAX_INFECTIONS })}</Text>
         <View style={styles.chips}>
-          {COMMON.map((option) => (
+          {/* Always in the same order, so nothing moves under the finger while several are picked. */}
+          {[...COMMON, ...MORE.filter((option) => moreOpen || picked.includes(option.id))].map((option) => (
             <Chip
               key={option.id}
               label={chipText(option)}
-              selected={choice === option.id}
-              onPress={() => setChoice(option.id)}
+              multiple
+              selected={picked.includes(option.id)}
+              disabled={picked.length >= MAX_INFECTIONS && !picked.includes(option.id)}
+              onPress={() => toggle(option.id)}
             />
           ))}
-          {pickedExtra ? <Chip label={chipText(pickedExtra)} selected onPress={() => undefined} /> : null}
-          {moreOpen
-            ? MORE.filter((option) => option.id !== choice).map((option) => (
-                <Chip
-                  key={option.id}
-                  label={chipText(option)}
-                  selected={choice === option.id}
-                  onPress={() => {
-                    setChoice(option.id);
-                    setMoreOpen(false);
-                  }}
-                />
-              ))
-            : null}
           {/* Last in the list, so "Less" is where the eye ends up after the expanded chips. */}
           <Chip label={moreOpen ? t("Less") : t("More…")} selected={false} onPress={() => setMoreOpen(!moreOpen)} />
         </View>
@@ -205,59 +250,53 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent 
           {rich("When were you last {negative}?", { negative: <Text style={styles.underline}>{t("negative")}</Text> })}
         </Text>
         <Text style={styles.sectionHint}>
-          {chosenName
+          {single !== null
             ? rich(
-                storedMs !== null
+                single.storedMs !== null
                   ? "Your last negative test for {sti}, as saved on this phone. Change it if it is wrong."
                   : "Date of your last negative test for {sti}. It helps to work out who to notify.",
-                { sti: <Text style={styles.underline}>{chosenName}</Text> },
+                { sti: <Text style={styles.underline}>{single.name}</Text> },
               )
-            : storedMs !== null
-              ? t("Date of your last negative test, as saved on this phone. Change it if it is wrong.")
+            : infections.length > 1
+              ? t("It helps to work out who to notify. A date you pick also fills in where one is missing.")
               : t("Date of your last negative test. It helps to work out who to notify.")}
         </Text>
-        <View style={styles.chips}>
-          {storedMs === null ? (
-            <Chip
-              label={t("I'm not sure")}
-              selected={lastNegative === null}
-              onPress={() => {
-                setLastNegative(null);
-                setPickerOpen(false);
-              }}
-            />
-          ) : null}
-          <Chip
-            label={lastNegative === null ? t("Pick a date") : formatDay(lastNegative, true)}
-            selected={lastNegative !== null}
-            onPress={() => {
-              chooseDate();
-            }}
-          />
-        </View>
-        {pickerOpen ? (
-          <DateWheel
-            initial={lastNegative ?? Date.now()}
-            onDone={(ms) => {
-              setLastNegative(ms);
-              setPickerOpen(false);
-            }}
-          />
-        ) : null}
+        {infections.length > 1
+          ? infections.map((x) => (
+              <View key={x.sti} style={styles.dateRow}>
+                <Text style={styles.cardLabel}>{x.name}</Text>
+                {dateChips(x.sti, x.lastNegative, x.storedMs)}
+              </View>
+            ))
+          : dateChips(single?.sti ?? "", single?.lastNegative ?? sharedMs, single?.storedMs ?? null)}
 
         <Panel style={{ ...styles.cardBox, ...styles.spaced }}>
-          <Text style={styles.cardLabel}>
-            {choice === null
-              ? t("Pick the infection first")
-              : contacts.length === 0
-                ? t("No contacts to notify")
-                : t("Contacts since {date} will be notified", { date: formatDay(fromMs) })}
-          </Text>
-          {choice !== null && contacts.length > 0 ? (
-            <>
-              <Text style={styles.cardMeta}>{reason}</Text>
-              <Text style={styles.cardMeta}>{t(stiValue === "mycoplasma" ? "Sources: international STI guidelines, only approximate here (see Info)." : "Sources: international STI guidelines (see Info).")}</Text>
-            </>
+          {infections.length === 0 ? <Text style={styles.cardLabel}>{t("Pick the infection first")}</Text> : null}
+          {infections.map((x, i) => {
+            const date = formatDay(notifyFrom(x));
+            return (
+              <View key={x.sti} style={[styles.reasonBox, i > 0 && styles.nextInfection]}>
+                <Text style={styles.cardLabel}>
+                  {!reached(x.sti)
+                    ? single !== null
+                      ? t("No contacts to notify")
+                      : t("{sti}: no contacts to notify", { sti: x.name })
+                    : single !== null
+                      ? t("Contacts since {date} will be notified", { date })
+                      : t("{sti}: contacts since {date}", { sti: x.name, date })}
+                </Text>
+                {reached(x.sti) ? <Text style={styles.cardMeta}>{reasonFor(x)}</Text> : null}
+              </View>
+            );
+          })}
+          {targets.length > 0 ? (
+            <Text style={styles.cardMeta}>
+              {t(
+                infections.some((x) => x.sti === "mycoplasma")
+                  ? "Sources: international STI guidelines, only approximate here (see Info)."
+                  : "Sources: international STI guidelines (see Info).",
+              )}
+            </Text>
           ) : null}
         </Panel>
 
@@ -265,14 +304,16 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent 
           label={t("Notify Partners")}
           style={styles.spaced}
           busy={busy}
-          disabled={choice === null || contacts.length === 0}
+          disabled={targets.length === 0}
           onPress={() => {
             setError(null);
             // A date entered or changed here is kept as the last test, so make sure it is right.
-            if (choice !== null && lastNegative !== null && lastNegative !== storedMs) {
+            if (changed.length > 0) {
               Alert.alert(
-                t("Is this date right?"),
-                t("Your last negative {sti} test: {date}.", { sti: stiTitle(stiValue), date: formatDay(lastNegative, true) }),
+                changed.length === 1 ? t("Is this date right?") : t("Are these dates right?"),
+                changed
+                  .map((x) => t("Your last negative {sti} test: {date}.", { sti: x.name, date: formatDay(x.lastNegative as number, true) }))
+                  .join("\n"),
                 [
                   { text: t("Go back"), style: "cancel" },
                   { text: t("Yes, continue"), onPress: () => setConfirming(true) },
@@ -315,6 +356,9 @@ const styles = StyleSheet.create({
   cardMeta: {
     ...type.cardDesc,
   },
+  reasonBox: { gap: 4 },
+  nextInfection: { marginTop: 10 },
+  dateRow: { gap: 8 },
   sectionTitle: {
     ...type.slideTitle,
     color: colors.text,

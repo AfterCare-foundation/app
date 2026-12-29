@@ -257,3 +257,8 @@ test("worst case: 200 messages tried against 100 cards with cached keys", () => 
   assert.equal(opened, 200);
   console.log(`# worst case (about 10,000 attempts) took ${ms.toFixed(0)} ms in Node; measure on a phone`);
 });
+
+test("one message has room for every infection in the app at once", () => {
+  const all = STI_OPTIONS.map((option) => option.id);
+  assert.equal(alertPlaintext(new Uint8Array(16), "2026-12-29", all, "2026-12-28").length, PLAINTEXT_BYTES);
+});

@@ -17,11 +17,10 @@ import {
   registerDevice,
   retryPendingSends,
   scanCard,
-  sendAlerts,
   type PushInfo,
 } from "../src/matching";
 import { listCards, setStoreBackendForTesting } from "../src/storage/secureStore";
-import { matchingServer, memoryStore, reset, setup, type MemoryStore } from "./support";
+import { matchingServer, memoryStore, reset, setup, type MemoryStore, sendOne } from "./support";
 
 let events: string[];
 let phone: MemoryStore;
@@ -52,7 +51,7 @@ test("every request of a full lifetime goes to /v3, or is the health check", asy
   await pullInbox();
   setStoreBackendForTesting(phone);
   await collectPartners();
-  await sendAlerts(await listCards(), "hiv", hooks);
+  await sendOne(await listCards(), "hiv", hooks);
   await retryPendingSends(hooks);
   await pullInbox();
   assert.equal(await health(), true);

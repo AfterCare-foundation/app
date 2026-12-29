@@ -32,6 +32,7 @@ import { etHash, parseConnectInput, type AlertPayload, type Platform } from "./c
 import { endOfDay, preventionPossible } from "./advice";
 import { randomCredential, randomDelayMs, randomUuid } from "./crypto/random";
 import { DAY_MS, SenderLimitError, checkSend, daysUntilMonthSlot } from "./senderLimit";
+import type { Target } from "./windows";
 import { decryptMessage, encryptMessage, makeBox, matchKey, msgKey, openBox, pickupSecret, routeId } from "./crypto/v3";
 import {
   INBOX_PAGE,
@@ -657,8 +658,8 @@ async function pullGroup(
 
 // ---- Notify (CRYPTO.md §5.4 and §5.5, Chunk 6) ----
 //
-// One tap of Notify is one campaign: one infection, every contact it reaches. On the wire it is
-// one `POST /v3/notify` per contact, each with its own campaign id, sent back to back. The server
+// One tap of Notify is one campaign: the infections reported together, every contact they reach. On
+// the wire it is one `POST /v3/notify` per contact, however many infections it names, each with its own campaign id, sent back to back. The server
 // has no sender credential and keeps no sender counts, so the limit is checked here (senderLimit.ts).
 
 /**
@@ -680,7 +681,7 @@ export interface NotifyHooks {
    * "I notified people" line, the retests and unread alerts that no longer apply). Kept out of
    * this module because it touches the UI-side flows.
    */
-  afterFirstDelivery(sti: string): Promise<void>;
+  afterFirstDelivery(stis: readonly string[]): Promise<void>;
 }
 
 export interface NotifyOutcome {
@@ -733,39 +734,52 @@ async function dropStale(now: number): Promise<void> {
  * alert saved on the phone first. It goes to the partner's inbox if their address is known; if they
  * have not scanned yet, it is left with the card and their scan hands it over. A lost answer is
  * retried with the same body and campaign id and the server answers 409, which counts as sent. A
- * second tap for the same infection reuses the alerts still saved, so nobody is alerted twice.
+ * second tap reuses the alerts still saved, so nobody is alerted twice about one infection.
  */
 export function sendAlerts(
-  contacts: readonly CardRecord[],
-  sti: string,
+  /** Each contact with the infections to tell them about (`selectTargets`). */
+  targets: readonly Target[],
+  /** Everything reported with this tap. */
+  stis: readonly string[],
   hooks: NotifyHooks,
   now: number = Date.now(),
 ): Promise<NotifyOutcome> {
-  return serial(() => sendAlertsNow(contacts, sti, hooks, now));
+  return serial(() => sendAlertsNow(targets, stis, hooks, now));
 }
 
+const sameSet = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x) => b.includes(x));
+
 async function sendAlertsNow(
-  contacts: readonly CardRecord[],
-  sti: string,
+  targets: readonly Target[],
+  stis: readonly string[],
   hooks: NotifyHooks,
   now: number,
 ): Promise<NotifyOutcome> {
   await dropStale(now);
   let expired = 0;
-  const reachable: CardRecord[] = [];
-  for (const contact of contacts) {
-    const card = (await getCard(contact.etHash)) ?? contact; // the pairing may have finished since the screen was built
+  const reachable: Target[] = [];
+  for (const target of targets) {
+    const card = (await getCard(target.card.etHash)) ?? target.card; // the pairing may have finished since the screen was built
     if (card.expiredAt !== undefined || card.inbox === undefined) {
       expired += 1;
     } else {
-      reachable.push(card);
+      reachable.push({ card, stis: target.stis });
     }
   }
   if (reachable.length === 0) {
     return { sent: 0, left: 0, pending: 0, waiting: 0, expired };
   }
 
-  let group = (await listPendingGroups()).find((g) => g.sti === sti) ?? null;
+  // What is saved from an earlier tap goes out by itself: only the rest needs a new alert.
+  const saved = await listPendingSends();
+  const fresh = reachable.flatMap(({ card, stis: about }) => {
+    const rest = about.filter((sti) => !saved.some((x) => x.etHash === card.etHash && x.stis.includes(sti)));
+    return rest.length === 0 ? [] : [{ card, stis: rest }];
+  });
+  let group = (await listPendingGroups()).find((g) => sameSet(g.stis, stis)) ?? null;
+  if (group === null && fresh.length === 0) {
+    return { sent: 0, left: 0, pending: reachable.length, waiting: 0, expired };
+  }
   if (group === null || !group.counted) {
     // A campaign that was already counted is finishing, not starting: it is not checked again.
     const log = await loadSenderLog(now);
@@ -775,24 +789,21 @@ async function sendAlertsNow(
     }
   }
   if (group === null) {
-    group = { id: randomUuid(), sti, createdAt: isoOf(now), counted: false, recorded: false };
+    group = { id: randomUuid(), stis: [...stis], createdAt: isoOf(now), counted: false, recorded: false };
     await savePendingGroup(group);
   }
-  const have = new Set((await listPendingSends()).filter((x) => x.groupId === group.id).map((x) => x.etHash));
   const sentOn = isoOf(now).slice(0, 10); // the date of the tap (UTC), not a clinical date; kept when sent later
-  for (const card of reachable) {
-    if (have.has(card.etHash)) {
-      continue;
-    }
+  for (const { card, stis: about } of fresh) {
     // Only a partner who may scan much later needs the day, and only while prevention is possible.
-    const saved = utcDay(new Date(card.scannedAt).getTime());
-    const by = card.pairing === "waiting" && preventionPossible(sti, endOfDay(saved), now) ? saved : undefined;
+    const day = utcDay(new Date(card.scannedAt).getTime());
+    const by = card.pairing === "waiting" && about.some((sti) => preventionPossible(sti, endOfDay(day), now)) ? day : undefined;
     await savePendingSend({
       id: randomUuid(),
       groupId: group.id,
       etHash: card.etHash,
       createdAt: isoOf(now),
-      payload: encryptMessage(msgKey(cardToken(card)), [sti], sentOn, by),
+      stis: about,
+      payload: encryptMessage(msgKey(cardToken(card)), about, sentOn, by),
     });
   }
   const items = (await listPendingSends()).filter((x) => x.groupId === group.id);
@@ -939,7 +950,7 @@ async function markDelivered(group: PendingGroup, item: PendingSend, hooks: Noti
   if (card) {
     await updateCard(card.etHash, {
       notifiedAt: isoOf(now),
-      notifiedStis: card.notifiedStis.includes(group.sti) ? card.notifiedStis : [...card.notifiedStis, group.sti],
+      notifiedStis: [...new Set([...card.notifiedStis, ...item.stis])],
       lastPushed: null,
     });
   }
@@ -951,7 +962,7 @@ async function markDelivered(group: PendingGroup, item: PendingSend, hooks: Noti
     await savePendingGroup(group);
   }
   if (!group.recorded) {
-    await hooks.afterFirstDelivery(group.sti);
+    await hooks.afterFirstDelivery(group.stis);
     group.recorded = true;
     await savePendingGroup(group);
   }

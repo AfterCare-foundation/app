@@ -23,6 +23,7 @@ import { coverage, isCovered, judgeEntry, needsNoRetest, testCheck, type TestRes
 import { requestPushToken } from "./push";
 import { cancelRetestReminder, scheduleHeldAlerts } from "./reminders";
 import { UNSPECIFIED_STI } from "./sti";
+import type { Target } from "./windows";
 import {
   cardToken,
   listCards,
@@ -63,10 +64,12 @@ export type { NotifyOutcome } from "./matching";
 
 /** What follows the first alert of a Notify tap reaching the server: the local bookkeeping. */
 const notifyHooks: NotifyHooks = {
-  async afterFirstDelivery(sti) {
-    await saveSent(sti);
-    await settleRetests(sti);
-    await settleUnreadAlerts(sti);
+  async afterFirstDelivery(stis) {
+    for (const sti of stis) {
+      await saveSent(sti);
+      await settleRetests(sti);
+      await settleUnreadAlerts(sti);
+    }
   },
 };
 
@@ -77,13 +80,13 @@ const notifyHooks: NotifyHooks = {
  * scanned their card yet the alert is left with the card; expired connections are left out.
  */
 export async function notifyContacts(
-  contacts: readonly CardRecord[],
-  sti: string,
+  targets: readonly Target[],
+  stis: readonly string[],
 ): Promise<NotifyOutcome> {
-  if (contacts.length === 0) {
+  if (targets.length === 0) {
     throw new Error(t("No contacts to notify."));
   }
-  return sendAlerts(contacts, sti, notifyHooks);
+  return sendAlerts(targets, stis, notifyHooks);
 }
 
 /**

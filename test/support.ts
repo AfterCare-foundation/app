@@ -5,7 +5,8 @@ import { randomBytes } from "node:crypto";
 
 import { allowCleartextForTesting } from "../src/api/client";
 import { setRandomSourceForTesting } from "../src/crypto/random";
-import { setStoreBackendForTesting, type StoreBackend } from "../src/storage/secureStore";
+import { sendAlerts, type NotifyHooks, type NotifyOutcome } from "../src/matching";
+import { setStoreBackendForTesting, type CardRecord, type StoreBackend } from "../src/storage/secureStore";
 
 process.env.EXPO_PUBLIC_API_URL = "http://api.test";
 (globalThis as Record<string, unknown>).__DEV__ = false;
@@ -322,4 +323,9 @@ export function matchingServer(server: FakeServer): MatchingServer {
     return { status: 200, body: { status: "ok" } };
   });
   return state;
+}
+
+/** One infection for every contact: most sending rules do not depend on how many are reported. */
+export function sendOne(contacts: readonly CardRecord[], sti: string, hooks: NotifyHooks, now?: number): Promise<NotifyOutcome> {
+  return sendAlerts(contacts.map((card) => ({ card, stis: [sti] })), [sti], hooks, now);
 }

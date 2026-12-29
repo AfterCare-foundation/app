@@ -2,14 +2,15 @@ import { Pressable, StyleSheet, Text } from "react-native";
 
 import { colors, fonts, radius } from "../theme";
 
-/** One of several options, of which one is picked. */
-export function Chip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
+/** One of several options, of which one is picked, or with `multiple` any number. */
+export function Chip({ label, selected, onPress, multiple = false, disabled = false }: { label: string; selected: boolean; onPress: () => void; multiple?: boolean; disabled?: boolean }) {
   return (
     <Pressable
       onPress={onPress}
-      accessibilityRole="radio"
-      accessibilityState={{ selected }}
-      style={[styles.chip, selected && styles.selected]}
+      disabled={disabled}
+      accessibilityRole={multiple ? "checkbox" : "radio"}
+      accessibilityState={multiple ? { checked: selected, disabled } : { selected, disabled }}
+      style={[styles.chip, selected && styles.selected, disabled && styles.disabled]}
     >
       <Text style={[styles.text, selected && styles.textSelected]}>{label}</Text>
     </Pressable>
@@ -25,6 +26,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 17,
   },
+  disabled: { opacity: 0.4 },
   selected: { backgroundColor: colors.optionPicked },
   text: { color: colors.text, fontFamily: fonts.regular, fontSize: 14 },
   textSelected: { fontFamily: fonts.semibold },

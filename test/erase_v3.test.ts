@@ -6,9 +6,9 @@ import { afterEach, beforeEach, test } from "node:test";
 
 import { connectUrl } from "../src/crypto/contract";
 import { randomToken } from "../src/crypto/random";
-import { ERASE_INBOX_BATCH, collectPartners, eraseAllData, scanCard, sendAlerts, type PushInfo } from "../src/matching";
+import { ERASE_INBOX_BATCH, collectPartners, eraseAllData, scanCard, type PushInfo } from "../src/matching";
 import { listCards, loadMatchDevice, recordSentCampaign, setStoreBackendForTesting } from "../src/storage/secureStore";
-import { matchingServer, memoryStore, reset, setup, type FakeServer, type MatchingServer, type MemoryStore } from "./support";
+import { matchingServer, memoryStore, reset, setup, type FakeServer, type MatchingServer, type MemoryStore, sendOne } from "./support";
 
 let events: string[];
 let server: FakeServer;
@@ -164,7 +164,7 @@ test("saved alerts are erased with everything else", async () => {
   await phoneWithCards();
   const waiting = (await listCards()).find((c) => c.pairing === "waiting")!;
   server.handle("POST /v3/cards/alert", () => "network"); // it could not be left with the card
-  await sendAlerts([waiting], "hiv", noHooks, T0);
+  await sendOne([waiting], "hiv", noHooks, T0);
   assert.ok([...phone.data.keys()].some((k) => k.startsWith("send.")));
   await eraseAllData();
   assert.equal([...phone.data.keys()].some((k) => k.startsWith("send")), false);
