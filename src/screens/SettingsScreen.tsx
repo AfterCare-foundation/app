@@ -243,11 +243,11 @@ const styles = StyleSheet.create({
     borderRadius: radius.panel,
     borderWidth: 2,
     borderColor: "transparent",
-    backgroundColor: "rgba(84, 108, 184, 0.3)",
+    backgroundColor: "rgba(255, 255, 255, 0.07)",
   },
   iconOptionSelected: {
     borderColor: colors.violetLight,
-    backgroundColor: "rgba(125, 71, 224, 0.4)",
+    backgroundColor: "rgba(125, 71, 224, 0.3)",
   },
   iconImage: { width: 72, height: 72, borderRadius: 16 },
   menu: { paddingHorizontal: 18 },

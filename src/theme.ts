@@ -1,33 +1,33 @@
-// The "northern lights" look: a violet and teal glow over a night sky.
-// Violet leads (buttons, selections). Teal is light: the glow, the end of the button gradient and
-// the scanner. The deep blue stays in the background.
+// The "violet lamp" look: a grey room with one violet light.
+// Grey carries everything. Violet is light and selection. Teal is only the end of the button
+// gradient, the scanner and "done". One gradient button per screen.
 
 export const colors = {
   /** Behind the logo and at the top of every screen. */
-  bg: "#0e0b1c",
-  /** The lower half of a screen, where it fades into deep blue. */
-  bgMiddle: "#17143a",
-  bgLow: "#1b1a44",
-  bgEnd: "#14122f",
+  bg: "#0e0d12",
+  /** The lower half of a screen, where it turns a lighter grey. */
+  bgMiddle: "#1a191f",
+  bgLow: "#211f28",
+  bgEnd: "#15141a",
   /** Text fields. */
-  surface: "rgba(112, 84, 206, 0.22)",
+  surface: "rgba(255, 255, 255, 0.07)",
   border: "rgba(255, 255, 255, 0.1)",
   borderStrong: "rgba(255, 255, 255, 0.18)",
   /** The second button. */
-  button: "#42367a",
+  button: "#34323d",
   /** The second button inside a panel, where the background is lighter. */
-  buttonOnPanel: "#5a4a9e",
+  buttonOnPanel: "#47435a",
   /** An option that can be picked, and the picked one. */
-  option: "#463a80",
+  option: "#34323d",
   optionPicked: "#7f4fec",
   /** The bottom bar and other tracks. */
-  bar: "#2a2356",
-  barActive: "rgba(167, 139, 250, 0.26)",
+  bar: "#28262f",
+  barActive: "rgba(150, 112, 245, 0.3)",
   /** Words and buttons on the camera picture. */
-  onPicture: "rgba(24, 17, 52, 0.86)",
+  onPicture: "rgba(22, 21, 27, 0.86)",
   text: "#f7f7f9",
-  textMuted: "#c6c3dc",
-  textSoft: "#dcdaea",
+  textMuted: "#a9a8b2",
+  textSoft: "#d5d4dc",
   violet: "#7d47e0",
   violetLight: "#a78bfa",
   teal: "#2dd4bf",
@@ -44,9 +44,9 @@ export const actionGradient = {
   end: { x: 1, y: 0.7 },
 } as const;
 
-/** Tinted glass, blue-green to violet. */
+/** Grey glass with a little of the violet light on the right. */
 export const panelGradient = {
-  colors: ["rgba(56, 132, 160, 0.32)", "rgba(112, 84, 206, 0.3)"],
+  colors: ["rgba(255, 255, 255, 0.07)", "rgba(140, 105, 230, 0.16)"],
   start: { x: 0, y: 0.2 },
   end: { x: 0.9, y: 0.8 },
 } as const;
@@ -54,7 +54,7 @@ export const panelGradient = {
 /** The light around the main action. */
 export const actionGlow = {
   shadowColor: "#845cf0",
-  shadowOpacity: 0.55,
+  shadowOpacity: 0.45,
   shadowRadius: 16,
   shadowOffset: { width: 0, height: 2 },
 } as const;
