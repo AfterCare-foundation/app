@@ -258,6 +258,7 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onSent }: Notif
         <GradientButton
           label={t("Notify Partners")}
           colors={gradients.primary}
+          style={styles.spaced}
           busy={busy}
           disabled={choice === null || contacts.length === 0}
           onPress={() => {

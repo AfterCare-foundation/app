@@ -200,7 +200,7 @@ export const de: Record<string, string> = {
   "German and European STI guidelines":
     "deutsche und europäische STI-Leitlinien",
   "German and European STI guidelines (approximate for this infection)":
-    "Deutsche und europäische STI-Leitlinien (für diese Infektion nur ungefähre Angaben)",
+    "deutsche und europäische STI-Leitlinien (hier nur ungefähr)",
   "Is this date right?": "Stimmt dieses Datum?",
   "Your last negative {sti} test: {date}.": "Dein letzter negativer {sti}-Test: {date}.",
   "Yes, continue": "Ja, weiter",
