@@ -20,8 +20,8 @@ test("the alert text never carries a retest date, only that a reminder will come
 });
 
 test("a test is reliable only once the window since the scan day has passed", () => {
-  assert.match(text(adviceLines("gonorrhoea", SCAN, at("2026-10-28T00:00:00Z") - 1)), /Get tested now\. A reminder/);
-  assert.match(text(adviceLines("gonorrhoea", SCAN, at("2026-10-28T00:00:00Z"))), /A test now gives a reliable result/);
+  assert.match(text(adviceLines("gonorrhoea", SCAN, at("2026-10-21T00:00:00Z") - 1)), /Get tested now\. A reminder/);
+  assert.match(text(adviceLines("gonorrhoea", SCAN, at("2026-10-21T00:00:00Z"))), /A test now gives a reliable result/);
 });
 
 test("Doxy-PEP is never suggested", () => {
@@ -65,15 +65,15 @@ test("every line list ends with the general line, and no line shows a countdown 
 
 test("retest reminder: due on the day, only if the alert was opened before it", () => {
   const opened = "2026-10-08T10:00:00Z";
-  // gonorrhoea: scan day 7 Oct + 21 days = 28 Oct. The reminder waits for 10:00 local, so
+  // gonorrhoea: scan day 7 Oct + 14 days = 21 Oct. The reminder waits for 10:00 local, so
   // the assertions leave a day and a half of room for any time zone.
-  assert.equal(retestDue("gonorrhoea", SCAN, opened, 0, at("2026-10-27T23:00:00Z")), null);
-  assert.equal(retestDue("gonorrhoea", SCAN, opened, 0, at("2026-10-30T00:00:00Z")), 21);
-  assert.equal(retestDue("gonorrhoea", SCAN, opened, 0, at("2026-12-01T00:00:00Z")), 21);
+  assert.equal(retestDue("gonorrhoea", SCAN, opened, 0, at("2026-10-20T23:00:00Z")), null);
+  assert.equal(retestDue("gonorrhoea", SCAN, opened, 0, at("2026-10-23T00:00:00Z")), 14);
+  assert.equal(retestDue("gonorrhoea", SCAN, opened, 0, at("2026-12-01T00:00:00Z")), 14);
   // opened after the day: the alert already said a test is reliable
-  assert.equal(retestDue("gonorrhoea", SCAN, "2026-10-30T10:00:00Z", 0, at("2026-11-02T00:00:00Z")), null);
+  assert.equal(retestDue("gonorrhoea", SCAN, "2026-10-23T10:00:00Z", 0, at("2026-10-26T00:00:00Z")), null);
   // not opened yet
-  assert.equal(retestDue("gonorrhoea", SCAN, null, 0, at("2026-11-02T00:00:00Z")), null);
+  assert.equal(retestDue("gonorrhoea", SCAN, null, 0, at("2026-10-26T00:00:00Z")), null);
 });
 
 test("retest reminder: dismissing a stage hides it, and syphilis still gets its second", () => {
@@ -108,9 +108,9 @@ test("the random delay pushes the reminder back by up to 72 hours", () => {
   const opened = "2026-10-08T10:00:00Z";
   const delay = 50 * 3600 * 1000;
   const noon = (iso: string) => new Date(iso).getTime();
-  // gonorrhoea base day: 28 Oct 00:00Z; with a 50 h delay the due moment is 30 Oct 02:00Z
-  assert.equal(retestDue("gonorrhoea", SCAN, opened, 0, noon("2026-10-28T12:00:00Z"), delay), null);
-  assert.equal(retestDue("gonorrhoea", SCAN, opened, 0, noon("2026-11-01T00:00:00Z"), delay), 21);
+  // gonorrhoea base day: 21 Oct 00:00Z; with a 50 h delay the due moment is 23 Oct 02:00Z
+  assert.equal(retestDue("gonorrhoea", SCAN, opened, 0, noon("2026-10-21T12:00:00Z"), delay), null);
+  assert.equal(retestDue("gonorrhoea", SCAN, opened, 0, noon("2026-10-25T00:00:00Z"), delay), 14);
 });
 
 test("local notifications are scheduled only for stages still ahead, never before the delayed due time", () => {
@@ -137,10 +137,10 @@ test("alert card line: only HIV and mpox, only while the deadline can be met", (
 test("a due retest reports its scheduled time, not the time it is noticed", () => {
   const opened = "2026-10-08T10:00:00Z";
   const stage = retestDueStage("gonorrhoea", SCAN, opened, 0, at("2026-12-01T00:00:00Z"));
-  assert.equal(stage?.days, 21);
-  // 28 Oct 00:00 UTC, moved into the 10:00 to 20:00 window of local time
-  assert.ok((stage?.at ?? 0) >= at("2026-10-27T00:00:00Z") && (stage?.at ?? 0) <= at("2026-10-29T12:00:00Z"));
-  assert.equal(retestDueStage("gonorrhoea", SCAN, opened, 21, at("2026-12-01T00:00:00Z")), null);
+  assert.equal(stage?.days, 14);
+  // 21 Oct 00:00 UTC, moved into the 10:00 to 20:00 window of local time
+  assert.ok((stage?.at ?? 0) >= at("2026-10-20T00:00:00Z") && (stage?.at ?? 0) <= at("2026-10-22T12:00:00Z"));
+  assert.equal(retestDueStage("gonorrhoea", SCAN, opened, 14, at("2026-12-01T00:00:00Z")), null);
 });
 
 // An infection id comes out of a partner's message. A key of every object must not find an entry.

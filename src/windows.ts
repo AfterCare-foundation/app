@@ -77,13 +77,6 @@ export const LOOKBACK_DAYS: Readonly<Record<string, number>> = {
   lice: 90,
 };
 
-/** Where a period comes from, in words a user knows. Mycoplasma has no number in any guideline. */
-export function lookbackSource(sti: string): string {
-  return sti === "mycoplasma"
-    ? "German and European STI guidelines (approximate for this infection)"
-    : "German and European STI guidelines";
-}
-
 /** Used for infections without their own value: the most common infections' period. */
 export function lookbackDays(sti: string): number {
   const days = Object.prototype.hasOwnProperty.call(LOOKBACK_DAYS, sti) ? LOOKBACK_DAYS[sti] : undefined;
@@ -164,16 +157,16 @@ export type WindowBasis = "negative-test" | "test-reaches-further" | "no-window"
  *   - "no-window": there is a test, but no waiting time to judge it by, so the usual period;
  *   - "standard": no test.
  * `days` is the usual period as applied; `capped` is true when the guideline period is longer than
- * the app can reach. `source` is where the waiting time comes from.
+ * the app can reach.
  */
 export function windowBasis(
   criteria: NotifyCriteria,
   now: number = Date.now(),
-): { basis: WindowBasis; days: number; capped: boolean; window: number; source: string } {
+): { basis: WindowBasis; days: number; capped: boolean; window: number } {
   const guideline = lookbackDays(criteria.sti);
   const days = Math.min(guideline, MAX_AGE_DAYS);
   const window = windowOf(criteria.sti);
-  const rest = { days, capped: guideline > MAX_AGE_DAYS, window: window ?? 0, source: adviceFor(criteria.sti)?.shownSource ?? "" };
+  const rest = { days, capped: guideline > MAX_AGE_DAYS, window: window ?? 0 };
   if (criteria.lastNegative === null) {
     return { basis: "standard", ...rest };
   }

@@ -196,21 +196,9 @@ export const de: Record<string, string> = {
     "Ein Test kann eine Infektion aus den {window} Tagen davor übersehen. Mit ihnen ginge es weiter zurück, als wir können, daher gelten alle {days} Tage.",
   "We don't know how long a test can miss this infection, so your negative test rules nobody out. We go back the usual {days} days.":
     "Wir wissen nicht, wie lange ein Test diese Infektion übersehen kann. Dein negativer Test schließt daher niemanden aus. Es gelten die üblichen {days} Tage.",
-  "Sources: {source}.":
-    "Quellen: {source}.",
   "No test date, so we go back as far as we can reach: {days} days.":
     "Kein Testdatum, daher gehen wir so weit zurück, wie wir können: {days} Tage.",
   "No test date, so we go back the usual {days} days.": "Kein Testdatum, daher gehen wir die üblichen {days} Tage zurück.",
-  "RKI, British HIV testing guideline":
-    "RKI, britische HIV-Testleitlinie",
-  "British and European syphilis guidelines":
-    "Britische und europäische Syphilis-Leitlinien",
-  "WIR sexual health centre, Bochum":
-    "WIR Bochum (sexuelle Gesundheit)",
-  "German and European STI guidelines":
-    "deutsche und europäische STI-Leitlinien",
-  "German and European STI guidelines (approximate for this infection)":
-    "deutsche und europäische STI-Leitlinien (hier nur ungefähr)",
   "Is this date right?": "Stimmt dieses Datum?",
   "Your last negative {sti} test: {date}.": "Dein letzter negativer {sti}-Test: {date}.",
   "Yes, continue": "Ja, weiter",
@@ -389,4 +377,44 @@ export const de: Record<string, string> = {
   "ECDC press release, 21 May 2026": "Pressemitteilung des ECDC (englisch), 21. Mai 2026",
   "No mail app found. Write to {address}.": "Keine Mail-App gefunden. Schreibe an {address}.",
   "Could not open this link.": "Dieser Link konnte nicht geöffnet werden.",
+
+  // Medical sources (src/sources.ts)
+  "Sources: international STI guidelines. More under Info.":
+    "Quellen: internationale STI-Leitlinien. Mehr unter Info.",
+  "Sources: international STI guidelines, only approximate here. More under Info.":
+    "Quellen: internationale STI-Leitlinien, hier nur ungefähr. Mehr unter Info.",
+  "Medical sources":
+    "Medizinische Quellen",
+  "AfterCare is not a medical service. These are the main guidelines behind what the app tells you, so a doctor can check them.":
+    "AfterCare ist kein medizinischer Dienst. Das sind die wichtigsten Leitlinien hinter den Hinweisen der App, damit sie ärztlich überprüft werden können.",
+  "A test is reliable {days} days after the contact.":
+    "Ein Test ist {days} Tage nach dem Kontakt verlässlich.",
+  "A lab test is reliable {days} days after the contact. A rapid or self-test takes longer.":
+    "Ein Labortest ist {days} Tage nach dem Kontakt verlässlich. Ein Schnell- oder Selbsttest braucht länger.",
+  "HIV prevention after a contact (PEP)":
+    "HIV-Vorbeugung nach einem Kontakt (PEP)",
+  "It has to start within {days} days, the sooner the better.":
+    "Sie muss innerhalb von {days} Tagen beginnen, je früher, desto besser.",
+  "Mpox vaccination after a contact":
+    "Mpox-Impfung nach einem Kontakt",
+  "It can still help within {days} days.":
+    "Sie kann innerhalb von {days} Tagen noch helfen.",
+  "How far back partners are notified":
+    "Wie weit zurück benachrichtigt wird",
+  "Up to {days} days, depending on the infection.":
+    "Bis zu {days} Tage, je nach Infektion.",
+  "European guideline, 2025":
+    "Europäische Leitlinie, 2025",
+  "British guideline, 2025":
+    "Britische Leitlinie, 2025",
+  "British guideline, 2024":
+    "Britische Leitlinie, 2024",
+  "British guideline, 2020":
+    "Britische Leitlinie, 2020",
+  "German and Austrian guideline, 2022":
+    "Deutsch-österreichische Leitlinie, 2022",
+  "Robert Koch Institute (RKI)":
+    "Robert Koch-Institut (RKI)",
+  "German STI Society (DSTIG), 2026":
+    "Deutsche STI-Gesellschaft (DSTIG), 2026",
 };

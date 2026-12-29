@@ -18,7 +18,7 @@ import { describeError, notifyContacts, type NotifyOutcome } from "../flows";
 import { saveTest, type CardRecord, type TestRecord } from "../storage/secureStore";
 import { startOfLocalDay } from "../testRules";
 import { colors, fonts, type } from "../theme";
-import { lookbackSource, notifyFrom, selectContacts, windowBasis } from "../windows";
+import { notifyFrom, selectContacts, windowBasis } from "../windows";
 
 // The id of an option from sti.ts, or null until one is picked: the infection is always named.
 type Choice = string | null;
@@ -117,10 +117,6 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onSent }: Notif
           : basis.capped
             ? t("No test date, so we go back as far as we can reach: {days} days.", { days: basis.days })
             : t("No test date, so we go back the usual {days} days.", { days: basis.days });
-  // The waiting time of a test and the usual period come from different guidelines; name what was used.
-  const usesWindow = basis.basis === "negative-test" || basis.basis === "test-reaches-further";
-  const usesPeriod = basis.basis !== "negative-test";
-  const sources = [...(usesWindow ? [t(basis.source)] : []), ...(usesPeriod ? [t(lookbackSource(stiValue))] : [])].join("; ");
   const since = t("Contacts since {date}", { date: formatDay(fromMs) });
 
   if (confirming) {
@@ -238,7 +234,7 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onSent }: Notif
           {choice !== null && contacts.length > 0 ? (
             <>
               <Text style={styles.cardMeta}>{reason}</Text>
-              <Text style={styles.cardMeta}>{t("Sources: {source}.", { source: sources })}</Text>
+              <Text style={styles.cardMeta}>{t(stiValue === "mycoplasma" ? "Sources: international STI guidelines, only approximate here. More under Info." : "Sources: international STI guidelines. More under Info.")}</Text>
             </>
           ) : null}
         </Panel>

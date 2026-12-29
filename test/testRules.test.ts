@@ -22,9 +22,9 @@ test("a test on the day of the contact, or before it, says nothing", () => {
   assert.equal(coverage("gonorrhoea", contact, [t("gonorrhoea", "2026-08-20", "negative")]).kind, "none");
 });
 
-test("a negative test counts only after the window (gonorrhoea 21 days)", () => {
-  assert.equal(coverage("gonorrhoea", contact, [t("gonorrhoea", "2026-09-22", "negative")]).kind, "negative");
-  assert.equal(coverage("gonorrhoea", contact, [t("gonorrhoea", "2026-09-21", "negative")]).kind, "early");
+test("a negative test counts only after the window (gonorrhoea 14 days)", () => {
+  assert.equal(coverage("gonorrhoea", contact, [t("gonorrhoea", "2026-09-15", "negative")]).kind, "negative");
+  assert.equal(coverage("gonorrhoea", contact, [t("gonorrhoea", "2026-09-14", "negative")]).kind, "early");
   assert.equal(isCovered(coverage("gonorrhoea", contact, [t("gonorrhoea", "2026-09-10", "negative")])), false);
 });
 
@@ -107,7 +107,7 @@ import { windowPassed } from "../src/testRules.ts";
 
 test("windowPassed: a negative is conclusive only after the infection's window", () => {
   const at = (day: string) => new Date(`${day}T00:00:00`).toISOString();
-  assert.equal(windowPassed("gonorrhoea", at("2026-10-13"), "2026-10-01T12:00:00"), false); // 12 days of 21
+  assert.equal(windowPassed("gonorrhoea", at("2026-10-13"), "2026-10-01T12:00:00"), false); // 12 days of 14
   assert.equal(windowPassed("gonorrhoea", at("2026-10-22"), "2026-10-01T12:00:00"), true);
   assert.equal(windowPassed("gonorrhoea", at("2026-10-22"), null), false);
 });
