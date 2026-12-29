@@ -23,7 +23,7 @@ export function isAfterCareCode(raw: string): boolean {
 
 /**
  * The camera reports a code again and again while it is in view. Only a new AfterCare code is
- * taken, so "Scan another" does not take the card that still lies there, and nothing else in the
+ * taken, so "Scan more" does not take the card that still lies there, and nothing else in the
  * room stops the camera or is sent anywhere.
  */
 export function judge(raw: string, settled: ReadonlyMap<string, Settled>): Seen {
