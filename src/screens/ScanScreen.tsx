@@ -6,6 +6,9 @@
 // screen says that nothing is saved, and it runs only while someone is aiming: it is gone, with its
 // picture, at the first code, on the enter view, after a minute, and when the app is left. No picture
 // is ever taken.
+//
+// At home with a stack of cards, "Scan more" keeps the camera on from code to code until "Done". It is
+// a tap of its own, so that a phone scanned in the bedroom never leaves the camera running.
 
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from "expo-camera";
 import { LinearGradient } from "expo-linear-gradient";
@@ -142,6 +145,14 @@ function Scanner({ code: linkCode, settled, onClose, onEnter, onSubscribed }: Sc
   const [torch, setTorch] = useState(false);
   /** About a code in view that is not taken. */
   const [hint, setHint] = useState<string | null>(null);
+  /** After "Scan more": the camera stays on from code to code. */
+  const [several, setSeveral] = useState(false);
+  /** New codes on this visit. */
+  const [added, setAdded] = useState(0);
+  /** A code is on its way to the server while the camera stays on. */
+  const [adding, setAdding] = useState(false);
+  /** The code whose "scanned" note is showing. The camera goes on seeing it, which is no news. */
+  const [fresh, setFresh] = useState<string | null>(null);
   const [result, setResult] = useState<string | null>(null);
   /** `retry` = the same code can be sent again without scanning it again. */
   const [failure, setFailure] = useState<{ text: string; retry: boolean } | null>(null);
@@ -149,6 +160,10 @@ function Scanner({ code: linkCode, settled, onClose, onEnter, onSubscribed }: Sc
   phaseRef.current = phase;
   const askedRef = useRef(linkCode !== undefined);
   const codeRef = useRef<string | null>(linkCode ?? null);
+  const severalRef = useRef(several);
+  severalRef.current = several;
+  const freshRef = useRef<string | null>(null);
+  freshRef.current = fresh;
   const hintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const blocked = permission?.granted === false && !permission.canAskAgain;
@@ -156,6 +171,7 @@ function Scanner({ code: linkCode, settled, onClose, onEnter, onSubscribed }: Sc
   const goLive = useCallback(() => {
     codeRef.current = null;
     setHint(null);
+    setFresh(null);
     setResult(null);
     setFailure(null);
     setView((n) => n + 1);
@@ -174,6 +190,8 @@ function Scanner({ code: linkCode, settled, onClose, onEnter, onSubscribed }: Sc
     if (answer.granted) {
       goLive();
     } else {
+      setResult(null);
+      setFailure(null);
       setPhase("off");
     }
   }, [goLive, permission, requestPermission]);
@@ -191,6 +209,19 @@ function Scanner({ code: linkCode, settled, onClose, onEnter, onSubscribed }: Sc
     }
   }, [permission, blocked, start]);
 
+  /** `code`: it was just added, so it keeps this note for as long as it stays in view. */
+  const showHint = useCallback((text: string, code: string | null = null) => {
+    if (hintTimer.current) {
+      clearTimeout(hintTimer.current);
+    }
+    hintTimer.current = setTimeout(() => {
+      setHint(null);
+      setFresh(null);
+    }, HINT_MS);
+    setHint(text);
+    setFresh(code);
+  }, []);
+
   const submit = useCallback(
     async (code: string) => {
       setFailure(null);
@@ -200,7 +231,15 @@ function Scanner({ code: linkCode, settled, onClose, onEnter, onSubscribed }: Sc
         const alreadyKnown = new Date(card.scannedAt).getTime() < before - 1000;
         settled.set(code, "added");
         const text = alreadyKnown ? t("You already have this code.") : t("Code scanned");
-        setResult(text);
+        if (!alreadyKnown) {
+          setAdded((n) => n + 1);
+        }
+        if (severalRef.current && phaseRef.current !== "taken") {
+          codeRef.current = null; // ready for the next one
+          showHint(text, alreadyKnown ? null : code);
+        } else {
+          setResult(text);
+        }
         AccessibilityInfo.announceForAccessibility(text);
         onSubscribed(card, alreadyKnown, false);
       } catch (e) {
@@ -209,11 +248,22 @@ function Scanner({ code: linkCode, settled, onClose, onEnter, onSubscribed }: Sc
           settled.set(code, "in_use");
         }
         const text = describeError(e);
-        setFailure({ text, retry: !inUse });
+        if (inUse && severalRef.current && phaseRef.current === "live") {
+          codeRef.current = null;
+          showHint(text);
+        } else {
+          // Nothing else is scanned until this one is through.
+          setTorch(false);
+          setPicture(false);
+          setPhase("taken");
+          setFailure({ text, retry: !inUse });
+        }
         AccessibilityInfo.announceForAccessibility(text);
+      } finally {
+        setAdding(false);
       }
     },
-    [onSubscribed, settled],
+    [onSubscribed, settled, showHint],
   );
 
   const sentRef = useRef(false);
@@ -224,13 +274,6 @@ function Scanner({ code: linkCode, settled, onClose, onEnter, onSubscribed }: Sc
     }
   }, [linkCode, submit]);
 
-  const showHint = useCallback((text: string) => {
-    if (hintTimer.current) {
-      clearTimeout(hintTimer.current);
-    }
-    hintTimer.current = setTimeout(() => setHint(null), HINT_MS);
-    setHint(text);
-  }, []);
   useEffect(
     () => () => {
       if (hintTimer.current) {
@@ -244,6 +287,10 @@ function Scanner({ code: linkCode, settled, onClose, onEnter, onSubscribed }: Sc
     ({ data }: BarcodeScanningResult) => {
       // The camera may report a code once more before it has stopped.
       if (!data || codeRef.current !== null || phaseRef.current !== "live") {
+        return;
+      }
+      if (freshRef.current === data.trim()) {
+        showHint(t("Code scanned"), freshRef.current);
         return;
       }
       const seen = judge(data, settled);
@@ -260,9 +307,14 @@ function Scanner({ code: linkCode, settled, onClose, onEnter, onSubscribed }: Sc
       const code = data.trim();
       codeRef.current = code;
       setHint(null);
-      setTorch(false);
-      setPicture(false);
-      setPhase("taken");
+      setFresh(null);
+      if (severalRef.current) {
+        setAdding(true);
+      } else {
+        setTorch(false);
+        setPicture(false);
+        setPhase("taken");
+      }
       void submit(code);
     },
     [settled, showHint, submit],
@@ -275,7 +327,7 @@ function Scanner({ code: linkCode, settled, onClose, onEnter, onSubscribed }: Sc
     }
     const timer = setTimeout(turnOff, CAMERA_IDLE_MS);
     return () => clearTimeout(timer);
-  }, [phase, view, turnOff]);
+  }, [phase, view, added, turnOff]);
 
   // Leaving the app switches the camera off, and only a tap switches it on again. A short cover (the
   // app switcher, the control centre) only pauses it. A system question (the first scan asks about
@@ -297,15 +349,19 @@ function Scanner({ code: linkCode, settled, onClose, onEnter, onSubscribed }: Sc
 
   const waiting = phase === "taken" && result === null && failure === null;
 
+  /** The camera went off by itself between two codes: say what was scanned. */
+  const done = result ?? (several && phase === "off" && added > 0 ? t("Code scanned") : null);
+  const many = several && added > 1;
+
   // Camera done or off: the message in the middle, the buttons in reach of the thumb.
-  if (result !== null || failure !== null || phase === "off") {
+  if (done !== null || failure !== null || phase === "off") {
     return (
       <CentredScreen
         title={t("Scan a code")}
         onBack={onClose}
         buttons={
           <>
-            {result !== null ? (
+            {done !== null ? (
               <GradientButton label={t("Done")} onPress={onClose} style={styles.wide} />
             ) : failure?.retry ? (
               <GradientButton
@@ -322,21 +378,29 @@ function Scanner({ code: linkCode, settled, onClose, onEnter, onSubscribed }: Sc
             ) : (
               <GradientButton label={t("Turn on camera")} onPress={() => void start()} style={styles.wide} />
             )}
-            {phase === "off" ? (
+            {phase === "off" && done === null ? (
               <GhostButton label={t("Enter code instead")} onPress={onEnter} />
             ) : (
-              <GhostButton label={t("Scan another")} onPress={() => void start()} />
+              <GhostButton
+                label={t("Scan more")}
+                onPress={() => {
+                  setSeveral(true);
+                  void start();
+                }}
+              />
             )}
           </>
         }
       >
-        {result !== null ? (
+        {done !== null ? (
           <>
             <LinearGradient {...actionGradient} style={styles.badge}>
               <CheckIcon size={42} color="#fff" strokeWidth={2.4} />
             </LinearGradient>
-            <Text style={styles.big}>{result}</Text>
-            <Text style={styles.text}>{t("If it was a card, you can throw it away.")}</Text>
+            <Text style={styles.big}>{many ? t("{n} codes scanned", { n: added }) : done}</Text>
+            <Text style={styles.text}>
+              {many ? t("You can throw the scanned cards away.") : t("If it was a card, you can throw it away.")}
+            </Text>
           </>
         ) : (
           <Text style={styles.text}>
@@ -380,7 +444,11 @@ function Scanner({ code: linkCode, settled, onClose, onEnter, onSubscribed }: Sc
             <ScanFrame />
             <View style={[styles.words, picture && styles.onPicture]} accessibilityLiveRegion="polite">
               <Text style={styles.lead}>
-                {waiting ? t("Adding the code…") : (hint ?? t("Point at the code on a card or phone."))}
+                {waiting || adding
+                  ? t("Adding the code…")
+                  : fresh !== null
+                    ? `✓ ${many ? t("{n} codes scanned", { n: added }) : t("Code scanned")}`
+                    : (hint ?? (several ? t("Point at the next code.") : t("Point at the code on a card or phone.")))}
               </Text>
               <Text style={styles.hint}>{t("No photo or video is saved.")}</Text>
             </View>
@@ -398,7 +466,11 @@ function Scanner({ code: linkCode, settled, onClose, onEnter, onSubscribed }: Sc
                 >
                   <TorchIcon size={26} color={torch ? colors.bg : colors.text} />
                 </Pressable>
-                <GhostButton label={t("Enter code instead")} onPress={onEnter} compact style={styles.onPicture} />
+                {several ? (
+                  <GradientButton label={t("Done")} busy={adding} onPress={onClose} style={styles.wide} />
+                ) : (
+                  <GhostButton label={t("Enter code instead")} onPress={onEnter} compact style={styles.onPicture} />
+                )}
               </>
             )}
           </View>

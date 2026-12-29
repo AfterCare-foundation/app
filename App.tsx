@@ -426,7 +426,7 @@ export default function App() {
       await reload();
       checkPush();
       if (!typed) {
-        return; // the scan screen stays, with the result and "Scan another"
+        return; // the scan screen stays, with the result and "Scan more"
       }
       setRoute({ name: "home" });
       say(alreadyKnown ? t("You already have this code.") : t("Code added."));
