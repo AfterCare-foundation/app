@@ -369,10 +369,10 @@ export const de: Record<string, string> = {
   "Could not open this link.": "Dieser Link konnte nicht geöffnet werden.",
 
   // Medical sources (src/sources.ts)
-  "Sources: international STI guidelines. More under Info.":
-    "Quellen: internationale STI-Leitlinien. Mehr unter Info.",
-  "Sources: international STI guidelines, only approximate here. More under Info.":
-    "Quellen: internationale STI-Leitlinien, hier nur ungefähr. Mehr unter Info.",
+  "Sources: international STI guidelines (see Info).":
+    "Quellen: internationale STI-Leitlinien (siehe Info).",
+  "Sources: international STI guidelines, only approximate here (see Info).":
+    "Quellen: internationale STI-Leitlinien, hier nur ungefähr (siehe Info).",
   "Medical sources":
     "Medizinische Quellen",
   "AfterCare is not a medical service. These are the main guidelines behind what the app tells you, so a doctor can check them.":
