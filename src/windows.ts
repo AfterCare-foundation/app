@@ -173,7 +173,7 @@ export function windowBasis(
   const guideline = lookbackDays(criteria.sti);
   const days = Math.min(guideline, MAX_AGE_DAYS);
   const window = windowOf(criteria.sti);
-  const rest = { days, capped: guideline > MAX_AGE_DAYS, window: window ?? 0, source: adviceFor(criteria.sti)?.source ?? "" };
+  const rest = { days, capped: guideline > MAX_AGE_DAYS, window: window ?? 0, source: adviceFor(criteria.sti)?.shownSource ?? "" };
   if (criteria.lastNegative === null) {
     return { basis: "standard", ...rest };
   }

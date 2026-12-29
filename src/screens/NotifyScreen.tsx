@@ -107,11 +107,11 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onSent }: Notif
   const basis = windowBasis({ sti: stiValue, lastNegative });
   const reason =
     basis.basis === "negative-test"
-      ? t("A test can miss an infection from the {window} days before it, so contacts from that time are included. Your negative test rules out anyone earlier.", { window: basis.window })
+      ? t("A test can miss an infection from the {window} days before it, so those contacts are included. Your negative test rules out anyone earlier.", { window: basis.window })
       : basis.basis === "test-reaches-further"
         ? basis.capped
-          ? t("A test can miss an infection from the {window} days before it. Counting that in goes further back than we can reach, so all {days} days are used.", { window: basis.window, days: basis.days })
-          : t("A test can miss an infection from the {window} days before it. Counting that in goes beyond the usual {days} days, so the usual period is used.", { window: basis.window, days: basis.days })
+          ? t("A test can miss an infection from the {window} days before it. Adding those goes further back than we can reach, so we use all {days} days.", { window: basis.window, days: basis.days })
+          : t("A test can miss an infection from the {window} days before it. Adding those goes past the usual {days} days, so we use the usual period.", { window: basis.window, days: basis.days })
         : basis.basis === "no-window"
           ? t("We have no reliable figure for how long this infection can be missed by a test, so your negative test rules nobody out. We go back the usual {days} days.", { days: basis.days })
           : basis.capped
@@ -120,6 +120,7 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onSent }: Notif
   // The waiting time of a test and the usual period come from different guidelines; name what was used.
   const usesWindow = basis.basis === "negative-test" || basis.basis === "test-reaches-further";
   const usesPeriod = basis.basis !== "negative-test";
+  const sources = [...(usesWindow ? [t(basis.source)] : []), ...(usesPeriod ? [t(lookbackSource(stiValue))] : [])].join("; ");
   const since = t("Contacts since {date}", { date: formatDay(fromMs) });
 
   if (confirming) {
@@ -237,12 +238,7 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onSent }: Notif
           {choice !== null && contacts.length > 0 ? (
             <>
               <Text style={styles.cardMeta}>{reason}</Text>
-              {usesWindow ? (
-                <Text style={styles.cardMeta}>{t("Test waiting time: {source}.", { source: t(basis.source) })}</Text>
-              ) : null}
-              {usesPeriod ? (
-                <Text style={styles.cardMeta}>{t("Usual period: {source}.", { source: t(lookbackSource(stiValue)) })}</Text>
-              ) : null}
+              <Text style={styles.cardMeta}>{t("Sources: {source}.", { source: sources })}</Text>
             </>
           ) : null}
         </Panel>
@@ -269,10 +265,6 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onSent }: Notif
             setConfirming(true);
           }}
         />
-        <Pressable onPress={onBack} accessibilityRole="button" style={styles.cancel}>
-          <Text style={styles.cancelText}>{t("Cancel")}</Text>
-        </Pressable>
-
         {error ? <Text style={styles.error}>{error}</Text> : null}
 
         <Panel style={styles.note}>

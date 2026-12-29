@@ -187,24 +187,25 @@ export const de: Record<string, string> = {
   "No contacts to notify": "Keine Kontakte zu benachrichtigen",
   "Contacts since {date}": "Kontakte seit {date}",
   "Contacts since {date} will be notified": "Kontakte seit {date} werden benachrichtigt",
-  "A test can miss an infection from the {window} days before it, so contacts from that time are included. Your negative test rules out anyone earlier.":
-    "Ein Test kann eine Infektion aus den {window} Tagen davor übersehen, deshalb zählen Kontakte aus dieser Zeit mit. Alle früheren schließt dein negativer Test aus.",
-  "A test can miss an infection from the {window} days before it. Counting that in goes beyond the usual {days} days, so the usual period is used.":
-    "Ein Test kann eine Infektion aus den {window} Tagen davor übersehen. Rechnet man die mit, geht es über die üblichen {days} Tage hinaus, daher gilt der übliche Zeitraum.",
-  "A test can miss an infection from the {window} days before it. Counting that in goes further back than we can reach, so all {days} days are used.":
-    "Ein Test kann eine Infektion aus den {window} Tagen davor übersehen. Rechnet man die mit, geht es weiter zurück, als wir können, daher gelten alle {days} Tage.",
+  "A test can miss an infection from the {window} days before it, so those contacts are included. Your negative test rules out anyone earlier.":
+    "Ein Test kann eine Infektion aus den {window} Tagen davor übersehen, daher zählen diese Kontakte mit. Alle früheren schließt dein negativer Test aus.",
+  "A test can miss an infection from the {window} days before it. Adding those goes past the usual {days} days, so we use the usual period.":
+    "Ein Test kann eine Infektion aus den {window} Tagen davor übersehen. Mit ihnen wären es mehr als die üblichen {days} Tage, daher gilt der übliche Zeitraum.",
+  "A test can miss an infection from the {window} days before it. Adding those goes further back than we can reach, so we use all {days} days.":
+    "Ein Test kann eine Infektion aus den {window} Tagen davor übersehen. Mit ihnen ginge es weiter zurück, als wir können, daher gelten alle {days} Tage.",
   "We have no reliable figure for how long this infection can be missed by a test, so your negative test rules nobody out. We go back the usual {days} days.":
     "Wir haben keine verlässliche Angabe, wie lange ein Test diese Infektion übersehen kann. Dein negativer Test schließt deshalb niemanden aus. Wir gehen die üblichen {days} Tage zurück.",
-  "Test waiting time: {source}.":
-    "Wartezeit beim Test: {source}.",
+  "Sources: {source}.":
+    "Quellen: {source}.",
   "No test date, so we go back as far as we can reach: {days} days.":
     "Kein Testdatum, daher gehen wir so weit zurück, wie wir können: {days} Tage.",
   "No test date, so we go back the usual {days} days.": "Kein Testdatum, daher gehen wir die üblichen {days} Tage zurück.",
-  "BASHH 2025, Swiss guideline": "BASHH 2025, Schweizer Leitlinie",
-  "BASHH 2026, Swiss guideline": "BASHH 2026, Schweizer Leitlinie",
-  "BASHH 2024, IUSTI 2020, AWMF/DSTIG 059-002 via RKI": "BASHH 2024, IUSTI 2020, AWMF/DSTIG 059-002 laut RKI",
-  "Usual period: {source}.":
-    "Üblicher Zeitraum: {source}.",
+  "RKI, British HIV testing guideline":
+    "RKI, britische HIV-Testleitlinie",
+  "British and European syphilis guidelines":
+    "Britische und europäische Syphilis-Leitlinien",
+  "WIR sexual health centre, Bochum":
+    "WIR, Zentrum für sexuelle Gesundheit, Bochum",
   "German and European STI guidelines": "Deutsche und europäische STI-Leitlinien",
   "German and European STI guidelines (approximate for this infection)":
     "Deutsche und europäische STI-Leitlinien (für diese Infektion nur ungefähre Angaben)",
