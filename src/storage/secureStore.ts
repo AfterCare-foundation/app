@@ -425,13 +425,14 @@ export async function saveCard(token: Uint8Array): Promise<CardRecord> {
 export async function saveMatchCard(
   token: Uint8Array,
   inbox: { inboxIdHex: string; inboxSecretHex: string },
+  now: number = Date.now(),
 ): Promise<CardRecord> {
   const existing = await getCard(etHash(token));
   if (existing) {
     return existing;
   }
   const record = await saveCard(token);
-  return (await updateCard(record.etHash, { inbox, pairing: "waiting", joinPending: true })) ?? record;
+  return (await updateCard(record.etHash, { scannedAt: new Date(now).toISOString(), inbox, pairing: "waiting", joinPending: true })) ?? record;
 }
 
 /** Removes one card from the phone. Alerts that came through it stay. */

@@ -29,7 +29,6 @@ import {
   listPendingSends,
   loadSenderLog,
   setStoreBackendForTesting,
-  updateCard,
 } from "../src/storage/secureStore";
 import { matchingServer, memoryStore, reset, setup, type FakeServer, type MatchingServer, type MemoryStore } from "./support";
 
@@ -120,11 +119,9 @@ async function lateScan(sti: string, tap: number, scan: number): Promise<{ token
   const token = randomToken();
   as(a);
   const card = await scanCard(connectUrl(token), push, T0);
-  await updateCard(card.etHash, { scannedAt: new Date(T0).toISOString() });
   await sendAlerts([card], sti, hooks, tap);
   as(b);
-  const mine = await scanCard(connectUrl(token), push, scan);
-  await updateCard(mine.etHash, { scannedAt: new Date(scan).toISOString() });
+  await scanCard(connectUrl(token), push, scan);
   return { token, atOnce: (await listAlerts()).length === 1 };
 }
 
@@ -138,7 +135,7 @@ for (const [sti, hours] of [["hiv", 72], ["mpox", 14 * 24]] as const) {
     const { atOnce } = await lateScan(sti, T0 + HOUR, scan);
     assert.equal(atOnce, true);
     const [alert] = await listAlerts();
-    assert.ok(new Date(alert!.contactBy!).getTime() <= MIDNIGHT);
+    assert.equal(alert!.contactBy, new Date(MIDNIGHT).toISOString());
     assert.notEqual(pepLine(sti, alert!.contactBy!, scan), null);
   });
 

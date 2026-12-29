@@ -260,7 +260,7 @@ export function scanCard(
     };
     // The card and its inbox are stored before the server hears of them, so a crash cannot leave
     // an inbox on the server that the phone does not know about.
-    const card = existing ?? (await saveMatchCard(token, inbox));
+    const card = existing ?? (await saveMatchCard(token, inbox, now));
     let accepted = false;
     let unanswered = false;
     try {
