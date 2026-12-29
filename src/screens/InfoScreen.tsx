@@ -144,6 +144,37 @@ function LinkRow({ link }: { link: { title: string; desc: string; url: string } 
   );
 }
 
+const SOURCES_Q = "Where does the medical information come from?";
+
+/** Closed for most people; a clinician can open it and check each rule against its guideline. */
+function SourcesCard({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  return (
+    <Panel style={styles.card}>
+      <Pressable onPress={onToggle} accessibilityRole="button" accessibilityState={{ expanded: open }}>
+        <Text style={styles.cardTitle}>{t(SOURCES_Q)}</Text>
+      </Pressable>
+      {open ? (
+        <>
+          <Text style={styles.cardDesc}>
+            {t("From medical guidelines. AfterCare is not a medical service, so a doctor always has the last word.")}
+          </Text>
+          {MEDICAL_SOURCES.map((x) => (
+            <Pressable
+              key={x.title}
+              onPress={() => void openLink({ title: x.title, desc: x.source, url: x.url })}
+              accessibilityRole="link"
+              style={styles.source}
+            >
+              <Text style={styles.sourceRule}>{t(x.title, { days: x.days })}</Text>
+              <Text style={[styles.cardDesc, styles.sourceLink]}>{t(x.source)}</Text>
+            </Pressable>
+          ))}
+        </>
+      ) : null}
+    </Panel>
+  );
+}
+
 export function InfoScreen() {
   const [useCase, setUseCase] = useState<UseCase>("club");
   const [openFaq, setOpenFaq] = useState<string | null>(null);
@@ -216,20 +247,11 @@ export function InfoScreen() {
             </Pressable>
           );
         })}
+        <SourcesCard open={openFaq === SOURCES_Q} onToggle={() => setOpenFaq(openFaq === SOURCES_Q ? null : SOURCES_Q)} />
       </View>
 
       <View style={styles.finder}>
         <TestFinderBlock onFindTest={() => void openLink(TEST_FINDER)} />
-      </View>
-
-      <Text style={styles.title} accessibilityRole="header">{t("Medical sources")}</Text>
-      <Text style={styles.sourcesIntro}>
-        {t("AfterCare is not a medical service. These are the main guidelines behind what the app tells you, so a doctor can check them.")}
-      </Text>
-      <View style={styles.list}>
-        {MEDICAL_SOURCES.map((x) => (
-          <LinkRow key={x.title} link={{ title: x.title, desc: `${t(x.rule, { days: x.days })}\n${t(x.source)}`, url: x.url }} />
-        ))}
       </View>
 
       <Text style={styles.title} accessibilityRole="header">{t("Learn more")}</Text>
@@ -253,7 +275,9 @@ const styles = StyleSheet.create({
   headline: { ...type.headline, marginTop: 24, paddingHorizontal: 6 },
   list: { gap: 10 },
   finder: { marginTop: 18 },
-  sourcesIntro: { ...type.cardDesc, paddingHorizontal: 6 },
+  source: { paddingTop: 10 },
+  sourceRule: { ...type.cardDesc, color: colors.text },
+  sourceLink: { textDecorationLine: "underline" },
   card: { padding: 18, gap: 2 },
   cardTitle: { ...type.cardTitle },
   cardDesc: { ...type.cardDesc },

@@ -379,30 +379,28 @@ export const de: Record<string, string> = {
   "Could not open this link.": "Dieser Link konnte nicht geöffnet werden.",
 
   // Medical sources (src/sources.ts)
+  "Where does the medical information come from?":
+    "Woher stammen die medizinischen Angaben?",
+  "From medical guidelines. AfterCare is not a medical service, so a doctor always has the last word.":
+    "Aus medizinischen Leitlinien. AfterCare ist kein medizinischer Dienst, das letzte Wort hat immer eine Ärztin oder ein Arzt.",
+  "Chlamydia: test reliable after {days} days":
+    "Chlamydien: Test nach {days} Tagen verlässlich",
+  "Gonorrhoea: test reliable after {days} days":
+    "Gonorrhö: Test nach {days} Tagen verlässlich",
+  "Syphilis: test reliable after {days} days":
+    "Syphilis: Test nach {days} Tagen verlässlich",
+  "HIV: lab test reliable after {days} days":
+    "HIV: Labortest nach {days} Tagen verlässlich",
+  "PEP against HIV: within {days} days, the sooner the better":
+    "PEP gegen HIV: innerhalb von {days} Tagen, je früher, desto besser",
+  "Mpox vaccine after a contact: within {days} days":
+    "Mpox-Impfung nach einem Kontakt: innerhalb von {days} Tagen",
+  "Notifying partners: up to {days} days back":
+    "Benachrichtigung: bis zu {days} Tage zurück",
   "Sources: international STI guidelines (see Info).":
     "Quellen: internationale STI-Leitlinien (siehe Info).",
   "Sources: international STI guidelines, only approximate here (see Info).":
     "Quellen: internationale STI-Leitlinien, hier nur ungefähr (siehe Info).",
-  "Medical sources":
-    "Medizinische Quellen",
-  "AfterCare is not a medical service. These are the main guidelines behind what the app tells you, so a doctor can check them.":
-    "AfterCare ist kein medizinischer Dienst. Das sind die wichtigsten Leitlinien hinter den Hinweisen der App, damit sie ärztlich überprüft werden können.",
-  "A test is reliable {days} days after the contact.":
-    "Ein Test ist {days} Tage nach dem Kontakt verlässlich.",
-  "A lab test is reliable {days} days after the contact. A rapid or self-test takes longer.":
-    "Ein Labortest ist {days} Tage nach dem Kontakt verlässlich. Ein Schnell- oder Selbsttest braucht länger.",
-  "HIV prevention after a contact (PEP)":
-    "HIV-Vorbeugung nach einem Kontakt (PEP)",
-  "It has to start within {days} days, the sooner the better.":
-    "Sie muss innerhalb von {days} Tagen beginnen, je früher, desto besser.",
-  "Mpox vaccination after a contact":
-    "Mpox-Impfung nach einem Kontakt",
-  "It can still help within {days} days.":
-    "Sie kann innerhalb von {days} Tagen noch helfen.",
-  "How far back partners are notified":
-    "Wie weit zurück benachrichtigt wird",
-  "Up to {days} days, depending on the infection.":
-    "Bis zu {days} Tage, je nach Infektion.",
   "European guideline, 2025":
     "Europäische Leitlinie, 2025",
   "British guideline, 2025":
