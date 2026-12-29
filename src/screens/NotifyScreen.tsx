@@ -62,7 +62,7 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onSent }: Notif
   const [picked, setPicked] = useState<{ sti: string; ms: number | null } | null>(null);
   // What actually gets encrypted. Nothing is sent before an infection is picked.
   const stiValue: string = choice ?? UNSPECIFIED_STI;
-  // The newest negative test stored for this infection. Contacts count from there; those from before
+  // The newest negative test stored for this infection. Contacts count from there, less the infection's waiting time; those from before
   // an earlier positive were already told (marked on their cards), and a positive entered in the
   // To-do tab is the result being reported, so neither is used as a starting point.
   const storedMs = useMemo(() => {
@@ -119,14 +119,19 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onSent }: Notif
   const basis = windowBasis({ sti: stiValue, lastNegative });
   const reason =
     basis.basis === "negative-test"
-      ? t("Earlier contacts cannot have caught it from you, so they are left out.")
-      : basis.basis === "test-too-old"
+      ? t("A test can miss an infection from the {window} days before it, so contacts from that time are included. Your negative test rules out anyone earlier.", { window: basis.window })
+      : basis.basis === "test-reaches-further"
         ? basis.capped
-          ? t("Your negative test is older than we can reach {days} days, so that period is used.", { days: basis.days })
-          : t("Your negative test is older than the usual {days} days, so that period is used.", { days: basis.days })
-        : basis.capped
-          ? t("No test date, so we go back as far as we can reach: {days} days.", { days: basis.days })
-          : t("No test date, so we go back the usual {days} days.", { days: basis.days });
+          ? t("A test can miss an infection from the {window} days before it. Counting that in goes further back than we can reach, so all {days} days are used.", { window: basis.window, days: basis.days })
+          : t("A test can miss an infection from the {window} days before it. Counting that in goes beyond the usual {days} days, so the usual period is used.", { window: basis.window, days: basis.days })
+        : basis.basis === "no-window"
+          ? t("We have no reliable figure for how long this infection can be missed by a test, so your negative test rules nobody out. We go back the usual {days} days.", { days: basis.days })
+          : basis.capped
+            ? t("No test date, so we go back as far as we can reach: {days} days.", { days: basis.days })
+            : t("No test date, so we go back the usual {days} days.", { days: basis.days });
+  // The waiting time of a test and the usual period come from different guidelines; name what was used.
+  const usesWindow = basis.basis === "negative-test" || basis.basis === "test-reaches-further";
+  const usesPeriod = basis.basis !== "negative-test";
   const since = t("Contacts since {date}", { date: formatDay(fromMs) });
 
   if (confirming) {
@@ -197,12 +202,12 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onSent }: Notif
             ? rich(
                 storedMs !== null
                   ? "Date of your last negative test for {sti}, as saved on this phone. Change it if it is wrong."
-                  : "Date of your last negative test for {sti}. Contacts since then are notified.",
+                  : "Date of your last negative test for {sti}. It helps to work out who to notify.",
                 { sti: <Text style={styles.underline}>{chosenName}</Text> },
               )
             : storedMs !== null
               ? t("Date of your last negative test, as saved on this phone. Change it if it is wrong.")
-              : t("Date of your last negative test. Contacts since then are notified.")}
+              : t("Date of your last negative test. It helps to work out who to notify.")}
         </Text>
         <View style={styles.chips}>
           {storedMs === null ? (
@@ -244,9 +249,11 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onSent }: Notif
           {choice !== null && contacts.length > 0 ? (
             <>
               <Text style={styles.cardMeta}>{reason}</Text>
-              {/* The guidelines give the periods; counting from a negative test is our own reasoning. */}
-              {basis.basis !== "negative-test" ? (
-                <Text style={styles.cardMeta}>{t("Based on: {source}.", { source: t(lookbackSource(stiValue)) })}</Text>
+              {usesWindow ? (
+                <Text style={styles.cardMeta}>{t("Test waiting time: {source}.", { source: t(basis.source) })}</Text>
+              ) : null}
+              {usesPeriod ? (
+                <Text style={styles.cardMeta}>{t("Usual period: {source}.", { source: t(lookbackSource(stiValue)) })}</Text>
               ) : null}
             </>
           ) : null}

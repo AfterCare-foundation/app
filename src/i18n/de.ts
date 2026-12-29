@@ -165,28 +165,36 @@ export const de: Record<string, string> = {
   negative: "negativ",
   "Date of your last negative test for {sti}, as saved on this phone. Change it if it is wrong.":
     "Datum deines letzten negativen Tests auf {sti}, wie auf diesem Handy gespeichert. Ändere es, wenn es nicht stimmt.",
-  "Date of your last negative test for {sti}. Contacts since then are notified.":
-    "Datum deines letzten negativen Tests auf {sti}. Kontakte seitdem werden benachrichtigt.",
+  "Date of your last negative test for {sti}. It helps to work out who to notify.":
+    "Datum deines letzten negativen Tests auf {sti}. Es hilft dabei, zu bestimmen, wer benachrichtigt wird.",
   "Date of your last negative test, as saved on this phone. Change it if it is wrong.":
     "Datum deines letzten negativen Tests, wie auf diesem Handy gespeichert. Ändere es, wenn es nicht stimmt.",
-  "Date of your last negative test. Contacts since then are notified.":
-    "Datum deines letzten negativen Tests. Kontakte seitdem werden benachrichtigt.",
+  "Date of your last negative test. It helps to work out who to notify.":
+    "Datum deines letzten negativen Tests. Es hilft dabei, zu bestimmen, wer benachrichtigt wird.",
   "I'm not sure": "Ich bin nicht sicher",
   "Pick a date": "Datum wählen",
   "Pick the infection first": "Wähle zuerst die Infektion",
   "No contacts to notify": "Keine Kontakte zu benachrichtigen",
   "Contacts since {date}": "Kontakte seit {date}",
   "Contacts since {date} will be notified": "Kontakte seit {date} werden benachrichtigt",
-  "Earlier contacts cannot have caught it from you, so they are left out.":
-    "Frühere Kontakte können sich nicht bei dir angesteckt haben und werden daher ausgelassen.",
-  "Your negative test is older than the usual {days} days, so that period is used.":
-    "Dein negativer Test liegt länger zurück als die üblichen {days} Tage, daher wird dieser Zeitraum verwendet.",
-  "Your negative test is older than we can reach {days} days, so that period is used.":
-    "Dein negativer Test liegt länger zurück als die {days} Tage, die wir erreichen können, daher wird dieser Zeitraum verwendet.",
+  "A test can miss an infection from the {window} days before it, so contacts from that time are included. Your negative test rules out anyone earlier.":
+    "Ein Test kann eine Infektion aus den {window} Tagen davor übersehen, deshalb zählen Kontakte aus dieser Zeit mit. Alle früheren schließt dein negativer Test aus.",
+  "A test can miss an infection from the {window} days before it. Counting that in goes beyond the usual {days} days, so the usual period is used.":
+    "Ein Test kann eine Infektion aus den {window} Tagen davor übersehen. Rechnet man die mit, geht es über die üblichen {days} Tage hinaus, daher gilt der übliche Zeitraum.",
+  "A test can miss an infection from the {window} days before it. Counting that in goes further back than we can reach, so all {days} days are used.":
+    "Ein Test kann eine Infektion aus den {window} Tagen davor übersehen. Rechnet man die mit, geht es weiter zurück, als wir können, daher gelten alle {days} Tage.",
+  "We have no reliable figure for how long this infection can be missed by a test, so your negative test rules nobody out. We go back the usual {days} days.":
+    "Wir haben keine verlässliche Angabe, wie lange ein Test diese Infektion übersehen kann. Dein negativer Test schließt deshalb niemanden aus. Wir gehen die üblichen {days} Tage zurück.",
+  "Test waiting time: {source}.":
+    "Wartezeit beim Test: {source}.",
   "No test date, so we go back as far as we can reach: {days} days.":
     "Kein Testdatum, daher gehen wir so weit zurück, wie wir können: {days} Tage.",
   "No test date, so we go back the usual {days} days.": "Kein Testdatum, daher gehen wir die üblichen {days} Tage zurück.",
-  "Based on: {source}.": "Grundlage: {source}.",
+  "BASHH 2025, Swiss guideline": "BASHH 2025, Schweizer Leitlinie",
+  "BASHH 2026, Swiss guideline": "BASHH 2026, Schweizer Leitlinie",
+  "BASHH 2024, IUSTI 2020, AWMF/DSTIG 059-002 via RKI": "BASHH 2024, IUSTI 2020, AWMF/DSTIG 059-002 laut RKI",
+  "Usual period: {source}.":
+    "Üblicher Zeitraum: {source}.",
   "German and European STI guidelines": "Deutsche und europäische STI-Leitlinien",
   "German and European STI guidelines (approximate for this infection)":
     "Deutsche und europäische STI-Leitlinien (für diese Infektion nur ungefähre Angaben)",

@@ -2,8 +2,13 @@
 //
 // The user is never asked "who". It follows from the infection and the last
 // date they are sure they were healthy:
-//   - last negative test (or completed treatment) known: contacts saved on or
-//     after that day, but never further back than the standard lookback;
+//   - last negative test known: contacts saved since that day, and before it
+//     for as long as the infection can stay hidden from a test (`windowDays` in
+//     advice.ts): someone met shortly before the test may have caught it, or
+//     passed it on, without the test showing it. Never further back than the
+//     standard lookback;
+//   - known, but the infection has no such waiting time in our sources: the
+//     test cannot safely rule anyone out, so the standard lookback;
 //   - not known: the standard lookback period for that infection, counted
 //     back from today (a freshly received positive result is assumed).
 // In every case nothing goes back further than the server keeps contacts.
@@ -13,6 +18,7 @@
 // encounter time (spec 3.3, `activated_at`): scans happen 0 to 24 hours after
 // the encounter, so no extra date is asked from the user.
 
+import { adviceFor } from "./advice";
 import type { CardRecord } from "./storage/secureStore";
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
@@ -113,13 +119,20 @@ export interface NotifyCriteria {
   lastNegative: number | null;
 }
 
+/** Days an infection can stay hidden from a test, or null when our sources give none. */
+const windowOf = (sti: string): number | null => adviceFor(sti)?.windowDays ?? null;
+
 /** The moment contacts must be newer than. */
 export function notifyFrom(criteria: NotifyCriteria, now: number = Date.now()): number {
   const floor = now - MAX_AGE_DAYS * DAY_MS;
   // The standard period is the longest anyone is looked back for, whatever the date picked:
-  // a negative test from before it adds nothing, so the period starts at the later of the two.
+  // a negative test that reaches back before it adds nothing, so the period starts at the later of the two.
   const standard = now - lookbackDays(criteria.sti) * DAY_MS;
-  const start = criteria.lastNegative === null ? standard : Math.max(standard, criteria.lastNegative);
+  const window = windowOf(criteria.sti);
+  const start =
+    criteria.lastNegative === null || window === null
+      ? standard
+      : Math.max(standard, criteria.lastNegative - window * DAY_MS);
   return Math.max(floor, start);
 }
 
@@ -142,24 +155,31 @@ export function selectContacts(
     .slice(0, MAX_CONTACTS_PER_CAMPAIGN);
 }
 
-export type WindowBasis = "negative-test" | "test-too-old" | "standard";
+export type WindowBasis = "negative-test" | "test-reaches-further" | "no-window" | "standard";
 
 /**
- * Why the notification period starts where it does: the last negative test (nobody before it can
- * have been infected by this person), or the usual period for the infection, because there is no
- * test or it is older than that period. `days` is the usual period as applied; `capped` is true
- * when the guideline period is longer than the app can reach.
+ * Why the notification period starts where it does:
+ *   - "negative-test": the test, minus `window` days in which it could have missed an infection;
+ *   - "test-reaches-further": the same, but that would go beyond the usual period, so that one is used;
+ *   - "no-window": there is a test, but no waiting time to judge it by, so the usual period;
+ *   - "standard": no test.
+ * `days` is the usual period as applied; `capped` is true when the guideline period is longer than
+ * the app can reach. `source` is where the waiting time comes from.
  */
 export function windowBasis(
   criteria: NotifyCriteria,
   now: number = Date.now(),
-): { basis: WindowBasis; days: number; capped: boolean } {
+): { basis: WindowBasis; days: number; capped: boolean; window: number; source: string } {
   const guideline = lookbackDays(criteria.sti);
   const days = Math.min(guideline, MAX_AGE_DAYS);
-  const capped = guideline > MAX_AGE_DAYS;
+  const window = windowOf(criteria.sti);
+  const rest = { days, capped: guideline > MAX_AGE_DAYS, window: window ?? 0, source: adviceFor(criteria.sti)?.source ?? "" };
   if (criteria.lastNegative === null) {
-    return { basis: "standard", days, capped };
+    return { basis: "standard", ...rest };
   }
-  const basis = criteria.lastNegative > now - days * DAY_MS ? "negative-test" : "test-too-old";
-  return { basis, days, capped };
+  if (window === null) {
+    return { basis: "no-window", ...rest };
+  }
+  const narrows = criteria.lastNegative - window * DAY_MS > now - days * DAY_MS;
+  return { basis: narrows ? "negative-test" : "test-reaches-further", ...rest };
 }
