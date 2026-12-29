@@ -18,7 +18,7 @@ import { describeError, notifyContacts, type NotifyOutcome } from "../flows";
 import { saveTest, type CardRecord, type TestRecord } from "../storage/secureStore";
 import { startOfLocalDay } from "../testRules";
 import { colors, fonts, type } from "../theme";
-import { notifyFrom, selectContacts, windowBasis } from "../windows";
+import { needsSecondSend, notifyFrom, selectContacts, windowBasis } from "../windows";
 
 // The id of an option from sti.ts, or null until one is picked: the infection is always named.
 type Choice = string | null;
@@ -38,10 +38,12 @@ interface NotifyScreenProps {
   /** The infection of a positive result just entered: chosen from the start. */
   initialSti?: string;
   onBack: () => void;
+  /** Opens the scanner: a card not scanned yet is a partner who cannot be told. */
+  onScan: () => void;
   onSent: (outcome: NotifyOutcome) => void;
 }
 
-export function NotifyScreen({ cards, tests, initialSti, onBack, onSent }: NotifyScreenProps) {
+export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent }: NotifyScreenProps) {
   const [choice, setChoice] = useState<Choice>(
     initialSti !== undefined && STI_OPTIONS.some((option) => option.id === initialSti) ? initialSti : null,
   );
@@ -67,6 +69,10 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onSent }: Notif
   const setLastNegative = (ms: number | null) => setPicked({ sti: stiValue, ms });
   const contacts = useMemo(
     () => selectContacts(cards, { sti: stiValue, lastNegative }),
+    [cards, stiValue, lastNegative],
+  );
+  const tooMany = useMemo(
+    () => needsSecondSend(cards, { sti: stiValue, lastNegative }),
     [cards, stiValue, lastNegative],
   );
   const fromMs = notifyFrom({ sti: stiValue, lastNegative });
@@ -136,6 +142,22 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onSent }: Notif
               {rich('Inside the app: "{text}"', { text: <ReportedText sti={stiValue} /> })}
             </Text>
           </Panel>
+          {tooMany ? (
+            <Text style={styles.warning}>
+              {t("You have more contacts than one send can reach. The most recent ones come first. Send again afterwards to reach the rest.")}
+            </Text>
+          ) : null}
+          <Pressable
+            onPress={onScan}
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel={`${t("Any cards left to scan?")} ${t("Do that first")}. ${t("Opens the camera")}`}
+            style={styles.cancel}
+          >
+            <Text style={styles.leftover}>
+              {t("Any cards left to scan?")} <Text style={styles.leftoverLink}>{t("Do that first")}</Text>
+            </Text>
+          </Pressable>
           <Text style={styles.warning}>{t("This cannot be undone.")}</Text>
           <HoldToConfirm label={t("Confirm")} busy={busy} onConfirm={() => void send()} />
           <Pressable onPress={() => setConfirming(false)} accessibilityRole="button" style={styles.cancel}>
@@ -332,6 +354,16 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 13,
     lineHeight: 19,
+  },
+  leftover: {
+    color: colors.text,
+    fontFamily: fonts.regular,
+    fontSize: 14,
+    textAlign: "center",
+  },
+  leftoverLink: {
+    fontFamily: fonts.semibold,
+    textDecorationLine: "underline",
   },
   warning: {
     color: colors.textMuted,

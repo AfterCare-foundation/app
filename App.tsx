@@ -640,7 +640,7 @@ export default function App() {
     ) : null;
   } else if (detail.name === "notify") {
     detailBody = (
-      <NotifyScreen cards={cards} tests={tests} initialSti={detail.sti} onBack={() => setRoute({ name: "home" })} onSent={onSent} />
+      <NotifyScreen cards={cards} tests={tests} initialSti={detail.sti} onBack={() => setRoute({ name: "home" })} onScan={() => setRoute({ name: "scan" })} onSent={onSent} />
     );
   }
 

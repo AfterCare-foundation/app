@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { CardRecord } from "../src/storage/secureStore.ts";
-import { DAY_MS, MAX_AGE_DAYS, MAX_CONTACTS_PER_CAMPAIGN, lookbackDays, notifyFrom, selectContacts, windowBasis } from "../src/windows.ts";
+import { MAX_CONTACTS_PER_CAMPAIGN } from "../src/senderLimit.ts";
+import { DAY_MS, MAX_AGE_DAYS, lookbackDays, needsSecondSend, notifyFrom, selectContacts, windowBasis } from "../src/windows.ts";
 
 const NOW = Date.UTC(2026, 9, 3, 12, 0, 0);
 const daysAgo = (d: number) => NOW - d * DAY_MS;
@@ -107,11 +108,22 @@ test("unknown infection types use the longer of the gonorrhoea and chlamydia per
   );
 });
 
-test("the per campaign cap keeps the newest contacts", () => {
-  const many = Array.from({ length: 130 }, (_, i) => card(`x${i}`, i * 0.4));
-  const picked = selectContacts(many, { sti: "hiv", lastNegative: daysAgo(60) }, NOW);
-  assert.equal(picked.length, MAX_CONTACTS_PER_CAMPAIGN);
-  assert.equal(picked[0]?.etHash, "x0");
+test("five contacts a week for six months are all reached in one send", () => {
+  const list = Array.from({ length: 130 }, (_, i) => card(`w${i}`, i * 1.37));
+  assert.equal(selectContacts(list, { sti: "chlamydia", lastNegative: null }, NOW).length, 130);
+  assert.equal(needsSecondSend(list, { sti: "chlamydia", lastNegative: null }, NOW), false);
+});
+
+test("over the cap the newest go first, the screen is told, and a second send reaches exactly the rest", () => {
+  const criteria = { sti: "hiv", lastNegative: null };
+  const many = Array.from({ length: MAX_CONTACTS_PER_CAMPAIGN + 25 }, (_, i) => card(`x${i}`, i * 0.2));
+  const first = selectContacts(many, criteria, NOW);
+  assert.equal(first.length, MAX_CONTACTS_PER_CAMPAIGN);
+  assert.equal(first[0]?.etHash, "x0");
+  assert.equal(needsSecondSend(many, criteria, NOW), true);
+  const told = many.map((c) => (first.includes(c) ? { ...c, notifiedStis: ["hiv"] } : c));
+  assert.equal(selectContacts(told, criteria, NOW).length, 25);
+  assert.equal(needsSecondSend(told, criteria, NOW), false);
 });
 
 test("told about gonorrhoea then chlamydia: gonorrhoea is still skipped", () => {

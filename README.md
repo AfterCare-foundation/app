@@ -17,7 +17,7 @@ The backend now forgets the link between two people as soon as both have scanned
 - The server **does not know who sends** a notification: notify carries no sender credential and the server keeps no sender counts. The app therefore carries its own limits, below.
 - The app knows which card a message came through (each message names the inbox it landed in). That is by design; only the server must not know.
 
-**Sender limit (app side).** At most **3 campaigns in any rolling 24 hours** and **6 in any rolling 30 days**, and at most 100 contacts per campaign (`src/senderLimit.ts`; the values the old server enforced). A campaign is one tap of Notify and counts only once its first request was accepted; failed attempts and retries do not count. Over the limit, Notify is refused locally before anything is built or sent.
+**Sender limit (app side).** At most **3 campaigns in any rolling 24 hours** and **6 in any rolling 30 days**, and at most 300 contacts per campaign (`src/senderLimit.ts`; the first two are the values the old server enforced). A campaign is one tap of Notify and counts only once its first request was accepted; failed attempts and retries do not count. Over the limit, Notify is refused locally before anything is built or sent.
 
 - The log holds only **whole hours** of the campaigns sent in the last 30 days: no infection, no contacts, no ids, no minutes. Rounding down means a send never counts for longer than its window. Entries more than 30 days away in either direction are dropped, so a wrong clock can lock the user out for at most 30 days.
 - It lives in the secure store, so on iOS it survives a reinstall (the Keychain keeps it); on Android a reinstall loses it. **"Delete my data" does not remove it**, so that deleting the data cannot be used to send again at once. The legal duty to erase covers what the server holds about the phone; this is a handful of hours kept on the phone itself.
@@ -113,7 +113,7 @@ Notify never asks "who". The infection and the date decide, and the rules are in
 
 - With a date (last negative test): contacts saved since that day **and before it for as long as a test can miss the infection** (`windowDays` in `src/advice.ts`: gonorrhoea and chlamydia 14 days, HIV 45, syphilis 84), but never further back than the infection's standard lookback. An infection without such a figure (mycoplasma, mpox, hepatitis and the rest under "More…") gets the standard period: the test rules nobody out. The screen says which rule applied, with the number of days. One question on the Info page names the main guidelines (`src/sources.ts`); every rule with its source is in [docs/medical-sources.md](docs/medical-sources.md). Subtracting them from the test date to choose contacts is our own reasoning.
 - Without a date: a per-infection lookback counted back from today. The periods come from the German STI Society (DSTIG) and the IUSTI 2024 European partner-management guideline. Each value in `LOOKBACK_DAYS` names its source, and the links are in that file.
-- Contacts already told about the same infection are skipped, and at most 100 contacts go in one send.
+- Contacts already told about the same infection are skipped, and at most 300 contacts go in one send, the newest first. With more, the last screen before sending says so and asks to send again, which reaches the rest. That screen also asks for cards not scanned yet: their owners could not be told.
 - Nothing is scheduled. The app sends each alert as soon as you confirm, and tries again only for alerts the server could not take. When a test becomes reliable is for the recipient's clinic to say.
 - Herpes and HPV are not offered, because neither guideline recommends notifying past partners for them.
 
@@ -222,7 +222,7 @@ src/crypto/        hashing and encryption (must match the backend contract; v3.t
 src/storage/       secure on-device storage
 src/api/           server client (typed /v3 calls and the health check)
 src/matching.ts    the v3 flows through one queue (loads under plain Node, so it is tested): registration, pairing, inbox, notify, retries, Delete my data
-src/senderLimit.ts the app-side sender limit (3 per 24 hours, 6 per 30 days, 100 contacts per campaign)
+src/senderLimit.ts the app-side sender limit (3 per 24 hours, 6 per 30 days, 300 contacts per campaign)
 src/scanRules.ts   which scanned codes are taken
 src/incoming.ts    what is saved and what is dropped when messages arrive (repeats, the per-card limit, junk)
 src/errorCopy.ts   every sentence shown for a server error or a refused send
