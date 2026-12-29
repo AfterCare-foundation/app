@@ -168,20 +168,20 @@ export const de: Record<string, string> = {
   "Not now": "Jetzt nicht",
 
   // Notify
-  "What did you test positive for?": "Worauf wurdest du positiv getestet?",
-  "You can pick up to {max}.": "Du kannst bis zu {max} auswählen.",
+  "What did you test positive for?": "Worauf warst du positiv?",
+  "Up to {max} at once. For more, send another notification afterwards.": "Bis zu {max} auf einmal. Für weitere sende danach noch eine Benachrichtigung.",
   "Each contact hears only about the infections that concern them.": "Jeder Kontakt erfährt nur von den Infektionen, die ihn betreffen.",
   Less: "Weniger",
   "More…": "Mehr…",
-  "When were you last {negative}?": "Wann warst du zuletzt {negative}?",
+  "When were you last {negative}?": "Wann zuletzt {negative}?",
   negative: "negativ",
   "Your last negative test for {sti}, as saved on this phone. Change it if it is wrong.":
     "Dein letzter negativer Test auf {sti}, wie hier gespeichert. Ändere ihn, wenn er nicht stimmt.",
-  "Your last negative test for {sti}. We filled in the same date: change it if it was another day.":
-    "Dein letzter negativer Test auf {sti}. Wir haben dasselbe Datum eingetragen. Ändere es, wenn es ein anderer Tag war.",
+  "Your last negative test for {sti}. Same date as before: change it if it was another day.":
+    "Dein letzter negativer Test auf {sti}. Gleiches Datum wie eben: Ändere es, wenn es ein anderer Tag war.",
   "Date of your last negative test for {sti}. It helps to work out who to notify.":
     "Datum deines letzten negativen Tests auf {sti}. Es hilft dabei, zu bestimmen, wer benachrichtigt wird.",
-  "I'm not sure": "Ich bin nicht sicher",
+  "I'm not sure": "Weiß ich nicht",
   "Pick a date": "Datum wählen",
   "You have more contacts than one send can reach. The most recent ones come first. Send again afterwards to reach the rest.":
     "Du hast mehr Kontakte, als auf einmal erreichbar sind. Die neuesten kommen zuerst. Sende danach noch einmal, um den Rest zu erreichen.",

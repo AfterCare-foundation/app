@@ -6,7 +6,8 @@
 // Contacts are never counted on screen.
 
 import { useMemo, useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { dayMonth, rich, t } from "../i18n";
 import { GradientButton } from "../components/Buttons";
@@ -99,6 +100,9 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent 
   const changed = infections.filter((x) => x.lastNegative !== null && x.lastNegative !== x.storedMs);
   /** The infection whose date wheel is open. */
   const [wheelFor, setWheelFor] = useState<string | null>(null);
+  const insets = useSafeAreaInsets();
+  /** A phone like the iPhone SE: the question stays on one line. */
+  const narrow = useWindowDimensions().width < 390;
   // 0 = what, 1 to n = the date for the nth infection, n + 1 = the last check.
   const [step, setStep] = useState(0);
   const go = (to: number) => {
@@ -218,23 +222,25 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent 
     return (
       <View style={styles.flex}>
         <SubHeader title={single !== null ? t("Notify Partners|title") : name} onBack={() => go(step - 1)} />
-        <ScrollView key={sti} contentContainerStyle={styles.content}>
-          <Text style={styles.sectionTitle}>
+        <ScrollView key={sti} contentContainerStyle={[styles.content, styles.fill, { paddingBottom: insets.bottom + 18 }]}>
+          <View style={styles.question}>
+          <Text style={[styles.questionTitle, narrow && styles.questionNarrow]}>
             {rich("When were you last {negative}?", { negative: <Text style={styles.underline}>{t("negative")}</Text> })}
           </Text>
-          <Text style={styles.sectionHint}>
+          <Text style={styles.questionHint}>
             {rich(
               storedMs !== null
                 ? "Your last negative test for {sti}, as saved on this phone. Change it if it is wrong."
                 : carried
-                  ? "Your last negative test for {sti}. We filled in the same date: change it if it was another day."
+                  ? "Your last negative test for {sti}. Same date as before: change it if it was another day."
                   : "Date of your last negative test for {sti}. It helps to work out who to notify.",
               { sti: <Text style={styles.underline}>{name}</Text> },
             )}
           </Text>
-          <View style={styles.chips}>
+          <View style={styles.tiles}>
             {storedMs === null ? (
               <Chip
+              tile
                 label={t("I'm not sure")}
                 selected={lastNegative === null}
                 onPress={() => {
@@ -244,6 +250,7 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent 
               />
             ) : null}
             <Chip
+              tile
               label={lastNegative === null ? t("Pick a date") : formatDay(lastNegative, true)}
               selected={lastNegative !== null}
               onPress={() => setWheelFor((open) => (open === sti ? null : sti))}
@@ -259,30 +266,31 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent 
               }}
             />
           ) : null}
-          {/* Nothing below an open wheel: going on without "Done" would drop the date unnoticed. */}
           {wheelFor === sti ? null : (
-            <>
-              <Panel style={{ ...styles.cardBox, ...styles.spaced }}>
-                <Text style={styles.cardLabel}>
-                  {reached(sti) ? t("Contacts since {date} will be notified", { date: formatDay(notifyFrom(current)) }) : t("No contacts to notify")}
-                </Text>
-                {reached(sti) ? (
-                  <>
-                    <Text style={styles.cardMeta}>{reasonFor(current)}</Text>
-                    <Text style={styles.cardMeta}>
-                      {t(
-                        sti === "mycoplasma"
-                          ? "Sources: international STI guidelines, only approximate here (see Info)."
-                          : "Sources: international STI guidelines (see Info).",
-                      )}
-                    </Text>
-                  </>
-                ) : null}
-              </Panel>
+            <Panel style={styles.cardBox}>
+              <Text style={styles.cardLabel}>
+                {reached(sti) ? t("Contacts since {date} will be notified", { date: formatDay(notifyFrom(current)) }) : t("No contacts to notify")}
+              </Text>
+              {reached(sti) ? (
+                <>
+                  <Text style={styles.cardMeta}>{reasonFor(current)}</Text>
+                  <Text style={styles.cardMeta}>
+                    {t(
+                      sti === "mycoplasma"
+                        ? "Sources: international STI guidelines, only approximate here (see Info)."
+                        : "Sources: international STI guidelines (see Info).",
+                    )}
+                  </Text>
+                </>
+              ) : null}
+            </Panel>
+          )}
+          </View>
 
-              {/* Only the last one needs somebody to notify: another infection may still reach contacts. */}
-              <GradientButton label={t("Continue")} style={styles.spaced} disabled={last && targets.length === 0} onPress={next} />
-            </>
+          {/* Only the last one needs somebody to notify: another infection may still reach contacts. Hidden while
+              the wheel is open: going on without "Done" would drop the date unnoticed. */}
+          {wheelFor === sti ? null : (
+            <GradientButton label={t("Continue")} disabled={last && targets.length === 0} onPress={next} />
           )}
         </ScrollView>
       </View>
@@ -292,13 +300,15 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent 
   return (
     <View style={styles.flex}>
       <SubHeader title={t("Notify Partners|title")} onBack={onBack} />
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.sectionTitle}>{t("What did you test positive for?")}</Text>
-        <Text style={styles.sectionHint}>{t("You can pick up to {max}.", { max: MAX_INFECTIONS })}</Text>
-        <View style={styles.chips}>
+      <ScrollView contentContainerStyle={[styles.content, styles.fill, { paddingBottom: insets.bottom + 18 }]}>
+        <View style={styles.question}>
+        <Text style={[styles.questionTitle, narrow && styles.questionNarrow]}>{t("What did you test positive for?")}</Text>
+        <Text style={styles.questionHint}>{t("Up to {max} at once. For more, send another notification afterwards.", { max: MAX_INFECTIONS })}</Text>
+        <View style={styles.tiles}>
           {/* Always in the same order, so nothing moves under the finger while several are picked. */}
           {[...COMMON, ...MORE.filter((option) => moreOpen || picked.includes(option.id))].map((option) => (
             <Chip
+              tile
               key={option.id}
               label={chipText(option)}
               multiple
@@ -308,15 +318,16 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent 
             />
           ))}
           {/* Last in the list, so "Less" is where the eye ends up after the expanded chips. */}
-          <Chip label={moreOpen ? t("Less") : t("More…")} selected={false} onPress={() => setMoreOpen(!moreOpen)} />
+          <Chip tile label={moreOpen ? t("Less") : t("More…")} selected={false} onPress={() => setMoreOpen(!moreOpen)} />
         </View>
-
-        <GradientButton label={t("Continue")} style={styles.spaced} disabled={infections.length === 0} onPress={() => go(1)} />
 
         <Panel style={styles.note}>
           <Text style={styles.noteTitle}>{t("Private by design")}</Text>
           <Text style={styles.noteText}>{t("The infection is encrypted on this phone. The server cannot read it.")}</Text>
         </Panel>
+        </View>
+
+        <GradientButton label={t("Continue")} disabled={infections.length === 0} onPress={() => go(1)} />
       </ScrollView>
     </View>
   );
@@ -331,8 +342,13 @@ const styles = StyleSheet.create({
     paddingBottom: 32,
     gap: 14,
   },
-  // Extra air between the three blocks of the form, on top of the normal gap.
-  spaced: { marginTop: 14 },
+  fill: { flexGrow: 1 },
+  // A question and its answers sit in the middle, the button at the bottom, in reach of the thumb.
+  question: { flexGrow: 1, justifyContent: "center", gap: 18 },
+  questionTitle: { ...type.sectionTitle },
+  questionNarrow: { fontSize: 22, lineHeight: 30 },
+  questionHint: { ...type.slideDesc, marginTop: -10 },
+  tiles: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   cardBox: {
     padding: 20,
     gap: 4,
@@ -355,12 +371,6 @@ const styles = StyleSheet.create({
   sectionHint: {
     ...type.cardDesc,
     marginTop: -6,
-  },
-  chips: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: 8,
   },
   preview: {
     padding: 20,
