@@ -116,7 +116,7 @@ export function ExposureCard({ alert, onDone, contactAt = null, onTested }: Expo
         <BellIcon size={18} color={okay ? colors.teal : colors.violetLight} />
       </View>
       <Text style={styles.headline}>
-        {recent ? t("Nothing more to do for now") : okay ? t("No action needed") : alert.retestOf ? t("Time to get\ntested again") : t("You may have been\nexposed to an STI")}
+        {recent ? t("No action needed for now") : okay ? t("No action needed") : alert.retestOf ? t("Time to get\ntested again") : t("You may have been\nexposed to an STI")}
       </Text>
       <Text style={styles.body}>
         {alert.sti ? (

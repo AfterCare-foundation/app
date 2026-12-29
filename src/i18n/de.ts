@@ -73,7 +73,7 @@ export const de: Record<string, string> = {
   "You may have been\nexposed to an STI": "Du hattest Kontakt mit\njemandem mit einer STI",
   "Someone you connected with has reported {sti}. Get tested when you can.":
     "Jemand, mit dem du Kontakt hattest, hat {sti} gemeldet. Lass dich testen, wenn du kannst.",
-  "Nothing more to do for now": "Vorerst nichts weiter zu tun",
+  "No action needed for now": "Vorerst nichts zu tun",
   "Someone you connected with has reported {sti}. You tested negative for it on {date}. That was long enough after the contact for a reliable result, so {action}.":
     "Jemand, mit dem du Kontakt hattest, hat {sti} gemeldet. Du wurdest am {date} negativ darauf getestet. Das war lange genug nach dem Kontakt für ein verlässliches Ergebnis, daher {action}.",
   "Someone you connected with has reported {sti}. You tested negative for it on {date}. If the contact was very recent, a test can miss an infection. The app will remind you if you need a second one.":
