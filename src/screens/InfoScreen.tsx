@@ -150,7 +150,7 @@ const SOURCES_Q = "Where does the medical information come from?";
 function SourcesCard({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   return (
     <Panel style={styles.card}>
-      <Pressable onPress={onToggle} accessibilityRole="button" accessibilityState={{ expanded: open }}>
+      <Pressable onPress={onToggle} hitSlop={open ? 0 : 18} accessibilityRole="button" accessibilityState={{ expanded: open }}>
         <Text style={styles.cardTitle}>{t(SOURCES_Q)}</Text>
       </Pressable>
       {open ? (
