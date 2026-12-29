@@ -9,6 +9,7 @@ import { Header } from "../components/Chrome";
 import { TestFinderBlock } from "../components/ExposureCard";
 import { ArrowRightIcon } from "../components/Icons";
 import { Panel } from "../components/Panel";
+import { MEDICAL_SOURCES } from "../sources";
 import { colors, fonts, type } from "../theme";
 
 type UseCase = "club" | "sauna" | "home";
@@ -219,6 +220,16 @@ export function InfoScreen() {
         <TestFinderBlock onFindTest={() => void openLink(TEST_FINDER)} />
       </View>
 
+      <Text style={styles.title}>{t("Medical sources")}</Text>
+      <Text style={styles.sourcesIntro}>
+        {t("AfterCare is not a medical service. These are the main guidelines behind what the app tells you, so a doctor can check them.")}
+      </Text>
+      <View style={styles.list}>
+        {MEDICAL_SOURCES.map((x) => (
+          <LinkRow key={x.title} link={{ title: x.title, desc: `${t(x.rule, { days: x.days })}\n${t(x.source)}`, url: x.url }} />
+        ))}
+      </View>
+
       <Text style={styles.title}>{t("Learn more")}</Text>
       <View style={styles.list}>
         {LINKS.map((link) => (
@@ -240,6 +251,7 @@ const styles = StyleSheet.create({
   firstTitle: { marginTop: 18 },
   list: { gap: 10 },
   finder: { marginTop: 18 },
+  sourcesIntro: { ...type.cardDesc },
   card: { padding: 16, gap: 4 },
   cardTitle: { ...type.cardTitle },
   cardDesc: { ...type.cardDesc },

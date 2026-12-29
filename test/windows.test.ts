@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { CardRecord } from "../src/storage/secureStore.ts";
-import { DAY_MS, MAX_AGE_DAYS, MAX_CONTACTS_PER_CAMPAIGN, lookbackDays, lookbackSource, notifyFrom, selectContacts, windowBasis } from "../src/windows.ts";
+import { DAY_MS, MAX_AGE_DAYS, MAX_CONTACTS_PER_CAMPAIGN, lookbackDays, notifyFrom, selectContacts, windowBasis } from "../src/windows.ts";
 
 const NOW = Date.UTC(2026, 9, 3, 12, 0, 0);
 const daysAgo = (d: number) => NOW - d * DAY_MS;
@@ -38,13 +38,13 @@ test("a lookback longer than the server keeps codes stops at the 6 month expiry"
 });
 
 test("known negative test: contacts since then, and from the days before it that the test can have missed", () => {
-  // gonorrhoea: 21 days. Test 25 days ago, so back to day 46: "e" (day 45) is in, "f" (day 70) is out.
-  assert.deepEqual(ids(selectContacts(cards, { sti: "gonorrhoea", lastNegative: daysAgo(25) }, NOW)), ["a", "b", "c", "d", "e"]);
+  // gonorrhoea: 14 days. Test 32 days ago, so back to day 46: "e" (day 45) is in, "f" (day 70) is out.
+  assert.deepEqual(ids(selectContacts(cards, { sti: "gonorrhoea", lastNegative: daysAgo(32) }, NOW)), ["a", "b", "c", "d", "e"]);
   assert.deepEqual(ids(selectContacts(cards, { sti: "gonorrhoea", lastNegative: daysAgo(23) }, NOW)), ["a", "b", "c", "d"]);
 });
 
 test("the days before the test, per infection", () => {
-  for (const [sti, days] of [["gonorrhoea", 21], ["chlamydia", 28], ["hiv", 45], ["syphilis", 84]] as const) {
+  for (const [sti, days] of [["gonorrhoea", 14], ["chlamydia", 14], ["hiv", 45], ["syphilis", 84]] as const) {
     assert.equal(notifyFrom({ sti, lastNegative: daysAgo(10) }, NOW), daysAgo(10 + days), sti);
   }
 });
@@ -122,7 +122,7 @@ test("told about gonorrhoea then chlamydia: gonorrhoea is still skipped", () => 
 test("windowBasis: a recent negative test, an old one, none, and a capped period", () => {
   assert.equal(windowBasis({ sti: "gonorrhoea", lastNegative: daysAgo(30) }, NOW).basis, "negative-test");
   assert.equal(windowBasis({ sti: "gonorrhoea", lastNegative: daysAgo(200) }, NOW).basis, "test-reaches-further");
-  // 80 days ago is inside the usual 90, but with the 21 days before it, it is not.
+  // 80 days ago is inside the usual 90, but with the 14 days before it, it is not.
   assert.equal(windowBasis({ sti: "gonorrhoea", lastNegative: daysAgo(80) }, NOW).basis, "test-reaches-further");
   assert.equal(notifyFrom({ sti: "gonorrhoea", lastNegative: daysAgo(80) }, NOW), daysAgo(90));
   assert.equal(windowBasis({ sti: "gonorrhoea", lastNegative: null }, NOW).basis, "standard");
@@ -130,9 +130,4 @@ test("windowBasis: a recent negative test, an old one, none, and a capped period
   assert.equal(syphilis.days, MAX_AGE_DAYS);
   assert.equal(syphilis.capped, true);
   assert.equal(windowBasis({ sti: "gonorrhoea", lastNegative: null }, NOW).capped, false);
-});
-
-test("lookbackSource names the guideline, and the estimate for mycoplasma", () => {
-  assert.match(lookbackSource("gonorrhoea"), /guidelines/);
-  assert.match(lookbackSource("mycoplasma"), /approximate/);
 });

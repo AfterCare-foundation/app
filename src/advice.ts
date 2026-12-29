@@ -6,6 +6,7 @@
 //
 // Each infection has one entry in ADVICE. Where sources differ, the strictest value is used.
 // The values are health content: a clinician has to confirm the table before release.
+// The Info page names the main ones for the user: `src/sources.ts`.
 // Sources (checked 2026-10):
 //   HIV        BHIVA/BASHH/BIA 2020 https://www.bashh.org/_userfiles/pages/files/hivtesting2020wiley.pdf
 //              EACS 2025 https://eacs.sanfordguide.com/en/eacs-hiv/art/eacs-post-exposure-prophylaxis
@@ -17,15 +18,14 @@
 //              IUSTI 2020 https://iusti.org/wp-content/uploads/2020/11/2020-Syphilis-guideline.pdf
 //              6-week check: German AWMF/DSTIG 059-002, known via
 //              https://www.rki.de/DE/Aktuelles/Publikationen/RKI-Ratgeber/Ratgeber/Ratgeber_Syphilis.html
-//   gonorrhoea, chlamydia
-//              The German guidelines (DSTIG 2026, AWMF 059-006) name a test window but give no number.
-//              WIR, the centre for sexual health in Bochum: test 1 to 3 weeks (gonorrhoea) and 2 to 4
-//              weeks (chlamydia) after the contact; the upper ends are used (21 and 28 days).
-//              https://www.wir-ruhr.de/herzenslust/
-//              The British guidelines say 2 weeks for both, so ours is on the safe side:
-//              https://www.bashh.org/_userfiles/pages/files/gc_guideline_2025_final.pdf
+//   chlamydia  European guideline (IUSTI) 2025: a test within 2 weeks of a contact is repeated 2 weeks
+//              after it. The British one (BASHH 2026) says the same.
+//              https://cris.maastrichtuniversity.nl/ws/portalfiles/portal/249387613/Duker-2025-management-of-Chlamydia-trachomatis-infections.pdf
 //              https://www.bashh.org/_userfiles/pages/files/bashh_chlamydia_guideline_july_2026.pdf
-//              (Checked 2026-12. An old Swiss hospital page was the source before; the numbers are the same.)
+//   gonorrhoea BASHH 2025, 2 weeks: https://www.bashh.org/_userfiles/pages/files/gc_guideline_2025_final.pdf
+//              The European guideline (IUSTI 2020) gives no waiting time.
+//              Checked 2026-12. The German guidelines (DSTIG 2026, AWMF 059-006) mention a test
+//              window but give no number for either. Until then the app used 21 and 28 days, from a Swiss hospital page of 2013.
 //   mpox       WHO, ECDC; STIKO/RKI https://www.rki.de/SharedDocs/FAQs/DE/Impfen/Mpox/FAQ-Liste_gesamt.html
 // Doxy-PEP is not suggested on purpose: it can drive antibiotic resistance, and people who use it
 // do so without being told by a partner, so the advice would not reach them and would only promote it.
@@ -51,8 +51,6 @@ export interface AdviceEntry {
   watchDays?: number;
   /** A clinic may treat before the results are back. */
   treatBeforeResults?: boolean;
-  /** Where `windowDays` comes from, as the Notify screen names it. */
-  shownSource: string;
   source: string;
   lastReviewed: string;
 }
@@ -62,7 +60,6 @@ export const ADVICE: Record<string, AdviceEntry> = {
     deadlineHours: 72,
     windowDays: 45,
     retestDays: [45, 90],
-    shownSource: "RKI, British HIV testing guideline",
     source: "BHIVA/BASHH/BIA 2020, EACS 2025, AWMF 055-004, RKI FAQ",
     lastReviewed: "2026-10",
   },
@@ -71,33 +68,29 @@ export const ADVICE: Record<string, AdviceEntry> = {
     windowDays: 84,
     retestDays: [42, 84],
     treatBeforeResults: true,
-    shownSource: "British and European syphilis guidelines",
     source: "BASHH 2024, IUSTI 2020, AWMF/DSTIG 059-002 via RKI",
     lastReviewed: "2026-10",
   },
   gonorrhoea: {
     deadlineHours: null,
-    windowDays: 21,
-    retestDays: [21],
+    windowDays: 14,
+    retestDays: [14],
     treatBeforeResults: true,
-    shownSource: "WIR sexual health centre, Bochum",
-    source: "WIR Bochum, BASHH 2025",
-    lastReviewed: "2026-10",
+    source: "BASHH 2025",
+    lastReviewed: "2026-12",
   },
   chlamydia: {
     deadlineHours: null,
-    windowDays: 28,
-    retestDays: [28],
+    windowDays: 14,
+    retestDays: [14],
     treatBeforeResults: true,
-    shownSource: "WIR sexual health centre, Bochum",
-    source: "WIR Bochum, BASHH 2026",
-    lastReviewed: "2026-10",
+    source: "IUSTI 2025, BASHH 2026",
+    lastReviewed: "2026-12",
   },
   mpox: {
     deadlineHours: 14 * 24,
     windowDays: null,
     watchDays: 21,
-    shownSource: "",
     source: "WHO, ECDC, STIKO/RKI",
     lastReviewed: "2026-10",
   },
