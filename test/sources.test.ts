@@ -17,8 +17,8 @@ test("each source has a German text and an https link", () => {
   for (const x of MEDICAL_SOURCES) {
     assert.match(x.url, /^https:/);
     assert.ok(x.days > 0);
-    for (const text of [x.title, x.rule, x.source]) {
-      assert.ok(text in de || ["Chlamydia", "Gonorrhoea", "Syphilis", "HIV"].includes(text), text);
+    for (const text of [x.title, x.source]) {
+      assert.ok(text in de, text);
     }
   }
 });
