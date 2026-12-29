@@ -111,7 +111,7 @@ export function ExposureCard({ alert, onDone, contactAt = null, onTested }: Expo
   // Worked out when the alert is shown, so the deadline reflects the time that has passed.
   const pep = alert.sti && !okay ? pepLine(alert.sti, contactAt) : null;
   // The line breaks in these texts were made for a centred card; here the words run on.
-  const headline = (recent ? t("Nothing more to do for now") : okay ? t("No action needed") : alert.retestOf ? t("Time to get\ntested again") : t("You may have been\nexposed to an STI")).replace("\n", " ");
+  const headline = (recent ? t("No action needed for now") : okay ? t("No action needed") : alert.retestOf ? t("Time to get\ntested again") : t("You may have been\nexposed to an STI")).replace("\n", " ");
   const short = useShortScreen();
   return (
     <View style={styles.card}>
