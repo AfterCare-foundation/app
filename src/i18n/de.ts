@@ -170,10 +170,6 @@ export const de: Record<string, string> = {
   // Notify
   "What did you test positive for?": "Worauf wurdest du positiv getestet?",
   "You can pick up to {max}.": "Du kannst bis zu {max} auswählen.",
-  "It helps to work out who to notify. A date you pick also fills in where one is missing.":
-    "Es hilft dabei, zu bestimmen, wer benachrichtigt wird. Ein gewähltes Datum gilt auch dort, wo noch keins steht.",
-  "{sti}: contacts since {date}": "{sti}: Kontakte seit {date}",
-  "{sti}: no contacts to notify": "{sti}: keine Kontakte zu benachrichtigen",
   "Each contact hears only about the infections that concern them.": "Jeder Kontakt erfährt nur von den Infektionen, die ihn betreffen.",
   Less: "Weniger",
   "More…": "Mehr…",
@@ -181,13 +177,12 @@ export const de: Record<string, string> = {
   negative: "negativ",
   "Your last negative test for {sti}, as saved on this phone. Change it if it is wrong.":
     "Dein letzter negativer Test auf {sti}, wie hier gespeichert. Ändere ihn, wenn er nicht stimmt.",
+  "Your last negative test for {sti}. We filled in the same date: change it if it was another day.":
+    "Dein letzter negativer Test auf {sti}. Wir haben dasselbe Datum eingetragen. Ändere es, wenn es ein anderer Tag war.",
   "Date of your last negative test for {sti}. It helps to work out who to notify.":
     "Datum deines letzten negativen Tests auf {sti}. Es hilft dabei, zu bestimmen, wer benachrichtigt wird.",
-  "Date of your last negative test. It helps to work out who to notify.":
-    "Datum deines letzten negativen Tests. Es hilft dabei, zu bestimmen, wer benachrichtigt wird.",
   "I'm not sure": "Ich bin nicht sicher",
   "Pick a date": "Datum wählen",
-  "Pick the infection first": "Wähle zuerst die Infektion",
   "You have more contacts than one send can reach. The most recent ones come first. Send again afterwards to reach the rest.":
     "Du hast mehr Kontakte, als auf einmal erreichbar sind. Die neuesten kommen zuerst. Sende danach noch einmal, um den Rest zu erreichen.",
   "Any cards left to scan?": "Noch Karten übrig?",

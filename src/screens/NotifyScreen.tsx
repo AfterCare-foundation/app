@@ -1,5 +1,6 @@
 // Notify partners. Not tied to one card and nobody is picked by hand: the
 // infections and the last negative tests decide who is reached (see windows.ts).
+// One question per screen: what, then one date per infection, then the check.
 // Infections found together are reported together: one confirmation, and one alert
 // per contact that names only the infections whose period they fall into.
 // Contacts are never counted on screen.
@@ -96,9 +97,15 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent 
   const single = infections.length === 1 ? infections[0]! : null;
   // A date entered or changed here is kept as the last test.
   const changed = infections.filter((x) => x.lastNegative !== null && x.lastNegative !== x.storedMs);
-  /** The infection whose date wheel is open; "" before one is picked. */
+  /** The infection whose date wheel is open. */
   const [wheelFor, setWheelFor] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState(false);
+  // 0 = what, 1 to n = the date for the nth infection, n + 1 = the last check.
+  const [step, setStep] = useState(0);
+  const go = (to: number) => {
+    setWheelFor(null);
+    setError(null);
+    setStep(to);
+  };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -130,49 +137,10 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent 
 
   const reached = (sti: string) => targets.some((target) => target.stis.includes(sti));
 
-  // One infection: the screen talks about "your last negative test". Several: one row each.
-  const dateChips = (key: string, lastNegative: number | null, storedMs: number | null) => (
-    <>
-      <View style={styles.chips}>
-        {storedMs === null ? (
-          <Chip
-            label={t("I'm not sure")}
-            selected={lastNegative === null}
-            onPress={() => {
-              if (key === "") {
-                setSharedMs(null);
-              } else {
-                setDates((now) => ({ ...now, [key]: null }));
-              }
-              setWheelFor(null);
-            }}
-          />
-        ) : null}
-        <Chip
-          label={lastNegative === null ? t("Pick a date") : formatDay(lastNegative, true)}
-          selected={lastNegative !== null}
-          onPress={() => setWheelFor((open) => (open === key ? null : key))}
-        />
-      </View>
-      {wheelFor === key ? (
-        <DateWheel
-          initial={lastNegative ?? Date.now()}
-          onDone={(ms) => {
-            setSharedMs(ms);
-            if (key !== "") {
-              setDates((now) => ({ ...now, [key]: ms }));
-            }
-            setWheelFor(null);
-          }}
-        />
-      ) : null}
-    </>
-  );
-
-  if (confirming) {
+  if (infections.length > 0 && step > infections.length) {
     return (
       <View style={styles.flex}>
-        <SubHeader title={t("Notify Partners|title")} onBack={() => setConfirming(false)} />
+        <SubHeader title={t("Notify Partners|title")} onBack={() => go(infections.length)} />
         <ScrollView contentContainerStyle={styles.content}>
           <Text style={styles.sectionTitle}>{t("Send this notification?")}</Text>
           <Panel style={styles.cardBox}>
@@ -215,10 +183,107 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent 
           </Pressable>
           <Text style={styles.warning}>{t("This cannot be undone.")}</Text>
           <HoldToConfirm label={t("Confirm")} busy={busy} onConfirm={() => void send()} />
-          <Pressable onPress={() => setConfirming(false)} accessibilityRole="button" style={styles.cancel}>
+          <Pressable onPress={() => go(infections.length)} accessibilityRole="button" style={styles.cancel}>
             <Text style={styles.cancelText}>{t("Go back")}</Text>
           </Pressable>
           {error ? <Text style={styles.error}>{error}</Text> : null}
+        </ScrollView>
+      </View>
+    );
+  }
+
+  const current = infections[step - 1];
+  if (current !== undefined) {
+    const { sti, name, storedMs, lastNegative } = current;
+    const last = step === infections.length;
+    // The date was picked for another infection: say so, because this one may have been tested on another day.
+    const carried = dates[sti] === undefined && storedMs === null && lastNegative !== null;
+    const next = () => {
+      // A date entered or changed here is kept as the last test, so make sure it is right.
+      if (last && changed.length > 0) {
+        Alert.alert(
+          changed.length === 1 ? t("Is this date right?") : t("Are these dates right?"),
+          changed
+            .map((x) => t("Your last negative {sti} test: {date}.", { sti: x.name, date: formatDay(x.lastNegative as number, true) }))
+            .join("\n"),
+          [
+            { text: t("Go back"), style: "cancel" },
+            { text: t("Yes, continue"), onPress: () => go(step + 1) },
+          ],
+        );
+        return;
+      }
+      go(step + 1);
+    };
+    return (
+      <View style={styles.flex}>
+        <SubHeader title={single !== null ? t("Notify Partners|title") : name} onBack={() => go(step - 1)} />
+        <ScrollView key={sti} contentContainerStyle={styles.content}>
+          <Text style={styles.sectionTitle}>
+            {rich("When were you last {negative}?", { negative: <Text style={styles.underline}>{t("negative")}</Text> })}
+          </Text>
+          <Text style={styles.sectionHint}>
+            {rich(
+              storedMs !== null
+                ? "Your last negative test for {sti}, as saved on this phone. Change it if it is wrong."
+                : carried
+                  ? "Your last negative test for {sti}. We filled in the same date: change it if it was another day."
+                  : "Date of your last negative test for {sti}. It helps to work out who to notify.",
+              { sti: <Text style={styles.underline}>{name}</Text> },
+            )}
+          </Text>
+          <View style={styles.chips}>
+            {storedMs === null ? (
+              <Chip
+                label={t("I'm not sure")}
+                selected={lastNegative === null}
+                onPress={() => {
+                  setDates((now) => ({ ...now, [sti]: null }));
+                  setWheelFor(null);
+                }}
+              />
+            ) : null}
+            <Chip
+              label={lastNegative === null ? t("Pick a date") : formatDay(lastNegative, true)}
+              selected={lastNegative !== null}
+              onPress={() => setWheelFor((open) => (open === sti ? null : sti))}
+            />
+          </View>
+          {wheelFor === sti ? (
+            <DateWheel
+              initial={lastNegative ?? Date.now()}
+              onDone={(ms) => {
+                setSharedMs(ms);
+                setDates((now) => ({ ...now, [sti]: ms }));
+                setWheelFor(null);
+              }}
+            />
+          ) : null}
+          {/* Nothing below an open wheel: going on without "Done" would drop the date unnoticed. */}
+          {wheelFor === sti ? null : (
+            <>
+              <Panel style={{ ...styles.cardBox, ...styles.spaced }}>
+                <Text style={styles.cardLabel}>
+                  {reached(sti) ? t("Contacts since {date} will be notified", { date: formatDay(notifyFrom(current)) }) : t("No contacts to notify")}
+                </Text>
+                {reached(sti) ? (
+                  <>
+                    <Text style={styles.cardMeta}>{reasonFor(current)}</Text>
+                    <Text style={styles.cardMeta}>
+                      {t(
+                        sti === "mycoplasma"
+                          ? "Sources: international STI guidelines, only approximate here (see Info)."
+                          : "Sources: international STI guidelines (see Info).",
+                      )}
+                    </Text>
+                  </>
+                ) : null}
+              </Panel>
+
+              {/* Only the last one needs somebody to notify: another infection may still reach contacts. */}
+              <GradientButton label={t("Continue")} style={styles.spaced} disabled={last && targets.length === 0} onPress={next} />
+            </>
+          )}
         </ScrollView>
       </View>
     );
@@ -246,85 +311,7 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent 
           <Chip label={moreOpen ? t("Less") : t("More…")} selected={false} onPress={() => setMoreOpen(!moreOpen)} />
         </View>
 
-        <Text style={[styles.sectionTitle, styles.spaced]}>
-          {rich("When were you last {negative}?", { negative: <Text style={styles.underline}>{t("negative")}</Text> })}
-        </Text>
-        <Text style={styles.sectionHint}>
-          {single !== null
-            ? rich(
-                single.storedMs !== null
-                  ? "Your last negative test for {sti}, as saved on this phone. Change it if it is wrong."
-                  : "Date of your last negative test for {sti}. It helps to work out who to notify.",
-                { sti: <Text style={styles.underline}>{single.name}</Text> },
-              )
-            : infections.length > 1
-              ? t("It helps to work out who to notify. A date you pick also fills in where one is missing.")
-              : t("Date of your last negative test. It helps to work out who to notify.")}
-        </Text>
-        {infections.length > 1
-          ? infections.map((x) => (
-              <View key={x.sti} style={styles.dateRow}>
-                <Text style={styles.cardLabel}>{x.name}</Text>
-                {dateChips(x.sti, x.lastNegative, x.storedMs)}
-              </View>
-            ))
-          : dateChips(single?.sti ?? "", single?.lastNegative ?? sharedMs, single?.storedMs ?? null)}
-
-        <Panel style={{ ...styles.cardBox, ...styles.spaced }}>
-          {infections.length === 0 ? <Text style={styles.cardLabel}>{t("Pick the infection first")}</Text> : null}
-          {infections.map((x, i) => {
-            const date = formatDay(notifyFrom(x));
-            return (
-              <View key={x.sti} style={[styles.reasonBox, i > 0 && styles.nextInfection]}>
-                <Text style={styles.cardLabel}>
-                  {!reached(x.sti)
-                    ? single !== null
-                      ? t("No contacts to notify")
-                      : t("{sti}: no contacts to notify", { sti: x.name })
-                    : single !== null
-                      ? t("Contacts since {date} will be notified", { date })
-                      : t("{sti}: contacts since {date}", { sti: x.name, date })}
-                </Text>
-                {reached(x.sti) ? <Text style={styles.cardMeta}>{reasonFor(x)}</Text> : null}
-              </View>
-            );
-          })}
-          {targets.length > 0 ? (
-            <Text style={styles.cardMeta}>
-              {t(
-                infections.some((x) => x.sti === "mycoplasma")
-                  ? "Sources: international STI guidelines, only approximate here (see Info)."
-                  : "Sources: international STI guidelines (see Info).",
-              )}
-            </Text>
-          ) : null}
-        </Panel>
-
-        <GradientButton
-          label={t("Notify Partners")}
-          style={styles.spaced}
-          busy={busy}
-          disabled={targets.length === 0}
-          onPress={() => {
-            setError(null);
-            // A date entered or changed here is kept as the last test, so make sure it is right.
-            if (changed.length > 0) {
-              Alert.alert(
-                changed.length === 1 ? t("Is this date right?") : t("Are these dates right?"),
-                changed
-                  .map((x) => t("Your last negative {sti} test: {date}.", { sti: x.name, date: formatDay(x.lastNegative as number, true) }))
-                  .join("\n"),
-                [
-                  { text: t("Go back"), style: "cancel" },
-                  { text: t("Yes, continue"), onPress: () => setConfirming(true) },
-                ],
-              );
-              return;
-            }
-            setConfirming(true);
-          }}
-        />
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        <GradientButton label={t("Continue")} style={styles.spaced} disabled={infections.length === 0} onPress={() => go(1)} />
 
         <Panel style={styles.note}>
           <Text style={styles.noteTitle}>{t("Private by design")}</Text>
@@ -356,9 +343,7 @@ const styles = StyleSheet.create({
   cardMeta: {
     ...type.cardDesc,
   },
-  reasonBox: { gap: 4 },
   nextInfection: { marginTop: 10 },
-  dateRow: { gap: 8 },
   sectionTitle: {
     ...type.slideTitle,
     color: colors.text,
