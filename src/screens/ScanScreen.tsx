@@ -377,11 +377,11 @@ function Scanner({ settled, onClose, onEnter, onSubscribed }: ScannerProps) {
                   accessibilityRole="switch"
                   accessibilityLabel={t("Light")}
                   accessibilityState={{ checked: torch }}
-                  style={({ pressed }) => [styles.torch, styles.onPicture, torch && styles.torchOn, pressed && styles.pressed]}
+                  style={({ pressed }) => [styles.torch, torch && styles.torchOn, pressed && styles.pressed]}
                 >
                   <TorchIcon size={26} color={torch ? colors.bg : colors.text} />
                 </Pressable>
-                <GhostButton label={t("Enter code instead")} onPress={onEnter} compact style={styles.onPicture} />
+                <GhostButton label={t("Enter code instead")} onPress={onEnter} compact />
               </>
             )}
           </View>
@@ -494,7 +494,7 @@ const styles = StyleSheet.create({
   big: { ...type.headline, textAlign: "center" },
   text: { ...type.slideDesc, textAlign: "center" },
   top: { position: "absolute", top: 0, left: 0, right: 0 },
-  /** Backing for words and buttons on the camera picture, so they stay readable against white sheets. */
+  /** Backing for words on the camera picture, so they stay readable against white sheets. */
   onPicture: { backgroundColor: colors.onPicture },
   middle: { flex: 1, alignItems: "center", justifyContent: "center", gap: 24, paddingHorizontal: 16 },
   frame: { width: FRAME, height: FRAME },
@@ -521,6 +521,7 @@ const styles = StyleSheet.create({
     borderRadius: 30,
     alignItems: "center",
     justifyContent: "center",
+    backgroundColor: colors.button,
   },
   torchOn: { backgroundColor: colors.text },
   pressed: { opacity: 0.6 },

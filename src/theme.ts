@@ -13,17 +13,15 @@ export const colors = {
   surface: "rgba(112, 84, 206, 0.22)",
   border: "rgba(255, 255, 255, 0.1)",
   borderStrong: "rgba(255, 255, 255, 0.18)",
-  /** The second button. */
-  button: "#42367a",
-  /** The second button inside a panel, where the background is lighter. */
-  buttonOnPanel: "#5a4a9e",
+  /** Every second button, also on the camera picture: light enough to stand out from the glow. */
+  button: "#6250ad",
   /** An option that can be picked, and the picked one. */
   option: "#463a80",
   optionPicked: "#7f4fec",
   /** The bottom bar and other tracks. */
   bar: "#2a2356",
   barActive: "rgba(167, 139, 250, 0.26)",
-  /** Words and buttons on the camera picture. */
+  /** Words on the camera picture. */
   onPicture: "rgba(24, 17, 52, 0.86)",
   text: "#f7f7f9",
   textMuted: "#c6c3dc",
