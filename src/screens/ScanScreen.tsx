@@ -162,6 +162,8 @@ function Scanner({ code: linkCode, settled, onClose, onEnter, onSubscribed }: Sc
   const codeRef = useRef<string | null>(linkCode ?? null);
   const severalRef = useRef(several);
   severalRef.current = several;
+  /** The code added last. */
+  const lastRef = useRef<string | null>(null);
   const freshRef = useRef<string | null>(null);
   freshRef.current = fresh;
   const hintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -230,6 +232,7 @@ function Scanner({ code: linkCode, settled, onClose, onEnter, onSubscribed }: Sc
         const card = await subscribeToCard(code);
         const alreadyKnown = new Date(card.scannedAt).getTime() < before - 1000;
         settled.set(code, "added");
+        lastRef.current = code;
         const text = alreadyKnown ? t("You already have this code.") : t("Code scanned");
         if (!alreadyKnown) {
           setAdded((n) => n + 1);
@@ -294,7 +297,7 @@ function Scanner({ code: linkCode, settled, onClose, onEnter, onSubscribed }: Sc
         return;
       }
       const seen = judge(data, settled);
-      if (seen === "added" && severalRef.current) {
+      if (severalRef.current && data.trim() === lastRef.current) {
         return; // the last card still lies there; the screen asks for the next one already
       }
       if (seen !== "take") {
