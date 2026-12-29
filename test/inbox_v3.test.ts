@@ -8,11 +8,14 @@ import { randomMessageId, randomNonce, randomToken } from "../src/crypto/random"
 import { encryptMessage, encryptMessageWithNonceForTesting, msgKey } from "../src/crypto/v3";
 import { pullInbox, scanCard, type PushInfo } from "../src/matching";
 import {
+  acknowledgeAlert,
   cardToken,
   getCard,
   listAlerts,
   listCards,
   loadUsageFlags,
+  saveTest,
+  updateCard,
   type CardRecord,
 } from "../src/storage/secureStore";
 import { matchingServer, reset, setup, type FakeServer, type MatchingServer, type Reply } from "./support";
@@ -268,4 +271,81 @@ test("an alert for a paired card is attributed to that card only", async () => {
   assert.deepEqual(alerts.map((x) => x.etHash), [a.etHash]);
   assert.notEqual(alerts[0].etHash, b.etHash);
   assert.equal((await listCards()).length, 2);
+});
+
+const DAY = 24 * 60 * 60 * 1000;
+/** A card scanned `days` ago. */
+async function cardFrom(days: number): Promise<CardRecord> {
+  const card = await newCard();
+  return (await updateCard(card.etHash, { scannedAt: new Date(Date.now() - days * DAY).toISOString() })) ?? card;
+}
+
+test("two contacts report the same infection: one unread alert, about the more recent contact", async () => {
+  for (const newestFirst of [false, true]) {
+    const old = await cardFrom(40);
+    const recent = await cardFrom(1);
+    const sti = newestFirst ? "syphilis" : "hiv";
+    for (const card of newestFirst ? [recent, old] : [old, recent]) {
+      deliver(card, alertFor(card, sti));
+      await pullInbox();
+    }
+    const mine = (await listAlerts()).filter((a) => a.sti === sti);
+    assert.deepEqual(mine.map((a) => a.etHash), [recent.etHash]);
+  }
+});
+
+test("both in one check: only the one that stays is reported as new", async () => {
+  const old = await cardFrom(40);
+  const recent = await cardFrom(1);
+  deliver(old, alertFor(old, "hiv"));
+  deliver(recent, alertFor(recent, "hiv"));
+  const pull = await pullInbox();
+  assert.deepEqual(pull.received.map((a) => a.etHash), [recent.etHash]);
+  assert.equal(model.messages.length, 0);
+});
+
+test("an unread alert that a test already clears gives way to a contact the test does not cover", async () => {
+  await saveTest("chlamydia", "negative", new Date(Date.now() - 10 * DAY).toISOString());
+  const cleared = await cardFrom(60);
+  const open = await cardFrom(2);
+  deliver(cleared, alertFor(cleared, "chlamydia"));
+  await pullInbox();
+  assert.equal((await listAlerts())[0].testCheck?.kind, "negative");
+  deliver(open, alertFor(open, "chlamydia"));
+  await pullInbox();
+  const [alert, ...rest] = await listAlerts();
+  assert.equal(rest.length, 0);
+  assert.equal(alert.etHash, open.etHash);
+  assert.equal(alert.testCheck, undefined);
+});
+
+test("PEP still possible wins, even if the other card was scanned later", async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const urgent = await cardFrom(2);
+  const late = await cardFrom(0);
+  // Left with the card by a sender who scanned it long ago: this phone's own scan says little.
+  deliver(late, encryptMessage(msgKey(cardToken(late)), ["hiv"], today, "2026-01-02"));
+  await pullInbox();
+  deliver(urgent, alertFor(urgent, "hiv"));
+  await pullInbox();
+  assert.deepEqual((await listAlerts()).map((a) => a.etHash), [urgent.etHash]);
+});
+
+test("an alert already read stays, and the replaced message never comes back", async () => {
+  const old = await cardFrom(40);
+  const recent = await cardFrom(1);
+  const first = alertFor(old, "hiv");
+  deliver(old, first);
+  await pullInbox();
+  deliver(recent, alertFor(recent, "hiv"));
+  await pullInbox();
+  const [shown] = await listAlerts();
+  await acknowledgeAlert(shown.id);
+  deliver(old, first); // its confirm was lost, so the server sends it again
+  await pullInbox();
+  assert.equal((await listAlerts()).length, 1);
+  const newer = await cardFrom(0);
+  deliver(newer, alertFor(newer, "hiv"));
+  await pullInbox();
+  assert.equal((await listAlerts()).length, 2, "a contact reported after reading is a new alert");
 });

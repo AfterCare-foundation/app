@@ -172,6 +172,8 @@ export interface AlertRecord {
   enc: string;
   /** The message id inside the plaintext. Used with `sti` to drop repeats. */
   messageId?: string;
+  /** Message ids of unread alerts about the same infection that this one took the place of (incoming.ts). */
+  replaces?: string[];
   /** Card that decrypted it, or null when no local token fits. */
   etHash: string | null;
   sti: string | null;
