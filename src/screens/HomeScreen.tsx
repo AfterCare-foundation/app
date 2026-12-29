@@ -83,9 +83,8 @@ export function HomeScreen({
           {current.noAction || isCovered(current.testCheck) ? null : <TestFinderBlock onFindTest={() => onAcknowledge(current)} />}
           {fresh.length > 1 ? (
             <Text style={styles.moreAlerts}>
-              {fresh.length - 1 === 1
-                ? t("1 more alert waiting")
-                : t("{count} more alerts waiting", { count: fresh.length - 1 })}
+              {/* No number: it would be about how many partners reported something. */}
+              {fresh.length === 2 ? t("Another alert is waiting") : t("More alerts are waiting")}
             </Text>
           ) : null}
         </View>

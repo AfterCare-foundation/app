@@ -50,8 +50,8 @@ export const de: Record<string, string> = {
   // Home
   "Notifications are off. You will not be told if someone reports an exposure. Tap to turn them on.":
     "Benachrichtigungen sind aus. Du erfährst nicht, wenn jemand, mit dem du Kontakt hattest, eine STI meldet. Tippe hier, um sie einzuschalten.",
-  "1 more alert waiting": "1 weitere Meldung wartet",
-  "{count} more alerts waiting": "{count} weitere Meldungen warten",
+  "Another alert is waiting": "Noch eine Meldung wartet",
+  "More alerts are waiting": "Weitere Meldungen warten",
   "No new alerts": "Keine neuen Meldungen",
   "Add the code from the card you took home to stay in the loop.":
     "Füge den Code von der Karte hinzu, die du mitgenommen hast, damit du auf dem Laufenden bleibst.",
