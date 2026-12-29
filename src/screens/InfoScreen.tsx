@@ -146,7 +146,7 @@ function LinkRow({ link }: { link: { title: string; desc: string; url: string } 
 
 const SOURCES_Q = "Where does the medical information come from?";
 
-/** Closed for most people; a clinician can open it and check each rule against its guideline. */
+/** Closed for most people. Two rules inside; the full list for clinicians is behind the second link. */
 function SourcesCard({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   return (
     <Panel style={styles.card}>
@@ -165,7 +165,7 @@ function SourcesCard({ open, onToggle }: { open: boolean; onToggle: () => void }
               accessibilityRole="link"
               style={styles.source}
             >
-              <Text style={styles.sourceRule}>{t(x.title, { days: x.days })}</Text>
+              <Text style={styles.sourceRule}>{t(x.title, x.vars)}</Text>
               <Text style={[styles.cardDesc, styles.sourceLink]}>{t(x.source)}</Text>
             </Pressable>
           ))}

@@ -1,60 +1,30 @@
-// The medical sources named on the Info page, so that a clinician can check what the app says. One main
-// source per rule; the full list with every source looked at is in advice.ts and windows.ts.
+// The medical sources named on the Info page: the two rules that matter most to users. Every rule with
+// its guideline is in docs/medical-sources.md, for clinicians; the second link opens it.
 
 import { ADVICE } from "./advice";
+import { MAX_AGE_DAYS } from "./windows";
 
 export interface MedicalSource {
-  /** The rule the app follows; `days` fills the placeholder. */
+  /** The rule the app follows; the numbers fill the placeholders. */
   title: string;
-  days: number;
+  vars: Record<string, number>;
   source: string;
   url: string;
 }
 
-const window = (sti: string): number => ADVICE[sti]?.windowDays ?? 0;
-const deadline = (sti: string): number => (ADVICE[sti]?.deadlineHours ?? 0) / 24;
+const windows = Object.values(ADVICE).flatMap((x) => (x.windowDays === null ? [] : [x.windowDays]));
 
 export const MEDICAL_SOURCES: readonly MedicalSource[] = [
   {
-    title: "Chlamydia: test reliable after {days} days",
-    days: window("chlamydia"),
-    source: "European guideline, 2025",
-    url: "https://cris.maastrichtuniversity.nl/ws/portalfiles/portal/249387613/Duker-2025-management-of-Chlamydia-trachomatis-infections.pdf",
-  },
-  {
-    title: "Gonorrhoea: test reliable after {days} days",
-    days: window("gonorrhoea"),
-    source: "British guideline, 2025",
-    url: "https://www.bashh.org/_userfiles/pages/files/gc_guideline_2025_final.pdf",
-  },
-  {
-    title: "Syphilis: test reliable after {days} days",
-    days: window("syphilis"),
-    source: "British guideline, 2024",
-    url: "https://www.bashh.org/_userfiles/pages/files/syphilis_2024.pdf",
-  },
-  {
-    title: "HIV: lab test reliable after {days} days",
-    days: window("hiv"),
-    source: "British guideline, 2020",
-    url: "https://www.bashh.org/_userfiles/pages/files/hivtesting2020wiley.pdf",
-  },
-  {
-    title: "PEP against HIV: within {days} days, the sooner the better",
-    days: deadline("hiv"),
-    source: "German and Austrian guideline, 2022",
-    url: "https://register.awmf.org/assets/guidelines/055-004k_S2k_Medikamentoese-Postexpositionsprophylaxe-PEP-nach-HIV-Exposition_2022-04.pdf",
-  },
-  {
-    title: "Mpox vaccine after a contact: within {days} days",
-    days: deadline("mpox"),
-    source: "Robert Koch Institute (RKI)",
-    url: "https://www.rki.de/SharedDocs/FAQs/DE/Impfen/Mpox/FAQ-Liste_gesamt.html",
-  },
-  {
-    title: "Notifying partners: up to {days} days back",
-    days: 180,
+    title: "Notifying partners: up to {days} days back, depending on the infection",
+    vars: { days: MAX_AGE_DAYS },
     source: "German STI Society (DSTIG), 2026",
     url: "https://dstig.de/wp-content/uploads/2026/09/DSTIG-Leitfaden_Aufl05_2026_09_NEU.pdf",
+  },
+  {
+    title: "Tests: reliable {from} to {to} days after the contact, depending on the infection",
+    vars: { from: Math.min(...windows), to: Math.max(...windows) },
+    source: "European and British guidelines (full list)",
+    url: "https://github.com/AfterCare-foundation/app/blob/main/docs/medical-sources.md",
   },
 ];
