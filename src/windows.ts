@@ -13,15 +13,13 @@
 // encounter time (spec 3.3, `activated_at`): scans happen 0 to 24 hours after
 // the encounter, so no extra date is asked from the user.
 
+import { MAX_CONTACTS_PER_CAMPAIGN } from "./senderLimit";
 import type { CardRecord } from "./storage/secureStore";
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Server subscriptions expire after 6 months, so older contacts cannot be reached. Keep in step with the backend's SUBSCRIPTION_TTL_DAYS. */
 export const MAX_AGE_DAYS = 180;
-
-/** `POST /notify` accepts at most this many contacts per campaign. */
-export const MAX_CONTACTS_PER_CAMPAIGN = 100;
 
 // Partner notification lookback, counted back from the positive result. We
 // launch in Germany, so DSTIG is the primary source; where it gives no period,
@@ -123,23 +121,32 @@ export function notifyFrom(criteria: NotifyCriteria, now: number = Date.now()): 
   return Math.max(floor, start);
 }
 
-/**
- * Contacts to notify, newest first: inside the period, not yet told about this
- * infection, never more than the per-campaign cap.
- */
-export function selectContacts(
-  cards: readonly CardRecord[],
-  criteria: NotifyCriteria,
-  now: number = Date.now(),
-): CardRecord[] {
+/** Every contact inside the period and not yet told about this infection, newest first. */
+function inPeriod(cards: readonly CardRecord[], criteria: NotifyCriteria, now: number): CardRecord[] {
   const from = notifyFrom(criteria, now);
   return cards
     .filter((card) => {
       const t = new Date(card.scannedAt).getTime();
       return t >= from && t <= now && !alreadyTold(card, criteria.sti);
     })
-    .sort((a, b) => new Date(b.scannedAt).getTime() - new Date(a.scannedAt).getTime())
-    .slice(0, MAX_CONTACTS_PER_CAMPAIGN);
+    .sort((a, b) => new Date(b.scannedAt).getTime() - new Date(a.scannedAt).getTime());
+}
+
+/** Contacts to notify in one send: the newest ones, never more than the cap (see `needsSecondSend`). */
+export function selectContacts(
+  cards: readonly CardRecord[],
+  criteria: NotifyCriteria,
+  now: number = Date.now(),
+): CardRecord[] {
+  return inPeriod(cards, criteria, now).slice(0, MAX_CONTACTS_PER_CAMPAIGN);
+}
+
+/**
+ * More contacts than one send may reach. The screen must say so: those told are skipped the next time,
+ * so sending again reaches the rest.
+ */
+export function needsSecondSend(cards: readonly CardRecord[], criteria: NotifyCriteria, now: number = Date.now()): boolean {
+  return inPeriod(cards, criteria, now).length > MAX_CONTACTS_PER_CAMPAIGN;
 }
 
 export type WindowBasis = "negative-test" | "test-too-old" | "standard";

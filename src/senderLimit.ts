@@ -3,12 +3,13 @@
 // app only: a modified app or a script can call /v3/notify directly.
 //
 // Plain TypeScript so the tests can run it. The values are the ones the old server enforced
-// (NOTIFY_MAX_CAMPAIGNS_PER_DAY 3, NOTIFY_MAX_CAMPAIGNS 6 per 30 days, NOTIFY_MAX_CONTACTS_PER_CAMPAIGN 100).
+// (NOTIFY_MAX_CAMPAIGNS_PER_DAY 3, NOTIFY_MAX_CAMPAIGNS 6 per 30 days, NOTIFY_MAX_CONTACTS_PER_CAMPAIGN 100), except the
+// contacts: 100 left people out. Five contacts a week make about 130 in the six months of chlamydia.
 
 /** A campaign is one tap of Notify: one infection, every contact it reaches. */
 export const MAX_CAMPAIGNS_PER_DAY = 3;
 export const MAX_CAMPAIGNS_PER_MONTH = 6;
-export const MAX_CONTACTS_PER_CAMPAIGN = 100;
+export const MAX_CONTACTS_PER_CAMPAIGN = 300;
 
 export const HOUR_MS = 60 * 60 * 1000;
 export const DAY_MS = 24 * HOUR_MS;

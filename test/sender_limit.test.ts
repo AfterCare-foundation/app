@@ -1,4 +1,4 @@
-// The app-side sender limit: 3 campaigns per rolling 24 hours, 6 per rolling 30 days, 100 contacts.
+// The app-side sender limit: 3 campaigns per rolling 24 hours, 6 per rolling 30 days, 300 contacts.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
@@ -82,7 +82,7 @@ test("the month window rolls after 30 days", () => {
   assert.equal(checkSend(log, at(MONTH_MS + HOUR_MS), 1).ok, true, "the oldest send is more than 30 days old");
 });
 
-test("100 contacts per campaign is fine, 101 is refused before anything is sent", () => {
+test("300 contacts per campaign is fine, 301 is refused before anything is sent", () => {
   assert.deepEqual(checkSend([], T0, MAX_CONTACTS_PER_CAMPAIGN), { ok: true });
   assert.deepEqual(checkSend([], T0, MAX_CONTACTS_PER_CAMPAIGN + 1), { ok: false, reason: "contacts" });
 });

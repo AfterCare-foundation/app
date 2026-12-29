@@ -217,7 +217,7 @@ Built 2026-12-18.
 
 ## Questions and decisions
 
-- **Q1 — decided:** 3 campaigns per rolling 24 hours, 6 per rolling 30 days, 100 contacts per
+- **Q1 — decided:** 3 campaigns per rolling 24 hours, 6 per rolling 30 days, 100 contacts (300 since 2026-12-29) per
   campaign. A campaign counts when its first request is accepted; unsuccessful ones don't count.
 - **Q2 — decided:** "Delete my data" erases the server data and everything on the phone except
   the sender log: cards, inboxes, partner addresses, alerts, tests, sent log, device identity,

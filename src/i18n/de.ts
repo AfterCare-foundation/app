@@ -174,6 +174,10 @@ export const de: Record<string, string> = {
   "I'm not sure": "Ich bin nicht sicher",
   "Pick a date": "Datum wählen",
   "Pick the infection first": "Wähle zuerst die Infektion",
+  "You have more contacts than one send can reach. The most recent ones come first. Send again afterwards to reach the rest.":
+    "Du hast mehr Kontakte, als auf einmal erreichbar sind. Die neuesten kommen zuerst. Sende danach noch einmal, um den Rest zu erreichen.",
+  "Any cards left to scan?": "Noch Karten übrig?",
+  "Do that first": "Erst scannen",
   "No contacts to notify": "Keine Kontakte zu benachrichtigen",
   "Contacts since {date}": "Kontakte seit {date}",
   "Contacts since {date} will be notified": "Kontakte seit {date} werden benachrichtigt",
