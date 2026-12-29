@@ -128,7 +128,7 @@ export function HomeScreen({
             <Text style={styles.notifyDesc}>
               {t("Let the people you met know. They will not learn who you are.")}
             </Text>
-            <GhostButton onPanel label={t("Notify partners")} onPress={onNotify} style={styles.wide} />
+            <GhostButton onPanel label={t("Notify partners")} onPress={onNotify} />
           </Panel>
         </>
       )}
@@ -197,5 +197,4 @@ const styles = StyleSheet.create({
   notifyBlockShort: { paddingVertical: 14 },
   notifyTitle: { ...type.cardTitle },
   notifyDesc: { ...type.cardDesc, marginBottom: 12 },
-  wide: { alignSelf: "stretch" },
 });

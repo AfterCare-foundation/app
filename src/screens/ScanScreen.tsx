@@ -381,7 +381,7 @@ function Scanner({ settled, onClose, onEnter, onSubscribed }: ScannerProps) {
                 >
                   <TorchIcon size={26} color={torch ? colors.bg : colors.text} />
                 </Pressable>
-                <GhostButton label={t("Enter code instead")} onPress={onEnter} style={styles.onPicture} />
+                <GhostButton label={t("Enter code instead")} onPress={onEnter} compact style={styles.onPicture} />
               </>
             )}
           </View>
