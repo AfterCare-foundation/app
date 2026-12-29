@@ -47,3 +47,8 @@ test("the app never takes a picture or a video, and asks for no microphone", () 
   assert.equal(camera.microphonePermission, false);
   assert.equal(camera.recordAudioAndroid, false);
 });
+
+test("the scanner never shows how many codes were scanned", () => {
+  const screen = readFileSync(new URL("../src/screens/ScanScreen.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(screen, /\{n\}|\{ n: |\{added\}/);
+});
