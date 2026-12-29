@@ -98,6 +98,7 @@ function Row({
                   ? t("Reminder received {date}", { date: formatDate(arrived) })
                   : t("Last alert received {date}", { date: formatDate(arrived) })}
               </Text>
+              {judged(group) ? <Text style={styles.meta}>{t("Your last test was before the contact, or too soon after it to be reliable.")}</Text> : null}
               {last ? <Text style={styles.meta}>{t("Last test: {date}", { date: formatDate(last) })}</Text> : null}
             </View>
             <Animated.View

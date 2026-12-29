@@ -19,7 +19,7 @@ import { adviceFor, retestDueStage } from "./advice";
 import { genericAlert, type InboxPull, type InboxStatus, type PullStats } from "./incoming";
 import { senderLimitText, v3ErrorText } from "./errorCopy";
 import { contactBeforePositive } from "./alertRules";
-import { coverage, isCovered, judgeEntry, testCheck, windowPassed, type TestResult } from "./testRules";
+import { coverage, isCovered, judgeEntry, needsNoRetest, testCheck, type TestResult } from "./testRules";
 import { requestPushToken } from "./push";
 import { cancelRetestReminder, scheduleHeldAlerts } from "./reminders";
 import { UNSPECIFIED_STI } from "./sti";
@@ -118,10 +118,7 @@ export async function raiseDueRetests(now: number = Date.now()): Promise<number>
       continue;
     }
     const scannedAt = cards.find((c) => c.etHash === alert.etHash)?.scannedAt ?? null;
-    if (
-      alert.testCheck?.kind === "positive" ||
-      (alert.testCheck?.kind === "negative" && windowPassed(alert.sti, alert.testCheck.testedAt, scannedAt))
-    ) {
+    if (needsNoRetest(alert.sti, alert.testCheck, scannedAt)) {
       continue; // a positive result, or a negative taken after the window, needs no retest
     }
     const due = retestDueStage(alert.sti, scannedAt, alert.acknowledgedAt, alert.retestDismissedDays ?? 0, now, alert.retestDelayMs ?? 0);
@@ -206,7 +203,7 @@ export async function recordTestForAlert(
   // A positive result, or a negative taken after the window, needs no retest. Any other test that
   // clears the alert leaves them running, and the user is not told. Only one entry can clear an
   // alert, so this shows one yes/no about the contact day at most.
-  const concluded = check.kind === "positive" || (check.kind === "negative" && windowPassed(sti, check.testedAt, scannedAt));
+  const concluded = needsNoRetest(sti, check, scannedAt);
   const stages = concluded ? (adviceFor(sti)?.retestDays ?? []) : [];
   if (stages.length > 0) {
     await dismissRetest(originalId, Math.max(...stages));

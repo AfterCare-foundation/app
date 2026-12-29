@@ -64,7 +64,7 @@ import {
   type SentRecord,
   type TestRecord,
 } from "./src/storage/secureStore";
-import { isCovered, type TestResult } from "./src/testRules";
+import { needsNoRetest, type TestResult } from "./src/testRules";
 import { openGroups, untested, type TodoGroup } from "./src/todo";
 import { colors, fonts } from "./src/theme";
 
@@ -86,11 +86,11 @@ async function openAlert(alert: AlertRecord): Promise<void> {
   if (!opened || opened.retestOf || opened.noAction) {
     return; // a retest alert has no retest of its own; one that needs no action has none either
   }
-  if (isCovered(opened.testCheck)) {
-    return; // a test taken after the contact already covers it
-  }
   const cards = await listCards();
   const scannedAt = cards.find((c) => c.etHash === opened.etHash)?.scannedAt ?? null;
+  if (opened.sti && needsNoRetest(opened.sti, opened.testCheck, scannedAt)) {
+    return; // as in raiseDueRetests: any other test may have been too early, so the reminder stays
+  }
   await scheduleRetestReminders(opened, scannedAt);
 }
 
@@ -456,7 +456,7 @@ export default function App() {
         const from = notBefore || alerts.reduce((a, x) => (x.receivedAt > a ? x.receivedAt : a), "");
         Alert.alert(
           t("That date is too early"),
-          t("A test counts for this alert only if it was taken on or after {date}. It stays on your list.", { date: formatDate(from) }),
+          t("A test counts for this alert only if it was taken on or after {date}. An earlier one may have been too soon after the contact to show an infection. The alert stays on your list.", { date: formatDate(from) }),
         );
       }
       // A positive result is the moment to warn the people met since the last test.
