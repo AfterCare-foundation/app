@@ -4,10 +4,21 @@ import { test } from "node:test";
 
 import { ADVICE } from "../src/advice";
 import { de } from "../src/i18n/de";
-import { MEDICAL_SOURCES } from "../src/sources";
+import { MEDICAL_SOURCES, SUMMARY } from "../src/sources";
 import { LOOKBACK_DAYS, MAX_AGE_DAYS } from "../src/windows";
 
+test("every waiting time and deadline the app uses is in the list on the Info page", () => {
+  const shown = MEDICAL_SOURCES.map((x) => x.days);
+  for (const [sti, entry] of Object.entries(ADVICE)) {
+    if (entry.windowDays !== null) assert.ok(shown.includes(entry.windowDays), sti);
+    if (entry.deadlineHours !== null) assert.ok(shown.includes(entry.deadlineHours / 24), sti);
+  }
+});
+
 test("each source on the Info page has a German text and an https link", () => {
+  for (const x of SUMMARY) {
+    assert.ok(x.text in de, x.text);
+  }
   for (const x of MEDICAL_SOURCES) {
     assert.match(x.url, /^https:/);
     assert.ok(x.title in de && x.source in de, x.title);

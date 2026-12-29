@@ -1,6 +1,6 @@
 # Medical sources
 
-For clinicians and anyone who wants to check what the AfterCare app says. AfterCare is not a medical service. The numbers are in `src/advice.ts` and `src/windows.ts`; a test keeps this page in step with them. Last checked: December 2026.
+For clinicians and anyone who wants to check what the AfterCare app says. The app shows the main sources under Info, "Where does the medical information come from?". AfterCare is not a medical service. The numbers are in `src/advice.ts` and `src/windows.ts`; a test keeps this page in step with them. Last checked: December 2026.
 
 ## How far back partners are notified
 
