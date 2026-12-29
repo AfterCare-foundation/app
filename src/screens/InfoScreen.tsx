@@ -9,7 +9,7 @@ import { Header } from "../components/Chrome";
 import { TestFinderBlock } from "../components/ExposureCard";
 import { ArrowRightIcon } from "../components/Icons";
 import { Panel } from "../components/Panel";
-import { MEDICAL_SOURCES } from "../sources";
+import { MEDICAL_SOURCES, SUMMARY } from "../sources";
 import { colors, fonts, type } from "../theme";
 
 type UseCase = "club" | "sauna" | "home";
@@ -146,8 +146,9 @@ function LinkRow({ link }: { link: { title: string; desc: string; url: string } 
 
 const SOURCES_Q = "Where does the medical information come from?";
 
-/** Closed for most people. Two rules inside; the full list for clinicians is behind the second link. */
+/** Closed for most people. Opened, a short answer; the full list, for clinicians, folds out inside it. */
 function SourcesCard({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  const [all, setAll] = useState(false);
   return (
     <Panel style={styles.card}>
       <Pressable onPress={onToggle} hitSlop={open ? 0 : 18} accessibilityRole="button" accessibilityState={{ expanded: open }}>
@@ -158,17 +159,32 @@ function SourcesCard({ open, onToggle }: { open: boolean; onToggle: () => void }
           <Text style={styles.cardDesc}>
             {t("From medical guidelines. AfterCare is not a medical service, so a doctor always has the last word.")}
           </Text>
-          {MEDICAL_SOURCES.map((x) => (
-            <Pressable
-              key={x.title}
-              onPress={() => void openLink({ title: x.title, desc: x.source, url: x.url })}
-              accessibilityRole="link"
-              style={styles.source}
-            >
-              <Text style={styles.sourceRule}>{t(x.title, x.vars)}</Text>
-              <Text style={[styles.cardDesc, styles.sourceLink]}>{t(x.source)}</Text>
-            </Pressable>
-          ))}
+          {all
+            ? MEDICAL_SOURCES.map((x) => (
+                <Pressable
+                  key={x.title}
+                  onPress={() => void openLink({ title: x.title, desc: x.source, url: x.url })}
+                  accessibilityRole="link"
+                  style={styles.source}
+                >
+                  <Text style={styles.sourceRule}>{t(x.title, { days: x.days })}</Text>
+                  <Text style={[styles.cardDesc, styles.sourceLink]}>{t(x.source)}</Text>
+                </Pressable>
+              ))
+            : SUMMARY.map((x) => (
+                <Text key={x.text} style={[styles.sourceRule, styles.source]}>
+                  {t(x.text, x.vars)}
+                </Text>
+              ))}
+          <Pressable
+            onPress={() => setAll(!all)}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: all }}
+            style={styles.sourceToggle}
+          >
+            <Text style={styles.sourceToggleText}>{t(all ? "Show less" : "Show all sources")}</Text>
+          </Pressable>
         </>
       ) : null}
     </Panel>
@@ -276,6 +292,8 @@ const styles = StyleSheet.create({
   source: { paddingTop: 10 },
   sourceRule: { ...type.cardDesc, color: colors.text },
   sourceLink: { textDecorationLine: "underline" },
+  sourceToggle: { alignSelf: "flex-start", paddingTop: 14 },
+  sourceToggleText: { ...type.cardDesc, fontFamily: fonts.semibold, color: colors.violetLight },
   card: { padding: 16, gap: 4 },
   cardTitle: { ...type.cardTitle },
   cardDesc: { ...type.cardDesc },

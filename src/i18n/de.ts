@@ -377,8 +377,40 @@ export const de: Record<string, string> = {
     "Benachrichtigung: bis zu {days} Tage zurück, je nach Infektion",
   "Tests: reliable {from} to {to} days after the contact, depending on the infection":
     "Tests: {from} bis {to} Tage nach dem Kontakt verlässlich, je nach Infektion",
-  "European and British guidelines (full list)":
-    "Europäische und britische Leitlinien (ganze Liste)",
+  "Show all sources":
+    "Alle Quellen anzeigen",
+  "Show less":
+    "Weniger anzeigen",
+  "Notifying partners: up to {days} days back":
+    "Benachrichtigung: bis zu {days} Tage zurück",
+  "Notifying partners: periods per infection":
+    "Benachrichtigung: Zeiträume je Infektion",
+  "Chlamydia: test reliable after {days} days":
+    "Chlamydien: Test nach {days} Tagen verlässlich",
+  "Gonorrhoea: test reliable after {days} days":
+    "Gonorrhö: Test nach {days} Tagen verlässlich",
+  "Syphilis: test reliable after {days} days":
+    "Syphilis: Test nach {days} Tagen verlässlich",
+  "HIV: lab test reliable after {days} days":
+    "HIV: Labortest nach {days} Tagen verlässlich",
+  "PEP against HIV: within {days} days, the sooner the better":
+    "PEP gegen HIV: innerhalb von {days} Tagen, je früher, desto besser",
+  "Mpox vaccine after a contact: within {days} days":
+    "Mpox-Impfung nach einem Kontakt: innerhalb von {days} Tagen",
+  "European guideline (IUSTI), 2024":
+    "Europäische Leitlinie (IUSTI), 2024",
+  "European guideline (IUSTI), 2025":
+    "Europäische Leitlinie (IUSTI), 2025",
+  "British guideline (BASHH), 2025":
+    "Britische Leitlinie (BASHH), 2025",
+  "British guideline (BASHH), 2024":
+    "Britische Leitlinie (BASHH), 2024",
+  "British guideline (BHIVA/BASHH), 2020":
+    "Britische Leitlinie (BHIVA/BASHH), 2020",
+  "German and Austrian guideline (AWMF), 2022":
+    "Deutsch-österreichische Leitlinie (AWMF), 2022",
+  "Robert Koch Institute (RKI)":
+    "Robert Koch-Institut (RKI)",
   "Sources: international STI guidelines (see Info).":
     "Quellen: internationale STI-Leitlinien (siehe Info).",
   "Sources: international STI guidelines, only approximate here (see Info).":
