@@ -8,7 +8,7 @@ import { Alert, Animated, Easing, Pressable, ScrollView, StyleSheet, Text, View 
 import Svg, { Path } from "react-native-svg";
 
 import { t } from "../i18n";
-import { Header } from "../components/Chrome";
+import { Header, useTabBarSpace } from "../components/Chrome";
 import { formatDate, stiTitle } from "../components/ExposureCard";
 import { Panel } from "../components/Panel";
 import { UNSPECIFIED_STI } from "../sti";
@@ -160,10 +160,12 @@ export function TodoScreen({
     shown.splice(Math.min(celebrate.index, shown.length), 0, celebrate.group);
   }
 
+  const space = useTabBarSpace();
+
   return (
-    <ScrollView contentContainerStyle={styles.content}>
+    <ScrollView contentContainerStyle={[styles.content, { paddingBottom: space }]}>
       <Header />
-      <Text style={styles.title}>{t("To-do")}</Text>
+      <Text style={styles.title} accessibilityRole="header">{t("To-do")}</Text>
       {shown.length === 0 ? (
         <Panel style={styles.empty}>
           <Text style={styles.emptyText}>{t("Nothing to do. Alerts that need a test will wait here until you add a result.")}</Text>
@@ -187,14 +189,14 @@ export function TodoScreen({
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 18, paddingBottom: 28, gap: 16 },
-  title: { ...type.sectionTitle },
-  row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, paddingVertical: 14, paddingHorizontal: 16 },
+  content: { paddingHorizontal: 16, gap: 12 },
+  title: { ...type.headline, marginTop: 64, paddingHorizontal: 6 },
+  row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16, paddingVertical: 18, paddingHorizontal: 20 },
   text: { flex: 1, gap: 2 },
-  sti: { ...type.cardTitle },
-  status: { ...type.cardDesc, color: colors.text },
+  sti: { ...type.cardTitle, fontSize: 18, lineHeight: 25 },
+  status: { ...type.cardDesc, color: colors.text, fontSize: 14, lineHeight: 20 },
   meta: { ...type.cardDesc },
-  box: { width: 26, height: 26, borderRadius: 13, borderWidth: 1.5, alignItems: "center", justifyContent: "center" },
-  empty: { padding: 20, alignItems: "center" },
-  emptyText: { ...type.slideDesc, color: colors.textSoft, textAlign: "center" },
+  box: { width: 30, height: 30, borderRadius: 10, borderWidth: 2, alignItems: "center", justifyContent: "center" },
+  empty: { padding: 20 },
+  emptyText: { ...type.slideDesc },
 });

@@ -8,13 +8,14 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-nati
 
 import { rich, t } from "../i18n";
 import { GradientButton } from "../components/Buttons";
+import { Chip } from "../components/Chip";
 import { SubHeader } from "../components/Chrome";
 import { DateWheel } from "../components/DateWheel";
 import { Panel } from "../components/Panel";
 import { formatDate, stiTitle } from "../components/ExposureCard";
 import type { TestRecord } from "../storage/secureStore";
 import type { TestResult } from "../testRules";
-import { colors, fonts, radius, type } from "../theme";
+import { colors, fonts, type } from "../theme";
 
 interface TestedScreenProps {
   sti: string;
@@ -24,19 +25,6 @@ interface TestedScreenProps {
   onSave: (result: TestResult, testedAt: string) => void;
   /** From the To-do list: take the item off it without a test. */
   onRemove?: () => void;
-}
-
-function Chip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="radio"
-      accessibilityState={{ selected }}
-      style={[styles.chip, selected && styles.chipSelected]}
-    >
-      <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
-    </Pressable>
-  );
 }
 
 export function TestedScreen({ sti, existing, onBack, onSave, onRemove }: TestedScreenProps) {
@@ -123,26 +111,15 @@ export function TestedScreen({ sti, existing, onBack, onSave, onRemove }: Tested
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  content: { paddingHorizontal: 18, paddingBottom: 32, gap: 14 },
+  content: { paddingHorizontal: 16, paddingBottom: 32, gap: 14 },
   spaced: { marginTop: 14 },
   sectionTitle: { ...type.slideTitle, color: colors.text, marginTop: 4 },
   underline: { textDecorationLine: "underline" },
   hint: { ...type.cardDesc },
   chips: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
-  chip: {
-    borderRadius: radius.chip,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    backgroundColor: colors.surface,
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-  },
-  chipSelected: { borderColor: colors.violetLight, backgroundColor: "rgba(125, 71, 224, 0.22)" },
-  chipText: { color: colors.textSoft, fontFamily: fonts.regular, fontSize: 13.5 },
-  chipTextSelected: { color: colors.text, fontFamily: fonts.semibold },
   cancel: { alignSelf: "center", paddingVertical: 8, paddingHorizontal: 12 },
-  cancelText: { color: colors.textMuted, fontFamily: fonts.regular, fontSize: 14, textDecorationLine: "underline" },
-  note: { padding: 14, gap: 4 },
-  noteTitle: { ...type.cardTitle, fontSize: 14 },
+  cancelText: { color: colors.textSoft, fontFamily: fonts.regular, fontSize: 15, textDecorationLine: "underline" },
+  note: { padding: 20, gap: 2 },
+  noteTitle: { ...type.cardTitle },
   noteText: { ...type.cardDesc },
 });

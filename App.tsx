@@ -10,7 +10,7 @@ import { resolveChoice, setLang, t, type Choice } from "./src/i18n";
 import { apiBaseUrl, health } from "./src/api/client";
 import { useAppLock } from "./src/appLock";
 import { openWeb } from "./src/openWeb";
-import { Screen, TabBar, type Tab } from "./src/components/Chrome";
+import { Screen, TabBar, type Glow, type Tab } from "./src/components/Chrome";
 import { formatDate, stiTitle } from "./src/components/ExposureCard";
 import {
   currentPushToken,
@@ -78,6 +78,15 @@ type Route =
 installNotificationHandler();
 
 const Stack = createNativeStackNavigator();
+/** Where the glow sits on each screen that slides over the tabs. */
+const DETAIL_GLOW: Record<Route["name"], Glow> = {
+  home: "form",
+  scan: "result",
+  generate: "code",
+  notify: "form",
+  tested: "form",
+};
+
 const NAV_THEME = { ...DarkTheme, colors: { ...DarkTheme.colors, background: colors.bg, card: colors.bg } };
 
 /** Marks an alert as seen and schedules its retest reminders, counted from the day its card was saved. */
@@ -530,7 +539,7 @@ export default function App() {
 
   if (!fontsLoaded || !ready) {
     return (
-      <Screen>
+      <Screen glow="form">
         <View style={styles.center}>
           <Text style={styles.loading}>{fontsLoaded ? t("Preparing your device key…") : ""}</Text>
         </View>
@@ -542,7 +551,7 @@ export default function App() {
   if (lock.locked) {
     return (
       <SafeAreaProvider>
-        <Screen>
+        <Screen glow="form">
           <StatusBar style="light" />
           <LockScreen onUnlock={() => void lock.unlock()} />
           {lock.covered ? <PrivacyCover /> : null}
@@ -646,7 +655,7 @@ export default function App() {
         <Stack.Navigator screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
           <Stack.Screen name="Main">
             {() => (
-              <Screen>
+              <Screen glow={tab === "home" ? "home" : "tab"}>
                 <View style={styles.body}>{body}</View>
                 <TabBar active={tab} onSelect={setTab} todoCount={todoGroups.length} />
               </Screen>
@@ -657,7 +666,7 @@ export default function App() {
             listeners={{ beforeRemove: () => setRoute((current) => (current.name === "home" ? current : { name: "home" })) }}
           >
             {() => (
-              <Screen>
+              <Screen glow={DETAIL_GLOW[detail.name]}>
                 <View style={styles.body}>{detailBody}</View>
               </Screen>
             )}

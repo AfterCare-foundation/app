@@ -6,7 +6,7 @@ import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View, type Image
 
 import { getLang, t, type Choice, type Lang } from "../i18n";
 import { chooseIcon, currentIconChoice } from "../appIcon";
-import { Header } from "../components/Chrome";
+import { Header, useTabBarSpace } from "../components/Chrome";
 import { ArrowRightIcon, CheckIcon } from "../components/Icons";
 import { Panel } from "../components/Panel";
 import type { InboxStatus, PullStats } from "../flows";
@@ -105,10 +105,12 @@ export function SettingsScreen({
     );
   };
 
+  const space = useTabBarSpace();
+
   return (
-    <ScrollView contentContainerStyle={styles.content}>
+    <ScrollView contentContainerStyle={[styles.content, { paddingBottom: space }]}>
       <Header />
-      <Text style={styles.title}>{t("Settings")}</Text>
+      <Text style={styles.title} accessibilityRole="header">{t("Settings")}</Text>
 
       <Text style={styles.sectionLabel}>{t("App icon")}</Text>
       <View style={styles.iconRow}>
@@ -140,7 +142,7 @@ export function SettingsScreen({
         <Panel style={styles.row}>
           <Text style={styles.rowTitle}>{LANGUAGES.find((option) => option.id === getLang())?.label}</Text>
           <View style={{ transform: [{ rotate: languageOpen ? "-90deg" : "90deg" }] }}>
-            <ArrowRightIcon size={16} color={colors.teal} />
+            <ArrowRightIcon size={16} color={colors.violetLight} />
           </View>
         </Panel>
       </Pressable>
@@ -160,7 +162,7 @@ export function SettingsScreen({
                 style={[styles.menuItem, index > 0 && styles.menuDivider]}
               >
                 <Text style={selected ? styles.menuTextSelected : styles.menuText}>{option.label}</Text>
-                {selected ? <CheckIcon size={16} color={colors.teal} /> : null}
+                {selected ? <CheckIcon size={16} color={colors.violetLight} /> : null}
               </Pressable>
             );
           })}
@@ -171,7 +173,7 @@ export function SettingsScreen({
       <Pressable onPress={() => void openWeb(PRIVACY_URL)} accessibilityRole="link">
         <Panel style={styles.row}>
           <Text style={styles.rowTitle}>{t("Privacy policy")}</Text>
-          <ArrowRightIcon size={16} color={colors.teal} />
+          <ArrowRightIcon size={16} color={colors.violetLight} />
         </Panel>
       </Pressable>
       {hasTests ? (
@@ -222,14 +224,15 @@ export function SettingsScreen({
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 18, paddingBottom: 28, gap: 12 },
-  title: { ...type.sectionTitle },
+  content: { paddingHorizontal: 16, gap: 10 },
+  title: { ...type.headline, marginTop: 40, paddingHorizontal: 6 },
   sectionLabel: {
     ...type.cardDesc,
     textTransform: "uppercase",
     letterSpacing: 0.6,
     fontSize: 11.5,
     marginTop: 14,
+    paddingHorizontal: 6,
   },
   iconRow: { flexDirection: "row", gap: 12 },
   iconOption: {
@@ -238,16 +241,16 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingVertical: 16,
     borderRadius: radius.panel,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    backgroundColor: colors.surface,
+    borderWidth: 2,
+    borderColor: "transparent",
+    backgroundColor: "rgba(84, 108, 184, 0.3)",
   },
   iconOptionSelected: {
     borderColor: colors.violetLight,
-    backgroundColor: "rgba(125, 71, 224, 0.22)",
+    backgroundColor: "rgba(125, 71, 224, 0.4)",
   },
   iconImage: { width: 72, height: 72, borderRadius: 16 },
-  menu: { paddingHorizontal: 16 },
+  menu: { paddingHorizontal: 18 },
   menuItem: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 14 },
   menuDivider: { borderTopWidth: 1, borderTopColor: colors.borderStrong },
   menuText: { ...type.cardDesc, color: colors.textSoft },
@@ -260,16 +263,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
+    paddingVertical: 16,
+    paddingHorizontal: 18,
   },
   rowSoon: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
+    paddingVertical: 16,
+    paddingHorizontal: 18,
     opacity: 0.5,
   },
   rowBody: { flex: 1, gap: 2 },

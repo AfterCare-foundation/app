@@ -37,7 +37,7 @@ import { shouldCover } from "../lockPolicy";
 import { CAMERA_IDLE_MS, HINT_MS, isAfterCareCode, judge, type Settled } from "../scanRules";
 import type { CardRecord } from "../storage/secureStore";
 import { duringSystemPrompt, systemPromptOpen } from "../systemPrompt";
-import { colors, fonts, radius, type } from "../theme";
+import { actionGradient, colors, fonts, radius, type } from "../theme";
 
 interface ScanScreenProps {
   onBack: () => void;
@@ -49,7 +49,7 @@ interface ScanScreenProps {
 type Phase = "starting" | "live" | "off" | "taken";
 
 /** Fades out at both ends, as on the website. */
-const BEAM = ["rgba(45, 212, 191, 0)", colors.teal, "rgba(45, 212, 191, 0)"] as const;
+const BEAM = ["rgba(139, 92, 246, 0)", "#8b5cf6", colors.teal, "rgba(45, 212, 191, 0)"] as const;
 
 const CORNERS = ["tl", "tr", "bl", "br"] as const;
 
@@ -315,9 +315,9 @@ function Scanner({ settled, onClose, onEnter, onSubscribed }: ScannerProps) {
       >
         {result !== null ? (
           <>
-            <View style={styles.badge}>
-              <CheckIcon size={36} color={colors.bg} strokeWidth={2.6} />
-            </View>
+            <LinearGradient {...actionGradient} style={styles.badge}>
+              <CheckIcon size={42} color="#fff" strokeWidth={2.4} />
+            </LinearGradient>
             <Text style={styles.big}>{result}</Text>
             <Text style={styles.text}>{t("If it was a card, you can throw it away.")}</Text>
           </>
@@ -349,12 +349,13 @@ function Scanner({ settled, onClose, onEnter, onSubscribed }: ScannerProps) {
           {/* Only behind the clock and the title; the picture itself is not dimmed. */}
           <LinearGradient
             pointerEvents="none"
-            colors={["rgba(10, 10, 16, 0.75)", "rgba(10, 10, 16, 0)"]}
-            style={[styles.top, { height: insets.top + 84 }]}
+            colors={["rgba(14, 11, 28, 0.86)", "rgba(14, 11, 28, 0.66)", "rgba(14, 11, 28, 0)"]}
+            locations={[0, 0.6, 1]}
+            style={[styles.top, { height: insets.top + 92 }]}
           />
         </>
       ) : null}
-      <SubHeader title={t("Scan a code")} onBack={onClose} />
+      <SubHeader title={t("Scan a code")} onBack={onClose} onPicture={picture} />
 
       {phase === "starting" ? null : (
         <>
@@ -457,7 +458,7 @@ function EnterCode({ onClose, onScan, onSubscribed }: EnterCodeProps) {
           }}
           autoFocus
           placeholder={t("Link or code")}
-          placeholderTextColor="rgba(156, 163, 175, 0.75)"
+          placeholderTextColor={colors.textMuted}
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="url"
@@ -477,33 +478,25 @@ function EnterCode({ onClose, onScan, onSubscribed }: EnterCodeProps) {
 const FRAME = 260;
 
 const cornerPos = StyleSheet.create({
-  tl: { top: 0, left: 0, borderTopWidth: 4, borderLeftWidth: 4, borderTopLeftRadius: 20 },
-  tr: { top: 0, right: 0, borderTopWidth: 4, borderRightWidth: 4, borderTopRightRadius: 20 },
-  bl: { bottom: 0, left: 0, borderBottomWidth: 4, borderLeftWidth: 4, borderBottomLeftRadius: 20 },
-  br: { bottom: 0, right: 0, borderBottomWidth: 4, borderRightWidth: 4, borderBottomRightRadius: 20 },
+  tl: { top: 0, left: 0, borderTopWidth: 4, borderLeftWidth: 4, borderTopLeftRadius: 24 },
+  tr: { top: 0, right: 0, borderTopWidth: 4, borderRightWidth: 4, borderTopRightRadius: 24 },
+  bl: { bottom: 0, left: 0, borderBottomWidth: 4, borderLeftWidth: 4, borderBottomLeftRadius: 24 },
+  br: { bottom: 0, right: 0, borderBottomWidth: 4, borderRightWidth: 4, borderBottomRightRadius: 24 },
 });
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   fill: { flexGrow: 1 },
   centre: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10, paddingHorizontal: 18, paddingVertical: 14 },
-  buttons: { alignItems: "center", gap: 14, paddingHorizontal: 18 },
+  buttons: { alignItems: "center", gap: 14, paddingHorizontal: 16 },
   wide: { alignSelf: "stretch" },
-  badge: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    marginBottom: 8,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.teal,
-  },
-  big: { ...type.sectionTitle, lineHeight: 31, textAlign: "center" },
-  text: { ...type.slideDesc, color: colors.textSoft, textAlign: "center" },
+  badge: { width: 84, height: 84, borderRadius: 42, marginBottom: 14, alignItems: "center", justifyContent: "center" },
+  big: { ...type.headline, textAlign: "center" },
+  text: { ...type.slideDesc, textAlign: "center" },
   top: { position: "absolute", top: 0, left: 0, right: 0 },
   /** Backing for words and buttons on the camera picture, so they stay readable against white sheets. */
-  onPicture: { backgroundColor: "rgba(10, 10, 16, 0.72)" },
-  middle: { flex: 1, alignItems: "center", justifyContent: "center", gap: 24, paddingHorizontal: 18 },
+  onPicture: { backgroundColor: colors.onPicture },
+  middle: { flex: 1, alignItems: "center", justifyContent: "center", gap: 24, paddingHorizontal: 16 },
   frame: { width: FRAME, height: FRAME },
   beam: {
     position: "absolute",
@@ -516,12 +509,12 @@ const styles = StyleSheet.create({
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 0 },
   },
-  corner: { position: "absolute", width: 34, height: 34, borderColor: colors.teal },
-  words: { alignItems: "center", gap: 4, borderRadius: radius.panel, paddingVertical: 10, paddingHorizontal: 18 },
+  corner: { position: "absolute", width: 40, height: 40, borderColor: colors.teal },
+  words: { alignItems: "center", gap: 4, borderRadius: radius.panel, paddingVertical: 10, paddingHorizontal: 16 },
   lead: { ...type.cardTitle, textAlign: "center" },
   hint: { color: colors.textSoft, fontFamily: fonts.regular, fontSize: 13.5, lineHeight: 20, textAlign: "center" },
   // Always as high as the torch and one button, so the frame does not move while a code is added.
-  bottom: { minHeight: 164, alignItems: "center", justifyContent: "flex-end", gap: 20, paddingHorizontal: 18 },
+  bottom: { minHeight: 164, alignItems: "center", justifyContent: "flex-end", gap: 20, paddingHorizontal: 16 },
   torch: {
     width: 60,
     height: 60,

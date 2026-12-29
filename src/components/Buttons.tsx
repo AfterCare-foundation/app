@@ -2,131 +2,76 @@ import { LinearGradient } from "expo-linear-gradient";
 import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
 
-import { t } from "../i18n";
-import { colors, fonts, gradients, radius } from "../theme";
-import { ArrowRightIcon, CheckIcon } from "./Icons";
+import { actionGlow, actionGradient, colors, fonts, radius } from "../theme";
+import { useShortScreen } from "../useShortScreen";
 
 interface GradientButtonProps {
   label: string;
   onPress?: () => void;
-  colors?: readonly [string, string];
   disabled?: boolean;
   busy?: boolean;
-  icon?: ReactNode;
   style?: ViewStyle;
-  compact?: boolean;
   accessibilityLabel?: string;
 }
 
-/** `.why-btn` shape (10px corners, hairline border, glow) in the brand gradient, violet to teal. */
-export function GradientButton({
-  label,
-  onPress,
-  colors: stops = gradients.primary,
-  disabled = false,
-  busy = false,
-  icon,
-  style,
-  compact = false,
-  accessibilityLabel,
-}: GradientButtonProps) {
+/** The main action of a screen, in the brand gradient with a soft glow. One per screen. */
+export function GradientButton({ label, onPress, disabled = false, busy = false, style, accessibilityLabel }: GradientButtonProps) {
   const inactive = disabled || busy;
-  const sent = stops === gradients.sent;
   return (
     <Pressable
       onPress={onPress}
       disabled={inactive}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
-      style={({ pressed }) => [
-        styles.pressable,
-        sent ? styles.glowSent : styles.glowNotify,
-        pressed && styles.pressed,
-        // A finished "Sent" button stays fully lit, like the site's.
-        inactive && !sent && styles.disabled,
-        style,
-      ]}
+      accessibilityState={{ disabled: inactive, busy }}
+      style={({ pressed }) => [styles.main, !inactive && actionGlow, pressed && styles.pressed, inactive && styles.disabled, style]}
     >
-      <LinearGradient
-        colors={[stops[0], stops[1]]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={[styles.gradient, compact && styles.gradientCompact]}
-      >
-        {busy ? (
-          <ActivityIndicator color="#fff" />
-        ) : (
-          <View style={styles.row}>
-            {icon}
-            <Text style={[styles.label, compact && styles.labelCompact]}>{label}</Text>
-          </View>
-        )}
+      <LinearGradient {...actionGradient} style={styles.gradient}>
+        {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.label}>{label}</Text>}
       </LinearGradient>
     </Pressable>
-  );
-}
-
-interface NotifyButtonProps {
-  sent: boolean;
-  onPress?: () => void;
-  busy?: boolean;
-  disabled?: boolean;
-}
-
-/** The site's "Notify Partners" control; turns green after a send. */
-export function NotifyButton({ sent, onPress, busy, disabled }: NotifyButtonProps) {
-  return (
-    <GradientButton
-      compact
-      label={sent ? t("Sent") : t("Notify Partners")}
-      colors={sent ? gradients.sent : gradients.primary}
-      onPress={onPress}
-      busy={busy}
-      disabled={disabled}
-      icon={sent ? <CheckIcon size={13} /> : <ArrowRightIcon size={13} />}
-    />
   );
 }
 
 interface GhostButtonProps {
   label: string;
   onPress?: () => void;
-  icon?: ReactNode;
+  /** Inside a panel: a lighter fill, so it still reads as a button. */
+  onPanel?: boolean;
   style?: ViewStyle;
 }
 
-export function GhostButton({ label, onPress, icon, style }: GhostButtonProps) {
+/** The second action. No outline and only as wide as its words, so the gradient button stays the main one. */
+export function GhostButton({ label, onPress, onPanel = false, style }: GhostButtonProps) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      style={({ pressed }) => [styles.ghost, pressed && styles.pressed, style]}
+      style={({ pressed }) => [styles.ghost, onPanel && styles.ghostOnPanel, pressed && styles.pressed, style]}
     >
-      <View style={styles.row}>
-        {icon}
-        <Text style={styles.ghostLabel}>{label}</Text>
-      </View>
+      <Text style={styles.ghostLabel}>{label}</Text>
     </Pressable>
   );
 }
 
-interface ActionTileProps {
+interface ActionRowProps {
   title: string;
   subtitle: string;
   icon: ReactNode;
   onPress: () => void;
-  /** The filled brand-gradient tile; the other one is outlined. */
+  /** The main action, in the brand gradient. */
   highlighted?: boolean;
 }
 
-/** Square home action: icon on top, title and one line below. */
-export function ActionTile({ title, subtitle, icon, onPress, highlighted = false }: ActionTileProps) {
+/** A wide home action: icon, title and one line. */
+export function ActionRow({ title, subtitle, icon, onPress, highlighted = false }: ActionRowProps) {
+  const short = useShortScreen();
   const content = (
     <>
-      <View style={[styles.tileIcon, highlighted && styles.tileIconOnGradient]}>{icon}</View>
-      <View style={styles.tileText}>
-        <Text style={styles.tileTitle}>{title}</Text>
-        <Text style={[styles.tileSubtitle, highlighted && styles.tileSubtitleOnGradient]}>{subtitle}</Text>
+      {icon}
+      <View style={styles.rowText}>
+        <Text style={styles.rowTitle}>{title}</Text>
+        <Text style={[styles.rowSubtitle, highlighted && styles.rowSubtitleOnGradient]}>{subtitle}</Text>
       </View>
     </>
   );
@@ -135,121 +80,58 @@ export function ActionTile({ title, subtitle, icon, onPress, highlighted = false
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`${title}. ${subtitle}`}
-      style={({ pressed }) => [styles.tileWrap, highlighted && styles.glowNotify, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.rowWrap, highlighted && actionGlow, pressed && styles.pressed]}
     >
       {highlighted ? (
-        <LinearGradient
-          colors={[gradients.primary[0], gradients.primary[1]]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={[styles.tile, styles.tileFilled]}
-        >
+        <LinearGradient {...actionGradient} style={[styles.row, short && styles.rowShort]}>
           {content}
         </LinearGradient>
       ) : (
-        <View style={[styles.tile, styles.tileOutlined]}>{content}</View>
+        <View style={[styles.row, styles.rowPlain, short && styles.rowShort]}>{content}</View>
       )}
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  tileWrap: { flex: 1, aspectRatio: 1, borderRadius: radius.panel },
-  tile: {
-    flex: 1,
-    borderRadius: radius.panel,
-    padding: 16,
-    justifyContent: "space-between",
-  },
-  tileFilled: { borderWidth: 1, borderColor: "rgba(255, 255, 255, 0.18)" },
-  tileOutlined: {
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    backgroundColor: colors.surface,
-  },
-  tileIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(45, 212, 191, 0.12)",
-    borderWidth: 1,
-    borderColor: "rgba(45, 212, 191, 0.4)",
-  },
-  tileIconOnGradient: {
-    backgroundColor: "rgba(255, 255, 255, 0.18)",
-    borderColor: "rgba(255, 255, 255, 0.4)",
-  },
-  tileText: { gap: 2 },
-  tileTitle: { color: "#fff", fontFamily: fonts.semibold, fontSize: 18, letterSpacing: -0.3 },
-  tileSubtitle: { color: colors.textMuted, fontFamily: fonts.regular, fontSize: 12.5, lineHeight: 17 },
-  tileSubtitleOnGradient: { color: "rgba(255, 255, 255, 0.85)" },
-  pressable: {
-    borderRadius: radius.button,
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.13)",
-  },
-  glowNotify: {
-    shadowColor: "#6d28d9",
-    shadowOpacity: 0.24,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 7 },
-  },
-  glowSent: {
-    shadowColor: "#138a72",
-    shadowOpacity: 0.22,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 7 },
-  },
-  pressed: {
-    opacity: 0.86,
-    transform: [{ scale: 0.98 }],
-  },
-  disabled: {
-    opacity: 0.5,
-  },
+  main: { borderRadius: radius.button },
   gradient: {
-    borderRadius: radius.button - 1,
-    paddingVertical: 15,
+    borderRadius: radius.button,
+    minHeight: 60,
+    paddingVertical: 14,
     paddingHorizontal: 18,
     alignItems: "center",
     justifyContent: "center",
-    minHeight: 50,
   },
-  gradientCompact: {
-    paddingVertical: 9,
-    paddingHorizontal: 14,
-    minHeight: 36,
-  },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  label: {
-    color: "#fff",
-    fontFamily: fonts.semibold,
-    fontSize: 16,
-  },
-  labelCompact: {
-    fontSize: 12.5,
-    letterSpacing: 0.12,
-  },
-  // No outline and only as wide as its words, so the gradient button stays the main one.
+  label: { color: "#fff", fontFamily: fonts.semibold, fontSize: 17, textAlign: "center" },
+  pressed: { opacity: 0.86, transform: [{ scale: 0.98 }] },
+  disabled: { opacity: 0.5 },
   ghost: {
     alignSelf: "center",
-    minHeight: 50,
-    borderRadius: radius.button,
-    backgroundColor: colors.surfaceRaised,
-    paddingVertical: 12,
+    minHeight: 48,
+    borderRadius: radius.buttonSmall,
+    backgroundColor: colors.button,
+    paddingVertical: 11,
     paddingHorizontal: 26,
     alignItems: "center",
     justifyContent: "center",
   },
-  ghostLabel: {
-    color: colors.text,
-    fontFamily: fonts.semibold,
-    fontSize: 16,
+  ghostOnPanel: { backgroundColor: colors.buttonOnPanel },
+  ghostLabel: { color: colors.text, fontFamily: fonts.semibold, fontSize: 15, textAlign: "center" },
+  rowWrap: { borderRadius: radius.panel },
+  row: {
+    minHeight: 80,
+    borderRadius: radius.panel,
+    paddingVertical: 14,
+    paddingHorizontal: 22,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 18,
   },
+  rowShort: { minHeight: 64, paddingVertical: 9 },
+  rowPlain: { backgroundColor: colors.button },
+  rowText: { flex: 1 },
+  rowTitle: { color: "#fff", fontFamily: fonts.semibold, fontSize: 18, lineHeight: 25, letterSpacing: -0.3 },
+  rowSubtitle: { color: colors.textMuted, fontFamily: fonts.regular, fontSize: 13, lineHeight: 19 },
+  rowSubtitleOnGradient: { color: "#fff" },
 });

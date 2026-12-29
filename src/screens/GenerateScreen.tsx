@@ -100,28 +100,29 @@ export function GenerateScreen({ onBack, onGenerated }: GenerateScreenProps) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  content: { paddingHorizontal: 18, paddingBottom: 32, gap: 14, alignItems: "stretch" },
+  content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 32, gap: 14, alignItems: "stretch" },
   qrBox: {
     alignSelf: "center",
     alignItems: "center",
     justifyContent: "center",
-    width: 260,
-    height: 260,
+    width: 264,
+    height: 264,
     backgroundColor: "#ffffff",
     borderRadius: radius.card,
     // Brand glow around the card; the code itself stays dark on white so it scans.
-    shadowColor: "#7d47e0",
-    shadowOpacity: 0.55,
-    shadowRadius: 26,
+    shadowColor: "#845cf0",
+    shadowOpacity: 0.7,
+    shadowRadius: 30,
     shadowOffset: { width: 0, height: 0 },
   },
-  qrFallback: { color: "#0a0a10", fontFamily: fonts.regular },
+  qrFallback: { color: "#0e0b1c", fontFamily: fonts.regular },
   hint: {
     color: colors.textSoft,
     fontFamily: fonts.regular,
-    fontSize: 13.5,
-    lineHeight: 20,
+    fontSize: 14,
+    lineHeight: 21,
     textAlign: "center",
+    paddingHorizontal: 8,
   },
   error: {
     color: colors.danger,
@@ -130,7 +131,7 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     textAlign: "center",
   },
-  privacy: { padding: 16, gap: 4, marginTop: 6 },
+  privacy: { padding: 20, gap: 4, marginTop: 6 },
   privacyTitle: { ...type.cardTitle },
   privacyText: { ...type.cardDesc },
 });

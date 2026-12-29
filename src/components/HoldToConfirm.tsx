@@ -8,11 +8,11 @@ import { ActivityIndicator, Animated, type LayoutChangeEvent, Pressable, StyleSh
 import Svg, { Rect } from "react-native-svg";
 
 import { t } from "../i18n";
-import { colors, fonts, gradients, radius } from "../theme";
+import { actionGlow, actionGradient, fonts, radius } from "../theme";
 
 const AnimatedRect = Animated.createAnimatedComponent(Rect);
 const RING = 3;
-const CORNER = radius.button + 4;
+const CORNER = radius.button;
 
 interface HoldToConfirmProps {
   label?: string;
@@ -106,9 +106,7 @@ export function HoldToConfirm({
         style={styles.pressable}
       >
         <LinearGradient
-          colors={[gradients.primary[0], gradients.primary[1]]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
+          {...actionGradient}
           style={[styles.gradient, holding && styles.gradientHolding]}
         >
           {busy ? (
@@ -146,17 +144,9 @@ export function HoldToConfirm({
 const styles = StyleSheet.create({
   wrap: { borderRadius: CORNER },
   disabled: { opacity: 0.5 },
-  pressable: {
-    borderRadius: CORNER,
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.13)",
-    shadowColor: "#6d28d9",
-    shadowOpacity: 0.24,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 7 },
-  },
+  pressable: { borderRadius: CORNER, ...actionGlow },
   gradient: {
-    borderRadius: CORNER - 1,
+    borderRadius: CORNER,
     paddingVertical: 14,
     paddingHorizontal: 18,
     alignItems: "center",
@@ -166,5 +156,5 @@ const styles = StyleSheet.create({
   },
   gradientHolding: { opacity: 0.92 },
   label: { color: "#fff", fontFamily: fonts.semibold, fontSize: 17 },
-  hint: { color: "rgba(255, 255, 255, 0.8)", fontFamily: fonts.regular, fontSize: 12.5 },
+  hint: { color: "#fff", fontFamily: fonts.regular, fontSize: 12.5 },
 });

@@ -7,6 +7,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 
 import { dayMonth, rich, t } from "../i18n";
 import { GradientButton } from "../components/Buttons";
+import { Chip } from "../components/Chip";
 import { DateWheel } from "../components/DateWheel";
 import { SubHeader } from "../components/Chrome";
 import { HoldToConfirm } from "../components/HoldToConfirm";
@@ -16,7 +17,7 @@ import { Panel } from "../components/Panel";
 import { describeError, notifyContacts, type NotifyOutcome } from "../flows";
 import { saveTest, type CardRecord, type TestRecord } from "../storage/secureStore";
 import { startOfLocalDay } from "../testRules";
-import { colors, fonts, gradients, radius, type } from "../theme";
+import { colors, fonts, type } from "../theme";
 import { lookbackSource, notifyFrom, selectContacts, windowBasis } from "../windows";
 
 // The id of an option from sti.ts, or null until one is picked: the infection is always named.
@@ -38,19 +39,6 @@ interface NotifyScreenProps {
   initialSti?: string;
   onBack: () => void;
   onSent: (outcome: NotifyOutcome) => void;
-}
-
-function Chip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="radio"
-      accessibilityState={{ selected }}
-      style={[styles.chip, selected && styles.chipSelected]}
-    >
-      <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
-    </Pressable>
-  );
 }
 
 export function NotifyScreen({ cards, tests, initialSti, onBack, onSent }: NotifyScreenProps) {
@@ -139,7 +127,7 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onSent }: Notif
             <Text style={styles.cardLabel}>{stiTitle(stiValue)}</Text>
             <Text style={styles.cardMeta}>{since}</Text>
           </Panel>
-          <Panel tint="blue" style={styles.preview}>
+          <Panel style={styles.preview}>
             <Text style={styles.previewLabel}>{t("They will see")}</Text>
             <Text style={styles.previewLock}>{t("You have a new message. Open the app to read it.")}</Text>
             <Text style={styles.previewIn}>
@@ -254,7 +242,6 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onSent }: Notif
 
         <GradientButton
           label={t("Notify Partners")}
-          colors={gradients.primary}
           style={styles.spaced}
           busy={busy}
           disabled={choice === null || contacts.length === 0}
@@ -295,14 +282,14 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    paddingHorizontal: 18,
+    paddingHorizontal: 16,
     paddingBottom: 32,
     gap: 14,
   },
   // Extra air between the three blocks of the form, on top of the normal gap.
   spaced: { marginTop: 14 },
   cardBox: {
-    padding: 14,
+    padding: 20,
     gap: 4,
   },
   cardLabel: {
@@ -329,29 +316,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 8,
   },
-  chip: {
-    borderRadius: radius.chip,
-    borderWidth: 1,
-    borderColor: colors.borderStrong,
-    backgroundColor: colors.surface,
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-  },
-  chipSelected: {
-    borderColor: colors.violetLight,
-    backgroundColor: "rgba(125, 71, 224, 0.22)",
-  },
-  chipText: {
-    color: colors.textSoft,
-    fontFamily: fonts.regular,
-    fontSize: 13.5,
-  },
-  chipTextSelected: {
-    color: colors.text,
-    fontFamily: fonts.semibold,
-  },
   preview: {
-    padding: 14,
+    padding: 20,
     gap: 6,
   },
   previewLabel: {
@@ -395,7 +361,7 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     textAlign: "center",
   },
-  note: { padding: 14, gap: 4 },
-  noteTitle: { ...type.cardTitle, fontSize: 14 },
+  note: { padding: 20, gap: 2 },
+  noteTitle: { ...type.cardTitle },
   noteText: { ...type.cardDesc },
 });

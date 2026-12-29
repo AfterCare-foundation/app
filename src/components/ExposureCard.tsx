@@ -5,15 +5,15 @@
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { AlertRecord } from "../storage/secureStore";
-import { colors, fonts, radius, type } from "../theme";
+import { colors, fonts, type } from "../theme";
 import { pepLine } from "../advice";
 import { isCovered } from "../testRules";
 import { dayMonth, rich, t } from "../i18n";
 import { findSti, stiLabel } from "../sti";
 import { openWeb } from "../openWeb";
 import { GhostButton, GradientButton } from "./Buttons";
-import { BellIcon } from "./Icons";
 import { Panel } from "./Panel";
+import { useShortScreen } from "../useShortScreen";
 
 /** Name for lists and chips: "Gonorrhoea", "HIV". Unknown or generic reads "Unspecified STI". */
 export function stiTitle(sti: string): string {
@@ -97,13 +97,13 @@ export function ExposureCard({ alert, onDone, contactAt = null, onTested }: Expo
   const okay = alert.noAction || isCovered(tested);
   // Worked out when the alert is shown, so the deadline reflects the time that has passed.
   const pep = alert.sti && !okay ? pepLine(alert.sti, contactAt) : null;
+  // The line breaks in these texts were made for a centred card; here the words run on.
+  const headline = (okay ? t("No action needed") : alert.retestOf ? t("Time to get\ntested again") : t("You may have been\nexposed to an STI")).replace("\n", " ");
+  const short = useShortScreen();
   return (
-    <Panel tint="blue" style={styles.card}>
-      <View style={okay ? styles.badgeOk : styles.badge}>
-        <BellIcon size={18} color={okay ? colors.teal : colors.violetLight} />
-      </View>
-      <Text style={styles.headline}>
-        {okay ? t("No action needed") : alert.retestOf ? t("Time to get\ntested again") : t("You may have been\nexposed to an STI")}
+    <View style={styles.card}>
+      <Text style={[styles.headline, short && styles.headlineShort]} accessibilityRole="header">
+        {headline}
       </Text>
       <Text style={styles.body}>
         {alert.sti ? (
@@ -123,7 +123,7 @@ export function ExposureCard({ alert, onDone, contactAt = null, onTested }: Expo
       {pep ? <Text style={styles.prevention}>{pep}</Text> : null}
       {!okay && !alert.retestOf ? (
         <Text style={styles.calm}>
-          {t("Exposure does not mean infection.")}
+          <Text style={styles.calmLead}>{t("Exposure does not mean infection.")}</Text>
           {alert.sti === "hiv" ? "\n" + t("Most exposures do not lead to HIV, and treatment today works very well.") : ""}
         </Text>
       ) : null}
@@ -137,7 +137,7 @@ export function ExposureCard({ alert, onDone, contactAt = null, onTested }: Expo
       ) : onTested && !alert.noAction ? (
         <GhostButton label={t("I've been tested recently")} onPress={onTested} />
       ) : null}
-    </Panel>
+    </View>
   );
 }
 
@@ -156,7 +156,7 @@ export function TestFinderBlock({
       <Text style={styles.finderText}>
         {t("AfterCare is not a medical service. To find a place to get tested, we recommend using the European Test Finder.")}
       </Text>
-      <GhostButton label={t("Find a test")} onPress={onFindTest} />
+      <GhostButton onPanel label={t("Find a test")} onPress={onFindTest} />
       {onDismiss ? (
         <Pressable
           onPress={onDismiss}
@@ -184,9 +184,9 @@ export function HelplineBlock() {
       <Text style={styles.finderText}>
         {t("The AIDS-Hilfe offers anonymous counselling by phone, and a chat for gay and bisexual men.")}
       </Text>
-      <GhostButton label={t("Germany: 0180 33 19411")} style={styles.wide} onPress={() => call("01803319411")} />
-      <GhostButton label={t("Berlin: 030 19411")} style={styles.wide} onPress={() => call("03019411")} />
-      <GhostButton label={t("Gay Health Chat (online)")} style={styles.wide} onPress={() => void openWeb("https://www.gayhealthchat.de/")} />
+      <GhostButton onPanel label={t("Germany: 0180 33 19411")} style={styles.wide} onPress={() => call("01803319411")} />
+      <GhostButton onPanel label={t("Berlin: 030 19411")} style={styles.wide} onPress={() => call("03019411")} />
+      <GhostButton onPanel label={t("Gay Health Chat (online)")} style={styles.wide} onPress={() => void openWeb("https://www.gayhealthchat.de/")} />
       <Text style={styles.helplineHours}>
         {t("Germany: Mon–Fri 9–21, Sat and Sun 12–14. Berlin: daily 16–22. Chat: daily 17–20.")}
       </Text>
@@ -208,56 +208,16 @@ export function formatDateTime(iso: string): string {
 }
 
 const styles = StyleSheet.create({
-  card: {
-    padding: 22,
-    paddingTop: 20,
-    gap: 16,
-    alignItems: "center",
-  },
-  badge: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "rgba(125, 71, 224, 0.18)",
-    borderWidth: 1,
-    borderColor: "rgba(168, 130, 255, 0.5)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  // Same teal as the "No new alerts" card: all good.
-  badgeOk: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "rgba(45, 212, 191, 0.12)",
-    borderWidth: 1,
-    borderColor: "rgba(45, 212, 191, 0.4)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headline: {
-    ...type.slideTitle,
-    color: colors.text,
-    textAlign: "center",
-  },
-  body: {
-    ...type.slideDesc,
-    color: colors.textSoft,
-    textAlign: "center",
-    paddingHorizontal: 4,
-  },
-  prevention: {
-    ...type.slideDesc,
-    color: colors.text,
-    textAlign: "center",
-    paddingHorizontal: 4,
-  },
-  finder: {
-    padding: 20,
-    gap: 10,
-  },
-  calm: { ...type.slideDesc, color: colors.textSoft, textAlign: "center", paddingHorizontal: 4 },
-  lastTest: { ...type.cardDesc, color: colors.textSoft, textAlign: "center", marginTop: 2 },
+  card: { gap: 12, paddingHorizontal: 6 },
+
+  headline: { ...type.headline, fontSize: 32, lineHeight: 40 },
+  headlineShort: { fontSize: 26, lineHeight: 33 },
+  body: { ...type.slideDesc },
+  prevention: { ...type.slideDesc, color: colors.text },
+  finder: { padding: 20, gap: 8 },
+  calm: { ...type.slideDesc },
+  lastTest: { ...type.cardDesc, color: colors.textSoft, textAlign: "center" },
+  calmLead: { fontFamily: fonts.semibold, color: colors.text },
   stiName: {
     textDecorationLine: "underline",
   },
@@ -280,8 +240,5 @@ const styles = StyleSheet.create({
   },
   // Equal choices, so equally wide.
   wide: { alignSelf: "stretch" },
-  button: {
-    alignSelf: "stretch",
-    marginTop: 2,
-  },
+  button: { alignSelf: "stretch", marginTop: 10, marginHorizontal: -6 },
 });

@@ -1,15 +1,16 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { t } from "../i18n";
-import { ActionTile, GradientButton } from "../components/Buttons";
+import { ActionRow, GhostButton } from "../components/Buttons";
 import { Panel } from "../components/Panel";
-import { Header } from "../components/Chrome";
+import { Header, useTabBarSpace } from "../components/Chrome";
 import { ExposureCard, HelplineBlock, TestFinderBlock } from "../components/ExposureCard";
-import { BellIcon, QrIcon, ScanIcon } from "../components/Icons";
+import { QrIcon, ScanIcon } from "../components/Icons";
 import type { AlertRecord, CardRecord } from "../storage/secureStore";
 import { UNSPECIFIED_STI } from "../sti";
 import { isCovered } from "../testRules";
-import { colors, fonts, gradients, type } from "../theme";
+import { colors, fonts, type } from "../theme";
+import { useShortScreen } from "../useShortScreen";
 
 interface HomeScreenProps {
   cards: CardRecord[];
@@ -41,17 +42,19 @@ export function HomeScreen({
   onDismiss,
   onTested,
 }: HomeScreenProps) {
+  const space = useTabBarSpace();
+  const short = useShortScreen();
   const fresh = alerts.filter((a) => a.acknowledgedAt === null);
   const current = fresh[0] ?? null;
   const contactAt = current ? (cards.find((c) => c.etHash === current.etHash)?.scannedAt ?? null) : null;
+  // Nothing below the message: it sits in the middle, in the light.
+  const alone = current !== null && (Boolean(current.noAction) || isCovered(current.testCheck));
   // An unknown infection type names no infection, so there is nothing to record a test against.
   const canRecordTest = current !== null && current.sti !== null && current.sti !== UNSPECIFIED_STI && !current.testCheck && !current.retestOf;
 
   return (
     <ScrollView
-      contentContainerStyle={
-        current ? [styles.content, styles.contentFill] : styles.content
-      }
+      contentContainerStyle={[styles.content, { paddingBottom: space }]}
       keyboardShouldPersistTaps="handled"
     >
       <Header />
@@ -71,7 +74,7 @@ export function HomeScreen({
       ) : null}
 
       {current ? (
-        <View style={styles.alertArea}>
+        <View style={[styles.alertArea, alone && styles.alertAlone]}>
           <ExposureCard
             alert={current}
             onDone={() => onDismiss(current)}
@@ -89,50 +92,43 @@ export function HomeScreen({
           ) : null}
         </View>
       ) : (
-        <Panel tint="teal" style={styles.quiet}>
-          <View style={styles.quietIcon}>
-            <BellIcon size={18} color={colors.teal} />
-          </View>
-          <Text style={styles.quietTitle}>{t("No new alerts")}</Text>
+        <View style={[styles.quiet, short && styles.quietShort]}>
+          <Text style={[styles.quietTitle, short && styles.quietTitleShort]} accessibilityRole="header">
+            {t("No new alerts")}
+          </Text>
           <Text style={styles.quietBody}>
             {cards.length === 0
               ? t("Add the code from the card you took home to stay in the loop.")
               : t("You will see it here if someone you connected with reports an STI.")}
           </Text>
-        </Panel>
+        </View>
       )}
 
       {/* With an alert on screen nothing else is offered; the actions come back once it is dismissed. */}
       {current ? null : (
         <>
           {/* Used most: scanning someone's code, then making one. The first says that the camera opens, because it starts at once. */}
-          <View style={styles.tiles}>
-            <ActionTile
-              highlighted
-              title={t("Scan a code")}
-              subtitle={t("Opens the camera")}
-              onPress={onScan}
-              icon={<ScanIcon size={20} color="#fff" />}
-            />
-            <ActionTile
-              title={t("Show a code")}
-              subtitle={t("No card needed")}
-              onPress={onGenerate}
-              icon={<QrIcon size={20} color={colors.teal} />}
-            />
-          </View>
+          <ActionRow
+            highlighted
+            title={t("Scan a code")}
+            subtitle={t("Opens the camera")}
+            onPress={onScan}
+            icon={<ScanIcon size={26} color="#fff" />}
+          />
+          <ActionRow
+            title={t("Show a code")}
+            subtitle={t("No card needed")}
+            onPress={onGenerate}
+            icon={<QrIcon size={26} color="#fff" />}
+          />
 
           {/* Used rarely, so it sits apart from the everyday actions. */}
-          <Panel tint="blue" style={styles.notifyBlock}>
+          <Panel style={short ? { ...styles.notifyBlock, ...styles.notifyBlockShort } : styles.notifyBlock}>
             <Text style={styles.notifyTitle}>{t("Tested positive?")}</Text>
             <Text style={styles.notifyDesc}>
               {t("Let the people you met know. They will not learn who you are.")}
             </Text>
-            <GradientButton
-              label={t("Notify partners")}
-              colors={gradients.primary}
-              onPress={onNotify}
-            />
+            <GhostButton onPanel label={t("Notify partners")} onPress={onNotify} style={styles.wide} />
           </Panel>
         </>
       )}
@@ -142,144 +138,64 @@ export function HomeScreen({
 
 const styles = StyleSheet.create({
   content: {
-    paddingHorizontal: 18,
-    paddingBottom: 28,
-    gap: 16,
-  },
-  // With an alert the card sits in the middle of the space under the logo.
-  contentFill: {
+    // Fills the screen, so the message sits just above the buttons, in the light.
     flexGrow: 1,
+    paddingHorizontal: 16,
+    gap: 10,
   },
   alertArea: {
-    flex: 1,
-    justifyContent: "center",
-    gap: 28,
-    paddingBottom: 48,
+    flexGrow: 1,
+    justifyContent: "flex-end",
+    gap: 14,
   },
+  alertAlone: { justifyContent: "center" },
   message: {
-    backgroundColor: "rgba(45, 212, 191, 0.1)",
-    borderWidth: 1,
-    borderColor: "rgba(45, 212, 191, 0.25)",
-    borderRadius: 14,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
+    backgroundColor: "rgba(45, 212, 191, 0.16)",
+    borderRadius: 16,
+    paddingVertical: 11,
+    paddingHorizontal: 16,
   },
   messageText: {
     color: colors.text,
     fontFamily: fonts.regular,
     fontSize: 13.5,
-    textAlign: "center",
+    lineHeight: 20,
   },
   warning: {
     backgroundColor: colors.dangerTint,
     borderWidth: 1,
     borderColor: colors.dangerBorder,
-    borderRadius: 14,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
+    borderRadius: 16,
+    paddingVertical: 11,
+    paddingHorizontal: 16,
   },
   warningText: {
     color: colors.text,
     fontFamily: fonts.regular,
     fontSize: 13.5,
-    textAlign: "center",
+    lineHeight: 20,
   },
   moreAlerts: {
     color: colors.textMuted,
     fontFamily: fonts.regular,
-    fontSize: 12.5,
+    fontSize: 13,
     textAlign: "center",
   },
   quiet: {
-    padding: 20,
-    alignItems: "center",
+    flexGrow: 1,
+    justifyContent: "flex-end",
     gap: 8,
+    paddingTop: 16,
+    paddingHorizontal: 6,
+    paddingBottom: 16,
   },
-  quietIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "rgba(45, 212, 191, 0.12)",
-    borderWidth: 1,
-    borderColor: "rgba(45, 212, 191, 0.4)",
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 2,
-  },
-  quietTitle: {
-    ...type.slideTitle,
-    color: colors.text,
-  },
-  quietBody: {
-    ...type.slideDesc,
-    color: colors.textSoft,
-    textAlign: "center",
-  },
-  tiles: {
-    flexDirection: "row",
-    gap: 12,
-  },
-  sectionHead: {
-    flexDirection: "row",
-    alignItems: "baseline",
-    justifyContent: "space-between",
-    paddingHorizontal: 2,
-  },
-  sectionTitle: {
-    ...type.sectionTitle,
-  },
-  sectionCount: {
-    color: colors.textMuted,
-    fontFamily: fonts.regular,
-    fontSize: 13,
-  },
-  notifyBlock: {
-    padding: 16,
-    gap: 6,
-  },
-  notifyTitle: {
-    ...type.cardTitle,
-  },
-  notifyDesc: {
-    ...type.cardDesc,
-    marginBottom: 8,
-  },
-  list: {
-    gap: 8,
-  },
-  empty: {
-    color: colors.textMuted,
-    fontFamily: fonts.regular,
-    fontSize: 13.5,
-    paddingHorizontal: 2,
-  },
-  seenRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 12,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-  },
-  seenText: {
-    ...type.cardDesc,
-    color: colors.textSoft,
-  },
-  seenTime: {
-    color: colors.textMuted,
-    fontFamily: fonts.regular,
-    fontSize: 12.5,
-  },
-  footer: {
-    paddingTop: 6,
-    gap: 2,
-  },
-  footerLine: {
-    color: "rgba(156, 163, 175, 0.6)",
-    fontFamily: fonts.regular,
-    fontSize: 11,
-    textAlign: "center",
-  },
+  quietTitle: { ...type.headline },
+  quietTitleShort: { fontSize: 26, lineHeight: 33 },
+  quietShort: { gap: 4, paddingTop: 8, paddingBottom: 8 },
+  quietBody: { ...type.slideDesc },
+  notifyBlock: { padding: 20, gap: 2 },
+  notifyBlockShort: { paddingVertical: 14 },
+  notifyTitle: { ...type.cardTitle },
+  notifyDesc: { ...type.cardDesc, marginBottom: 12 },
+  wide: { alignSelf: "stretch" },
 });
