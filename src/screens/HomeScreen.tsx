@@ -46,7 +46,8 @@ export function HomeScreen({
   const short = useShortScreen();
   const fresh = alerts.filter((a) => a.acknowledgedAt === null);
   const current = fresh[0] ?? null;
-  const contactAt = current ? (cards.find((c) => c.etHash === current.etHash)?.scannedAt ?? null) : null;
+  const scannedAt = current ? (cards.find((c) => c.etHash === current.etHash)?.scannedAt ?? null) : null;
+  const contactAt = current?.contactBy !== undefined ? current.contactBy : scannedAt;
   // Nothing below the message: it sits in the middle, in the light.
   const alone = current !== null && (Boolean(current.noAction) || isCovered(current.testCheck));
   // An unknown infection type names no infection, so there is nothing to record a test against.

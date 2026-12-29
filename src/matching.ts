@@ -18,6 +18,7 @@ import {
   v3ConfirmMessages,
   v3Inbox,
   v3JoinCard,
+  v3LeaveAlert,
   v3Notify,
   v3PickupCard,
   v3RegisterDevice,
@@ -27,8 +28,9 @@ import {
   type V3JoinResponse,
   type V3Message,
 } from "./api/client";
-import { etHash, parseConnectInput, type Platform } from "./crypto/contract";
-import { randomCredential, randomUuid } from "./crypto/random";
+import { etHash, parseConnectInput, type AlertPayload, type Platform } from "./crypto/contract";
+import { endOfDay, preventionPossible } from "./advice";
+import { randomCredential, randomDelayMs, randomUuid } from "./crypto/random";
 import { DAY_MS, SenderLimitError, checkSend, daysUntilMonthSlot } from "./senderLimit";
 import { decryptMessage, encryptMessage, makeBox, matchKey, msgKey, openBox, pickupSecret, routeId } from "./crypto/v3";
 import {
@@ -45,7 +47,9 @@ import {
   deleteCard,
   deletePendingGroup,
   getCard,
+  listAlerts,
   listCards,
+  listHeldAlerts,
   listPendingGroups,
   listPendingSends,
   loadMatchDevice,
@@ -54,14 +58,17 @@ import {
   loadSenderLog,
   loadUsageFlags,
   recordSentCampaign,
+  removeHeldAlert,
   removePendingSend,
   replaceMatchDevice,
+  saveHeldAlert,
   saveMatchCard,
   saveMatchDevice,
   savePendingGroup,
   savePendingSend,
   saveUsageFlags,
   updateCard,
+  type AlertRecord,
   type CardRecord,
   type MatchDevice,
   type PendingGroup,
@@ -253,7 +260,7 @@ export function scanCard(
     };
     // The card and its inbox are stored before the server hears of them, so a crash cannot leave
     // an inbox on the server that the phone does not know about.
-    const card = existing ?? (await saveMatchCard(token, inbox));
+    const card = existing ?? (await saveMatchCard(token, inbox, now));
     let accepted = false;
     let unanswered = false;
     try {
@@ -266,7 +273,8 @@ export function scanCard(
         throw error;
       }
       accepted = true;
-      const joined = await finishJoin(card, answer, proof);
+      const joined = await finishJoin(card, answer, proof, now);
+      await showHeldNow(now).catch(() => undefined); // an urgent one shows at once; a failure is made up at the next check
       // A card kept from a lost answer is new to the user; its stored date stays the first scan.
       return existing?.joinPending ? { ...joined, scannedAt: new Date(now).toISOString() } : joined;
     } catch (error) {
@@ -305,7 +313,10 @@ function joinUnanswered(error: unknown): boolean {
 }
 
 /** Stores the outcome of an accepted join. Throws when the partner's box does not open. */
-async function finishJoin(card: CardRecord, answer: V3JoinResponse, proof: V3CardProof): Promise<CardRecord> {
+async function finishJoin(card: CardRecord, answer: V3JoinResponse, proof: V3CardProof, now: number): Promise<CardRecord> {
+  if (answer.status === "paired") {
+    await holdAlerts(card, answer.alerts, now); // before the confirm, which deletes them on the server
+  }
   if (answer.status === "waiting" || answer.box === null) {
     return (await updateCard(card.etHash, { pairing: "waiting", expiredAt: undefined, joinPending: undefined })) ?? card;
   }
@@ -317,6 +328,62 @@ async function finishJoin(card: CardRecord, answer: V3JoinResponse, proof: V3Car
   }
   await storeAndConfirm(card, partner, proof);
   return (await getCard(card.etHash)) ?? card;
+}
+
+// ---- Alerts that came with a scan ----
+//
+// A sender whose partner has not scanned yet leaves the alert with the card (`leaveAlert` below), and
+// the second scan brings it here. Shown at that very moment, it could point to one card. So
+// this phone holds it back for a random time and then shows it like any other alert, with its own
+// notification (reminders.ts). The founders chose the times.
+
+export const HOLD_MIN_MS = 2 * 60 * 60 * 1000;
+export const HOLD_MAX_MS = DAY_MS;
+
+/**
+ * Prevention only helps for a short time (HIV: PEP, 72 hours; mpox: vaccine, 14 days), so an alert is
+ * not held back while that time runs. It counts from the day the sender saved the card (`by`), which
+ * is the latest the contact can have been; an alert without that day was too late already when sent.
+ */
+const urgent = (payload: AlertPayload, now: number): boolean =>
+  payload.by !== undefined && payload.sti.some((sti) => preventionPossible(sti, endOfDay(payload.by!), now));
+
+/** Stores the alerts of one card, still locked. What the card's key does not open is junk and is left out. */
+async function holdAlerts(card: CardRecord, alerts: readonly string[], now: number): Promise<void> {
+  const known = new Set([...(await listHeldAlerts()), ...(await listAlerts())].map((x) => x.enc));
+  // One time for the whole card, in whole seconds: a notification is not more exact than that.
+  const later = Math.floor((now + HOLD_MIN_MS + randomDelayMs(HOLD_MAX_MS - HOLD_MIN_MS)) / 1000) * 1000;
+  for (const enc of alerts) {
+    if (known.has(enc)) {
+      continue; // the same join was answered twice
+    }
+    let payload: AlertPayload;
+    try {
+      payload = decryptMessage(msgKey(cardToken(card)), enc);
+    } catch {
+      continue;
+    }
+    await saveHeldAlert({ etHash: card.etHash, enc, dueAt: isoOf(urgent(payload, now) ? now : later) });
+  }
+}
+
+/** Turns every held alert that is due into an ordinary unread one, under the same rules as one from the inbox. */
+async function showHeldNow(now: number): Promise<AlertRecord[]> {
+  const shown: AlertRecord[] = [];
+  for (const held of await listHeldAlerts()) {
+    if (new Date(held.dueAt).getTime() > now) {
+      continue;
+    }
+    const card = await getCard(held.etHash);
+    if (card !== null) {
+      const key = msgKey(cardToken(card));
+      const message = { id: held.id, inbox_id: "", enc: held.enc };
+      const { saved } = await saveMessages([message], [{ card, open: (enc) => decryptMessage(key, enc) }], now, held.dueAt, true);
+      shown.push(...saved);
+    }
+    await removeHeldAlert(held.id);
+  }
+  return shown;
 }
 
 /** Removes a card that did not pair, its inbox, and (when the server may hold it) our box. */
@@ -350,11 +417,11 @@ export interface CollectResult {
  *
  * A `joinPending` card is joined again first, with the inbox it already has (see `scanCard`).
  */
-export function collectPartners(): Promise<CollectResult> {
-  return serial(collectNow);
+export function collectPartners(now: number = Date.now()): Promise<CollectResult> {
+  return serial(() => collectNow(now));
 }
 
-async function collectNow(): Promise<CollectResult> {
+async function collectNow(now: number): Promise<CollectResult> {
   let paired = 0;
   let joined = 0;
   const result = (status: CollectStatus): CollectResult => ({ status, paired, ...(joined > 0 ? { joined } : {}) });
@@ -377,7 +444,7 @@ async function collectNow(): Promise<CollectResult> {
           throw error;
         }
         try {
-          if ((await finishJoin(card, answer, proof)).partner) {
+          if ((await finishJoin(card, answer, proof, now)).partner) {
             paired += 1;
           }
         } catch (error) {
@@ -460,10 +527,11 @@ async function pullNow(now: number): Promise<InboxPull> {
   const done = (status: InboxStatus): InboxPull => ({ status, received, stats, ...pull });
   try {
     // The first scanner is not woken when the partner scans; a failure here is not the inbox's.
-    const { joined } = await collectNow();
+    const { joined } = await collectNow(now);
     if (joined !== undefined) {
       pull.joined = joined;
     }
+    received.push(...(await showHeldNow(now)));
     const held: Held[] = [];
     for (const card of await listCards()) {
       const inbox = inboxOf(card);
@@ -620,7 +688,9 @@ export interface NotifyOutcome {
   sent: number;
   /** Alerts with an address that could not be sent yet (busy server, no connection). Retried. */
   pending: number;
-  /** Alerts saved for contacts who have not scanned their card yet. Sent once they have. */
+  /** Alerts left with the card of a contact who has not scanned yet. Their scan hands them over. */
+  left: number;
+  /** Alerts for a contact without an address that could not be left either (an older server). Tried again. */
   waiting: number;
   /** Contacts whose connection has expired. */
   expired: number;
@@ -629,6 +699,8 @@ export interface NotifyOutcome {
 export interface RetryResult {
   status: "ok" | "offline" | "unavailable";
   sent: number;
+  /** Alerts left with a card in this call. */
+  left: number;
   /** Every alert still saved: waiting for a scan, or for the server. */
   pending: number;
 }
@@ -658,8 +730,8 @@ async function dropStale(now: number): Promise<void> {
 /**
  * Sends the alerts of one tap of Notify. Throws `SenderLimitError` (before anything is built or
  * sent) when the sender limit is reached. Every contact whose connection has not expired gets an
- * alert saved on the phone first; it goes out now if the partner's address is known, or later,
- * once the partner has scanned the card and the app has collected their address. A lost answer is
+ * alert saved on the phone first. It goes to the partner's inbox if their address is known; if they
+ * have not scanned yet, it is left with the card and their scan hands it over. A lost answer is
  * retried with the same body and campaign id and the server answers 409, which counts as sent. A
  * second tap for the same infection reuses the alerts still saved, so nobody is alerted twice.
  */
@@ -690,7 +762,7 @@ async function sendAlertsNow(
     }
   }
   if (reachable.length === 0) {
-    return { sent: 0, pending: 0, waiting: 0, expired };
+    return { sent: 0, left: 0, pending: 0, waiting: 0, expired };
   }
 
   let group = (await listPendingGroups()).find((g) => g.sti === sti) ?? null;
@@ -712,30 +784,34 @@ async function sendAlertsNow(
     if (have.has(card.etHash)) {
       continue;
     }
+    // Only a partner who may scan much later needs the day, and only while prevention is possible.
+    const saved = utcDay(new Date(card.scannedAt).getTime());
+    const by = card.pairing === "waiting" && preventionPossible(sti, endOfDay(saved), now) ? saved : undefined;
     await savePendingSend({
       id: randomUuid(),
       groupId: group.id,
       etHash: card.etHash,
       createdAt: isoOf(now),
-      payload: encryptMessage(msgKey(cardToken(card)), [sti], sentOn),
+      payload: encryptMessage(msgKey(cardToken(card)), [sti], sentOn, by),
     });
   }
   const items = (await listPendingSends()).filter((x) => x.groupId === group.id);
   const result = await deliver(group, items, hooks, now);
-  return { sent: result.sent, pending: result.pending, waiting: result.waiting, expired };
+  return { sent: result.sent, left: result.left, pending: result.pending, waiting: result.waiting, expired };
 }
 
 /**
  * Sends the saved alerts that can go out now: those that failed earlier, with the bodies and
- * campaign ids they were saved with, and those whose partner has scanned since. Call when the app
+ * campaign ids they were saved with, and those whose partner has not scanned or has scanned since. Call when the app
  * opens, comes to the front, after each inbox check (which collects new partners), and every few
- * minutes while it is open. Sends no request for an alert still waiting for a scan. A campaign
+ * minutes while it is open. A campaign
  * that was never counted is held back while the sender limit is reached.
  */
 export function retryPendingSends(hooks: NotifyHooks, now: number = Date.now()): Promise<RetryResult> {
   return serial(async () => {
     await dropStale(now);
     let sent = 0;
+    let left = 0;
     let status: RetryResult["status"] = "ok";
     for (const group of await listPendingGroups()) {
       const items = (await listPendingSends()).filter((x) => x.groupId === group.id);
@@ -748,28 +824,33 @@ export function retryPendingSends(hooks: NotifyHooks, now: number = Date.now()):
       }
       const result = await deliver(group, items, hooks, now);
       sent += result.sent;
+      left += result.left;
       if (result.status !== "ok") {
         status = result.status;
         break;
       }
     }
-    return { status, sent, pending: (await listPendingSends()).length };
+    return { status, sent, left, pending: (await listPendingSends()).length };
   });
 }
 
 /**
- * Sends the group's alerts that have an address, one by one. An alert whose partner has just
- * finished pairing gets the address saved first, so every later try replays the same body. Stops
- * at the first answer that says "try later". Alerts still waiting for a scan send nothing.
+ * Sends the group's alerts one by one: to the partner's inbox, or, while the partner has not
+ * scanned, to the card itself. An alert whose partner has just finished pairing gets the address
+ * saved first, so every later try replays the same body. Stops at the first answer that says "try
+ * later". The payload never changes, so an alert that arrives both ways is shown once.
  */
 async function deliver(
   group: PendingGroup,
   items: readonly PendingSend[],
   hooks: NotifyHooks,
   now: number,
-): Promise<{ sent: number; pending: number; waiting: number; status: RetryResult["status"] }> {
+  /** Second round for alerts whose partner turned out to have scanned. */
+  again = false,
+): Promise<{ sent: number; left: number; pending: number; waiting: number; status: RetryResult["status"] }> {
   // Addresses first: an alert whose partner has finished pairing gets it saved, sent now or not.
   const ready: PendingSend[] = [];
+  const unscanned: { item: PendingSend; card: CardRecord }[] = [];
   for (const saved of items) {
     if (saved.deviceId !== undefined && saved.inboxId !== undefined) {
       ready.push(saved);
@@ -782,9 +863,12 @@ async function deliver(
       const item = { ...saved, deviceId: card.partner.deviceIdHex, inboxId: card.partner.inboxIdHex };
       await savePendingSend(item);
       ready.push(item);
-    } // else the partner has not scanned yet
+    } else if (card.pairing === "waiting" && !card.joinPending) {
+      unscanned.push({ item: saved, card });
+    }
   }
   let sent = 0;
+  let leftWithCard = 0;
   let status: RetryResult["status"] = "ok";
   for (const saved of ready) {
     let item = saved;
@@ -811,12 +895,42 @@ async function deliver(
     await markDelivered(group, item, hooks, now);
     sent += 1;
   }
-  const left = (await listPendingSends()).filter((x) => x.groupId === group.id);
-  if (left.length === 0) {
+  const scanned: PendingSend[] = [];
+  for (const { item, card } of status === "ok" ? unscanned : []) {
+    try {
+      if ((await v3LeaveAlert(await proofFor(cardToken(card)), item.payload)) === "scanned") {
+        scanned.push(item);
+        continue;
+      }
+    } catch (error) {
+      const code = error instanceof V3Error ? error.code : "storage";
+      devLog(`[notify] not left with the card: ${code}`);
+      if (code === "network" || code === "busy") {
+        status = code === "network" ? "offline" : "unavailable";
+        break;
+      }
+      if (code === "invalid" || code === "too_large") {
+        await removePendingSend(item.id); // the same body can never succeed
+      }
+      continue; // an expired card is found by collecting; anything else is tried again later
+    }
+    await markDelivered(group, item, hooks, now);
+    leftWithCard += 1;
+  }
+  if (scanned.length > 0 && !again && status === "ok") {
+    // The partner scanned since the last check: collect their address and send straight away.
+    await collectNow(now);
+    const more = await deliver(group, scanned, hooks, now, true);
+    sent += more.sent;
+    status = more.status;
+  }
+  const rest = (await listPendingSends()).filter((x) => x.groupId === group.id);
+  if (rest.length === 0) {
     await deletePendingGroup(group.id);
   }
-  const waiting = left.filter((x) => x.deviceId === undefined).length;
-  return { sent, pending: left.length - waiting, waiting, status };
+  // Not delivered because the server could not be reached now: "saved", whichever way it was to go.
+  const waiting = status === "ok" ? rest.filter((x) => x.deviceId === undefined).length : 0;
+  return { sent, left: leftWithCard, pending: rest.length - waiting, waiting, status };
 }
 
 /** Local bookkeeping after the server accepted one alert. Server first, then the phone. */

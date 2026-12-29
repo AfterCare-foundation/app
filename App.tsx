@@ -65,7 +65,7 @@ import {
   type TestRecord,
 } from "./src/storage/secureStore";
 import { codeInLink } from "./src/scanRules";
-import { isCovered, type TestResult } from "./src/testRules";
+import { needsNoRetest, type TestResult } from "./src/testRules";
 import { openGroups, untested, type TodoGroup } from "./src/todo";
 import { colors, fonts } from "./src/theme";
 
@@ -103,11 +103,11 @@ async function openAlert(alert: AlertRecord): Promise<void> {
   if (!opened || opened.retestOf || opened.noAction) {
     return; // a retest alert has no retest of its own; one that needs no action has none either
   }
-  if (isCovered(opened.testCheck)) {
-    return; // a test taken after the contact already covers it
-  }
   const cards = await listCards();
   const scannedAt = cards.find((c) => c.etHash === opened.etHash)?.scannedAt ?? null;
+  if (opened.sti && needsNoRetest(opened.sti, opened.testCheck, scannedAt)) {
+    return; // as in raiseDueRetests: any other test may have been too early, so the reminder stays
+  }
   await scheduleRetestReminders(opened, scannedAt);
 }
 
@@ -379,7 +379,7 @@ export default function App() {
     };
   }, [ready, reload, say]);
 
-  // Alerts saved but not yet sent (busy server, no connection, partner not scanned yet): tried
+  // Alerts saved but not yet sent (busy server, no connection): tried
   // again at launch, when the app comes to the front, after each inbox check and every few minutes
   // while it is open. Agreed with the founders.
   useEffect(() => {
@@ -395,10 +395,10 @@ export default function App() {
       inFlight = true;
       try {
         const result = await retryPendingNotifications();
-        if (active && result.sent > 0) {
+        if (active && result.sent + result.left > 0) {
           await reload();
           if (result.pending === 0) {
-            say(t("Your partners have been notified. Thanks for taking care of them."), 9000);
+            say(result.left > 0 ? onItsWayText() : t("Your partners have been notified. Thanks for taking care of them."), 9000);
           }
         }
       } finally {
@@ -441,15 +441,15 @@ export default function App() {
       if (__DEV__) {
         // Development log only. Counts are never shown in the UI.
         console.log(
-          `[notify] sent ${outcome.sent}, pending ${outcome.pending}, waiting ${outcome.waiting}, expired ${outcome.expired}`,
+          `[notify] sent ${outcome.sent}, left with the card ${outcome.left}, pending ${outcome.pending}, waiting ${outcome.waiting}, expired ${outcome.expired}`,
         );
       }
-      // Someone still to scan: "on its way" is true whether some, all or none were sent now.
+      // Someone still to scan: their alert waits with the card. One that could not go out at all comes first.
       say(
-        outcome.waiting > 0
-          ? onItsWayText()
-          : outcome.pending > 0
-            ? sendPendingText()
+        outcome.pending > 0
+          ? sendPendingText()
+          : outcome.left + outcome.waiting > 0
+            ? onItsWayText()
             : outcome.sent === 0
               ? t("Your contacts could not be reached. Their connections may have expired.")
               : t("Your partners have been notified. Thanks for taking care of them."),
@@ -501,7 +501,7 @@ export default function App() {
         const from = notBefore || alerts.reduce((a, x) => (x.receivedAt > a ? x.receivedAt : a), "");
         Alert.alert(
           t("That date is too early"),
-          t("A test counts for this alert only if it was taken on or after {date}. It stays on your list.", { date: formatDate(from) }),
+          t("A test counts for this alert only if it was taken on or after {date}. An earlier one may have been too soon after the contact to show an infection. The alert stays on your list.", { date: formatDate(from) }),
         );
       }
       // A positive result is the moment to warn the people met since the last test.

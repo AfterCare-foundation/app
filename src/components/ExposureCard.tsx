@@ -6,8 +6,8 @@ import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { AlertRecord } from "../storage/secureStore";
 import { colors, fonts, type } from "../theme";
-import { pepLine } from "../advice";
-import { isCovered } from "../testRules";
+import { adviceFor, pepLine } from "../advice";
+import { coveredReason, isCovered, type TestCheck } from "../testRules";
 import { dayMonth, rich, t } from "../i18n";
 import { findSti, stiLabel } from "../sti";
 import { openWeb } from "../openWeb";
@@ -56,25 +56,37 @@ export function formatDate(iso: string): string {
   return dayMonth(new Date(iso), true);
 }
 
-/** For a contact a test the user took later already covers. */
-function TestedText({ sti }: { sti: string }) {
+/** Why a test the user took covers this alert (see `coveredReason`). The contact day is never said. */
+function TestedText({ sti, alert, check }: { sti: string; alert: AlertRecord; check: TestCheck }) {
   const named = findSti(sti) ? stiLabel(sti) : null;
+  const reason = coveredReason(check, alert.receivedAt);
+  const reminds = !alert.retestOf && (adviceFor(sti)?.retestDays?.length ?? 0) > 0;
   return (
     <>
-      {rich("Someone you connected with has reported {sti}. You have already been tested, so {action}.", {
-        sti: <Sti named={named} />,
-        action: <Text style={styles.stiName}>{t("no further action is needed from you")}</Text>,
-      })}
+      {rich(
+        reason === "positive"
+          ? "Someone you connected with has reported {sti}. You tested positive for it on {date}, after this contact, so {action}."
+          : reason === "reliable"
+            ? "Someone you connected with has reported {sti}. You tested negative for it on {date}. That was long enough after the contact for a reliable result, so {action}."
+            : reminds
+              ? "Someone you connected with has reported {sti}. You tested negative for it on {date}. If the contact was very recent, a test can miss an infection. The app will remind you if you need a second one."
+              : "Someone you connected with has reported {sti}. You tested negative for it on {date}. If the contact was very recent, a test can miss an infection. Ask the clinic if you need a second one.",
+        {
+          sti: <Sti named={named} />,
+          date: formatDate(check.testedAt),
+          action: <Text style={styles.stiName}>{t("no further action is needed from you")}</Text>,
+        },
+      )}
     </>
   );
 }
 
-/** For an alert about a contact made before the user's own positive result. */
+/** For an alert about a contact made before the user reported the same infection themselves. */
 function NoActionText({ sti }: { sti: string }) {
   const named = findSti(sti) ? stiLabel(sti) : null;
   return (
     <>
-      {rich("Someone you connected with has reported {sti}. The contact appears to be from before your positive test, so {action}.", {
+      {rich("Someone you connected with has reported {sti}. The contact was before you reported it yourself, so this alert tells you nothing new and {action}.", {
         sti: <Sti named={named} />,
         action: <Text style={styles.stiName}>{t("no further action is needed from you")}</Text>,
       })}
@@ -86,7 +98,7 @@ interface ExposureCardProps {
   alert: AlertRecord;
   /** "OK": mark the alert as seen. */
   onDone: () => void;
-  /** When this phone saved the card the alert came through, or null when unknown. */
+  /** The latest the contact can have been, for the prevention line only; null when unknown or too long ago. */
   contactAt?: string | null;
   /** "I've been tested recently": opens the test date form, once per alert. Omitted where it makes no sense. */
   onTested?: () => void;
@@ -95,10 +107,11 @@ interface ExposureCardProps {
 export function ExposureCard({ alert, onDone, contactAt = null, onTested }: ExposureCardProps) {
   const tested = alert.testCheck;
   const okay = alert.noAction || isCovered(tested);
+  const recent = !alert.noAction && tested !== undefined && isCovered(tested) && coveredReason(tested, alert.receivedAt) === "recent";
   // Worked out when the alert is shown, so the deadline reflects the time that has passed.
   const pep = alert.sti && !okay ? pepLine(alert.sti, contactAt) : null;
   // The line breaks in these texts were made for a centred card; here the words run on.
-  const headline = (okay ? t("No action needed") : alert.retestOf ? t("Time to get\ntested again") : t("You may have been\nexposed to an STI")).replace("\n", " ");
+  const headline = (recent ? t("Nothing more to do for now") : okay ? t("No action needed") : alert.retestOf ? t("Time to get\ntested again") : t("You may have been\nexposed to an STI")).replace("\n", " ");
   const short = useShortScreen();
   return (
     <View style={styles.card}>
@@ -109,8 +122,8 @@ export function ExposureCard({ alert, onDone, contactAt = null, onTested }: Expo
         {alert.sti ? (
           alert.noAction ? (
             <NoActionText sti={alert.sti} />
-          ) : isCovered(tested) ? (
-            <TestedText sti={alert.sti} />
+          ) : tested && isCovered(tested) ? (
+            <TestedText sti={alert.sti} alert={alert} check={tested} />
           ) : alert.retestOf ? (
             <RetestText sti={alert.sti} />
           ) : (
@@ -128,13 +141,11 @@ export function ExposureCard({ alert, onDone, contactAt = null, onTested }: Expo
         </Text>
       ) : null}
       <GradientButton label="OK" onPress={onDone} style={styles.button} />
-      {tested && !alert.noAction ? (
+      {tested && !okay ? (
         <Text style={styles.lastTest}>
-          {okay
-            ? t("Last test: {date}", { date: formatDate(tested.testedAt) })
-            : t("Your test on {date} does not clear this alert. Get tested when you can.", { date: formatDate(tested.testedAt) })}
+          {t("Your test on {date} does not clear this alert. It was before the contact, or too soon after it to be reliable. Get tested when you can.", { date: formatDate(tested.testedAt) })}
         </Text>
-      ) : onTested && !alert.noAction ? (
+      ) : onTested && !tested && !alert.noAction ? (
         <GhostButton label={t("I've been tested recently")} onPress={onTested} style={styles.second} />
       ) : null}
     </View>

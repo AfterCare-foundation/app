@@ -73,10 +73,19 @@ export const de: Record<string, string> = {
   "You may have been\nexposed to an STI": "Du hattest Kontakt mit\njemandem mit einer STI",
   "Someone you connected with has reported {sti}. Get tested when you can.":
     "Jemand, mit dem du Kontakt hattest, hat {sti} gemeldet. Lass dich testen, wenn du kannst.",
-  "Someone you connected with has reported {sti}. You have already been tested, so {action}.":
-    "Jemand, mit dem du Kontakt hattest, hat {sti} gemeldet. Du hast dich schon testen lassen, daher {action}.",
-  "Someone you connected with has reported {sti}. The contact appears to be from before your positive test, so {action}.":
-    "Jemand, mit dem du Kontakt hattest, hat {sti} gemeldet. Der Kontakt scheint vor deinem positiven Test gewesen zu sein, daher {action}.",
+  "Nothing more to do for now": "Vorerst nichts weiter zu tun",
+  "Someone you connected with has reported {sti}. You tested negative for it on {date}. That was long enough after the contact for a reliable result, so {action}.":
+    "Jemand, mit dem du Kontakt hattest, hat {sti} gemeldet. Du wurdest am {date} negativ darauf getestet. Das war lange genug nach dem Kontakt für ein verlässliches Ergebnis, daher {action}.",
+  "Someone you connected with has reported {sti}. You tested negative for it on {date}. If the contact was very recent, a test can miss an infection. The app will remind you if you need a second one.":
+    "Jemand, mit dem du Kontakt hattest, hat {sti} gemeldet. Du wurdest am {date} negativ darauf getestet. Wenn der Kontakt erst kurz her ist, kann ein Test eine Infektion übersehen. Die App erinnert dich, falls du einen zweiten brauchst.",
+  "Someone you connected with has reported {sti}. You tested negative for it on {date}. If the contact was very recent, a test can miss an infection. Ask the clinic if you need a second one.":
+    "Jemand, mit dem du Kontakt hattest, hat {sti} gemeldet. Du wurdest am {date} negativ darauf getestet. Wenn der Kontakt erst kurz her ist, kann ein Test eine Infektion übersehen. Frag in der Praxis, ob du einen zweiten brauchst.",
+  "Your last test was before the contact, or too soon after it to be reliable.":
+    "Dein letzter Test war vor dem Kontakt oder zu kurz danach, um verlässlich zu sein.",
+  "Someone you connected with has reported {sti}. You tested positive for it on {date}, after this contact, so {action}.":
+    "Jemand, mit dem du Kontakt hattest, hat {sti} gemeldet. Du wurdest am {date} positiv darauf getestet, nach diesem Kontakt, daher {action}.",
+  "Someone you connected with has reported {sti}. The contact was before you reported it yourself, so this alert tells you nothing new and {action}.":
+    "Jemand, mit dem du Kontakt hattest, hat {sti} gemeldet. Der Kontakt war, bevor du es selbst gemeldet hast. Diese Meldung ist für dich also nichts Neues, und es {action}.",
   "no further action is needed from you": "ist von dir nichts weiter zu tun",
   "This follows the alert about {sti}. One test soon after contact can miss an infection, so get tested again when you can, even if you already have.":
     "Das ist die Folgemeldung zu {sti}. Ein Test kurz nach dem Kontakt kann eine Infektion übersehen, lass dich deshalb noch einmal testen, wenn du kannst, auch wenn du es schon getan hast.",
@@ -84,8 +93,8 @@ export const de: Record<string, string> = {
   "Most exposures do not lead to HIV, and treatment today works very well.":
     "Die meisten Kontakte führen nicht zu HIV, und die Behandlung wirkt heute sehr gut.",
   "Last test: {date}": "Letzter Test: {date}",
-  "Your test on {date} does not clear this alert. Get tested when you can.":
-    "Dein Test vom {date} erledigt diese Meldung nicht. Lass dich testen, wenn du kannst.",
+  "Your test on {date} does not clear this alert. It was before the contact, or too soon after it to be reliable. Get tested when you can.":
+    "Dein Test vom {date} erledigt diese Meldung nicht. Er war vor dem Kontakt oder zu kurz danach, um verlässlich zu sein. Lass dich testen, wenn du kannst.",
   "I've been tested recently": "Ich wurde kürzlich getestet",
   "You have a new message. Open the app to read it.": "Du hast eine neue Nachricht. Öffne die App, um sie zu lesen.",
   "Need a test?": "Du brauchst einen Test?",
@@ -102,10 +111,10 @@ export const de: Record<string, string> = {
   "Berlin: 030 19411": "Berlin: 030 19411",
 
   // Advice (REVIEW)
-  "It may not be too late for a preventive vaccination. Contact a clinic or your doctor today.":
-    "Eine vorbeugende Impfung ist vielleicht noch möglich. Wende dich noch heute an eine Klinik oder deine Ärztin bzw. deinen Arzt.",
-  "It may not be too late for preventive treatment (PEP). Contact a clinic or emergency department today.":
-    "Eine vorbeugende Behandlung (PEP) ist vielleicht noch möglich. Wende dich noch heute an eine Klinik oder eine Notaufnahme.",
+  "It may not be too late for a preventive vaccination. Go to a clinic or your doctor today and tell them the contact was probably in the last two weeks.":
+    "Für eine vorbeugende Impfung ist es vielleicht noch nicht zu spät. Geh heute in eine Klinik oder Praxis und sag dort, dass der Kontakt wahrscheinlich in den letzten zwei Wochen war.",
+  "It may not be too late for preventive treatment (PEP). Go to a clinic or emergency department today and tell them the contact was probably in the last few days.":
+    "Für eine vorbeugende Behandlung (PEP) ist es vielleicht noch nicht zu spät. Geh heute in eine Praxis oder Notaufnahme und sag dort, dass der Kontakt wahrscheinlich in den letzten Tagen war.",
   "A test now gives a reliable result.": "Ein Test liefert jetzt ein verlässliches Ergebnis.",
   "Get tested now. A reminder will show on the Home screen when it is time to test again.":
     "Lass dich jetzt testen. Auf dem Startbildschirm erscheint eine Erinnerung, wenn es Zeit für einen erneuten Test ist.",
@@ -149,8 +158,8 @@ export const de: Record<string, string> = {
   "Entered by mistake?": "Aus Versehen eingegeben?",
   'Settings has "Delete my test results".': 'In den Einstellungen gibt es „Meine Testergebnisse löschen“.',
   "That date is too early": "Dieses Datum ist zu früh",
-  "A test counts for this alert only if it was taken on or after {date}. It stays on your list.":
-    "Ein Test zählt für diese Meldung nur, wenn er am {date} oder später gemacht wurde. Sie bleibt auf deiner Liste.",
+  "A test counts for this alert only if it was taken on or after {date}. An earlier one may have been too soon after the contact to show an infection. The alert stays on your list.":
+    "Ein Test zählt für diese Meldung nur, wenn er am {date} oder später gemacht wurde. Ein früherer war vielleicht zu kurz nach dem Kontakt, um eine Infektion zu zeigen. Die Meldung bleibt auf deiner Liste.",
   "Test saved.": "Test gespeichert.",
   "Notify your contacts?": "Kontakte benachrichtigen?",
   "You can let the people you connected with know. They will not learn who you are.":
@@ -222,8 +231,8 @@ export const de: Record<string, string> = {
     "Du hast das Limit für Benachrichtigungen erreicht. Versuche es in {days} Tagen noch einmal.",
   "You've reached the limit for notifications. Try again tomorrow.":
     "Du hast das Limit für Benachrichtigungen erreicht. Versuche es morgen noch einmal.",
-  "Your alert is on its way. Anyone who hasn't scanned their card yet will get it as soon as they do.":
-    "Deine Benachrichtigung ist unterwegs. Wer seine Karte noch nicht gescannt hat, bekommt sie, sobald er oder sie es tut.",
+  "Your alert is on its way. Anyone who hasn't scanned their card yet will get it after they do.":
+    "Deine Benachrichtigung ist unterwegs. Wer seine Karte noch nicht gescannt hat, bekommt sie nach dem Scannen.",
 
   // Scan and create
   "Scan a code": "Code scannen",

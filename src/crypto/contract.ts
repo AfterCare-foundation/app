@@ -38,6 +38,11 @@ export interface AlertPayload {
   id: string;
   d: string;
   sti: string[];
+  /**
+   * The UTC day the sender saved the card, so the latest day the contact can have been. Only in an
+   * alert left with a card, for an infection whose prevention deadline (PEP, vaccine) can still be met.
+   */
+  by?: string;
 }
 
 function assertLength(bytes: Uint8Array, expected: number, what: string): void {
@@ -66,17 +71,20 @@ function assertStiList(sti: unknown): asserts sti is string[] {
 }
 
 /**
- * Message plaintext: UTF-8 JSON with no whitespace, `{"v":2,"id":"...","d":"YYYY-MM-DD","sti":[...]}`,
- * followed by 0x00 bytes up to exactly PLAINTEXT_BYTES. Throws rather than truncating.
+ * Message plaintext: UTF-8 JSON with no whitespace, `{"v":2,"id":"...","d":"YYYY-MM-DD","sti":[...]}`
+ * (and `"by":"YYYY-MM-DD"` last, when given), followed by 0x00 bytes up to exactly PLAINTEXT_BYTES. Throws rather than truncating.
  */
-export function alertPlaintext(messageId: Uint8Array, date: string, sti: readonly string[]): Uint8Array {
+export function alertPlaintext(messageId: Uint8Array, date: string, sti: readonly string[], by?: string): Uint8Array {
   assertLength(messageId, MESSAGE_ID_BYTES, "message id");
   assertDate(date);
+  if (by !== undefined) {
+    assertDate(by);
+  }
   assertStiList(sti);
   if (new Set(sti).size !== sti.length) {
     throw new Error("sti must not contain duplicates");
   }
-  return padPlaintext(JSON.stringify({ v: 2, id: bytesToBase64Url(messageId), d: date, sti }), "alert");
+  return padPlaintext(JSON.stringify({ v: 2, id: bytesToBase64Url(messageId), d: date, sti, ...(by === undefined ? {} : { by }) }), "alert");
 }
 
 /** UTF-8 encodes `json` and zero-pads to PLAINTEXT_BYTES. Throws rather than truncating. */
@@ -108,8 +116,9 @@ export function encryptAlertWithKey(
   date: string,
   messageId: Uint8Array,
   nonce: Uint8Array,
+  by?: string,
 ): string {
-  return sealPaddedWithKey(key, alertPlaintext(messageId, date, sti), nonce);
+  return sealPaddedWithKey(key, alertPlaintext(messageId, date, sti, by), nonce);
 }
 
 /**
@@ -140,7 +149,14 @@ export function decryptAlertWithKey(key: Uint8Array, encryptedPayload: string): 
     }
     assertDate(parsed.d);
     assertStiList(parsed.sti);
-    return { v: 2, id: parsed.id, d: parsed.d, sti: parsed.sti };
+    if (parsed.by === undefined) {
+      return { v: 2, id: parsed.id, d: parsed.d, sti: parsed.sti };
+    }
+    if (typeof parsed.by !== "string") {
+      throw new Error("Unexpected alert payload");
+    }
+    assertDate(parsed.by);
+    return { v: 2, id: parsed.id, d: parsed.d, sti: parsed.sti, by: parsed.by };
   }
   throw new Error("Unexpected alert payload");
 }

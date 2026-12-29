@@ -3,6 +3,7 @@
 //
 // Never log keys, ciphertext, message ids or contents.
 
+import { endOfDay } from "./advice";
 import { cardOverLimit, contactBeforePositive } from "./alertRules";
 import type { AlertPayload } from "./crypto/contract";
 import { t } from "./i18n";
@@ -50,6 +51,13 @@ export interface KeyedCard {
   open(enc: string): AlertPayload;
 }
 
+/** The earlier of the sender's day and this phone's own scan: the contact was before both. */
+function contactBy(payload: AlertPayload, card: CardRecord): string | null {
+  return payload.by === undefined
+    ? null
+    : new Date(Math.min(endOfDay(payload.by), new Date(card.scannedAt).getTime())).toISOString();
+}
+
 /**
  * Tries each card on each message. A message that is already saved (a confirm that failed
  * earlier) is confirmed again without saving twice. Several contacts reporting the same infection
@@ -60,6 +68,10 @@ export async function saveMessages(
   messages: readonly V3Message[],
   keyed: readonly KeyedCard[],
   now: number = Date.now(),
+  /** For an alert the phone held back: when it was due, instead of now. */
+  receivedAt?: string,
+  /** The alert came with a scan (see `contactBy` in secureStore.ts). */
+  leftWithCard = false,
 ): Promise<{ saved: AlertRecord[]; confirmIds: string[] }> {
   const known = await listAlerts();
   const sent = await listSent();
@@ -106,9 +118,10 @@ export async function saveMessages(
         messageId: payload.id,
         etHash: card.etHash,
         sti,
+        ...(leftWithCard || payload.by !== undefined ? { contactBy: contactBy(payload, card) } : {}),
         ...(noAction ? { noAction } : {}),
         ...(found.kind !== "none" ? { testCheck: testCheck(found, found.testedAt) } : {}),
-      });
+      }, receivedAt);
       saved.push(record);
       known.push(record);
     }

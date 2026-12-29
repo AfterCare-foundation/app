@@ -114,6 +114,8 @@ function startOfUtcDay(iso: string): number | null {
  * The single line the alert card shows: only for infections with a prevention deadline (HIV
  * PEP 72 hours, mpox vaccine 14 days), and only while that deadline can still be met. The
  * deadline counts from the save time, the latest the contact can have been. Otherwise null.
+ * A clinic decides by how long ago the contact was, so the line says roughly when: no more than its
+ * being shown gives away already. "Probably", because a card can be scanned days after the contact.
  */
 export function pepLine(sti: string, scannedAt: string | null, now: number = Date.now()): string | null {
   const entry = adviceFor(sti);
@@ -125,8 +127,17 @@ export function pepLine(sti: string, scannedAt: string | null, now: number = Dat
     return null;
   }
   return sti === "mpox"
-    ? t("It may not be too late for a preventive vaccination. Contact a clinic or your doctor today.")
-    : t("It may not be too late for preventive treatment (PEP). Contact a clinic or emergency department today.");
+    ? t("It may not be too late for a preventive vaccination. Go to a clinic or your doctor today and tell them the contact was probably in the last two weeks.")
+    : t("It may not be too late for preventive treatment (PEP). Go to a clinic or emergency department today and tell them the contact was probably in the last few days.");
+}
+
+/** The end of a UTC day (YYYY-MM-DD). */
+export const endOfDay = (day: string): number => new Date(`${day}T00:00:00Z`).getTime() + DAY_MS;
+
+/** Whether PEP or a vaccine can still help, for a contact that was at the latest at `contactBy`. */
+export function preventionPossible(sti: string, contactBy: number, now: number): boolean {
+  const hours = adviceFor(sti)?.deadlineHours ?? null;
+  return hours !== null && now - contactBy <= hours * HOUR_MS;
 }
 
 /**
