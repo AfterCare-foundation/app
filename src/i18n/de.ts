@@ -306,38 +306,38 @@ export const de: Record<string, string> = {
   "What stays private": "Was privat bleibt",
   Questions: "Fragen",
   "Learn more": "Mehr erfahren",
-  "Take care with AfterCare 💜": "Pass auf dich auf – mit AfterCare 💜",
+  "Take care with AfterCare 💜": "Pass auf dich auf, mit AfterCare 💜",
   "Add a code when you meet someone. If either of you tests positive later, one tap tells the other, anonymously.":
     "Füge einen Code hinzu, wenn du jemanden triffst. Wenn eine*r von euch später positiv getestet wird, informiert ein Tipp die andere Person, anonym.",
   Notified: "Benachrichtigt",
   "If either of you tests positive later, one tap tells the other. Anonymously, no name or identifying info exchanged.":
-    "Wenn eine*r von euch später positiv getestet wird, informiert ein Tipp die andere Person. Anonym, ohne dass Name oder erkennbare Angaben ausgetauscht werden.",
+    "Wird eine*r von euch später positiv getestet, erfährt es die andere Person mit einem Tipp. Anonym, ohne Namen und persönliche Angaben.",
   Treated: "Behandelt",
   "Get treated sooner, but only when advised by healthcare professionals. Early detection means less spread, and a healthier scene for everyone.":
-    "Lass dich früher behandeln, aber nur auf Rat von medizinischem Fachpersonal. Früh erkannt heißt weniger Ansteckungen und eine gesündere Szene für alle.",
+    "Früher testen, früher behandeln: Ärztliches Fachpersonal sagt dir, was nötig ist. Früh erkannt heißt weniger Ansteckungen und eine gesündere Szene für alle.",
   Connected: "Verbunden",
   "Connecting shares nothing on its own, and nothing is ever sent unless you tap to send it.":
-    "Das Verbinden teilt für sich genommen nichts, und es wird nie etwas gesendet, solange du nicht auf Senden tippst.",
-  "Your halves match up once you've both scanned.": "Eure Hälften passen zusammen, sobald ihr beide gescannt habt.",
+    "Durch das Verbinden erfährt niemand etwas über dich. Eine Meldung geht nur raus, wenn du sie selbst sendest.",
+  "Your halves match up once you've both scanned.": "Eure Hälften finden zusammen, sobald ihr beide gescannt habt.",
   "Your wristband pairing shows up in the app once you've both checked out.":
-    "Die Kopplung eurer Armbänder erscheint in der App, sobald ihr beide ausgecheckt habt.",
-  "Once the other person scans, the connection is established.": "Sobald die andere Person scannt, ist die Verbindung hergestellt.",
+    "Eure Verbindung erscheint in der App, sobald ihr beide ausgecheckt habt.",
+  "Once the other person scans, the connection is established.": "Sobald die andere Person scannt, seid ihr verbunden.",
   Tear: "Zerreißen",
-  "Split a card in half, like a cloakroom stub: one side each.": "Reiß eine Karte in der Mitte durch, wie einen Garderobenabschnitt: eine Hälfte für jede*n.",
+  "Split a card in half, like a cloakroom stub: one side each.": "Reiß die Karte durch wie eine Garderobenmarke. Jede*r bekommt eine Hälfte.",
   Keep: "Behalten",
-  "Hang onto your half.": "Behalte deine Hälfte.",
-  "Scan it in the app, whenever you're ready.": "Scanne sie in der App, wann immer du bereit bist.",
+  "Hang onto your half.": "Heb deine Hälfte auf.",
+  "Scan it in the app, whenever you're ready.": "Scann sie in der App, wann es dir passt.",
   Pair: "Koppeln",
   "Tap the reader with your wristband, then the other person taps theirs right after. A blinking light confirms you're connected.":
-    "Halte dein Armband an das Lesegerät, danach die andere Person ihres. Ein blinkendes Licht zeigt, dass ihr verbunden seid.",
+    "Halte dein Armband an das Lesegerät, direkt danach die andere Person ihres. Ein blinkendes Licht zeigt: Ihr seid verbunden.",
   "Check out": "Auschecken",
   "Tap your wristband on the reader on your way out, then enter the code it shows into the app.":
-    "Halte dein Armband beim Hinausgehen an das Lesegerät und gib dann den angezeigten Code in der App ein.",
+    "Halte dein Armband beim Gehen an das Lesegerät und gib den angezeigten Code in der App ein.",
   Generate: "Erzeugen",
-  "Generate your personal QR code in the app. No card needed.": "Erzeuge deinen persönlichen QR-Code in der App. Keine Karte nötig.",
+  "Generate your personal QR code in the app. No card needed.": "Erzeug deinen QR-Code in der App, ganz ohne Karte.",
   Show: "Zeigen",
-  "Show your QR to the other person. They scan it in their app.":
-    "Zeige der anderen Person deinen QR-Code. Sie scannt ihn in ihrer App.",
+  "Show your QR to the other person. They scan it in the app.":
+    "Zeig der anderen Person deinen QR-Code. Sie scannt ihn in der App.",
   "On your phone": "Auf deinem Handy",
   "Your codes, contacts, alerts and test dates stay on this phone.": "Deine Codes, Kontakte, Meldungen und Testdaten bleiben auf diesem Handy.",
   "On our server": "Auf unserem Server",
