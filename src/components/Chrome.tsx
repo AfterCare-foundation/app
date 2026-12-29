@@ -192,7 +192,7 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     backgroundColor: "rgba(167, 139, 250, 0.18)",
   },
-  backOnPicture: { backgroundColor: colors.button },
+  backOnPicture: { backgroundColor: colors.onPicture },
   subTitle: {
     color: colors.text,
     fontFamily: fonts.semibold,
