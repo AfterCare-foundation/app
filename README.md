@@ -111,7 +111,7 @@ Keys and connection codes stay on the phone (in the secure store). Only hashes a
 
 Notify never asks "who". The infection and the date decide, and the rules are in `src/windows.ts`:
 
-- With a date (last negative test or completed treatment): contacts saved on or after that day, but never further back than the infection's standard lookback. Any past date can be picked, and an older one simply gives the standard period.
+- With a date (last negative test): contacts saved since that day **and before it for as long as a test can miss the infection** (`windowDays` in `src/advice.ts`: gonorrhoea 21 days, chlamydia 28, HIV 45, syphilis 84), but never further back than the infection's standard lookback. An infection without such a figure (mycoplasma, mpox, hepatitis and the rest under "More…") gets the standard period: the test rules nobody out. The screen says which rule applied, with the number of days and the guideline it comes from. The waiting times are from the guidelines; subtracting them from the test date to choose contacts is our own reasoning.
 - Without a date: a per-infection lookback counted back from today. The periods come from the German STI Society (DSTIG) and the IUSTI 2024 European partner-management guideline. Each value in `LOOKBACK_DAYS` names its source, and the links are in that file.
 - Contacts already told about the same infection are skipped, and at most 100 contacts go in one send.
 - Nothing is scheduled. The app sends each alert as soon as you confirm, and tries again only for alerts the server could not take. When a test becomes reliable is for the recipient's clinic to say.

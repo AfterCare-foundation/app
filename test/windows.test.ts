@@ -37,13 +37,23 @@ test("a lookback longer than the server keeps codes stops at the 6 month expiry"
   ]);
 });
 
-test("known negative test: contacts from that day on, not before", () => {
-  assert.deepEqual(ids(selectContacts(cards, { sti: "gonorrhoea", lastNegative: daysAgo(25) }, NOW)), [
-    "a",
-    "b",
-    "c",
-    "d",
-  ]);
+test("known negative test: contacts since then, and from the days before it that the test can have missed", () => {
+  // gonorrhoea: 21 days. Test 25 days ago, so back to day 46: "e" (day 45) is in, "f" (day 70) is out.
+  assert.deepEqual(ids(selectContacts(cards, { sti: "gonorrhoea", lastNegative: daysAgo(25) }, NOW)), ["a", "b", "c", "d", "e"]);
+  assert.deepEqual(ids(selectContacts(cards, { sti: "gonorrhoea", lastNegative: daysAgo(23) }, NOW)), ["a", "b", "c", "d"]);
+});
+
+test("the days before the test, per infection", () => {
+  for (const [sti, days] of [["gonorrhoea", 21], ["chlamydia", 28], ["hiv", 45], ["syphilis", 84]] as const) {
+    assert.equal(notifyFrom({ sti, lastNegative: daysAgo(10) }, NOW), daysAgo(10 + days), sti);
+  }
+});
+
+test("without a known waiting time a negative test rules nobody out", () => {
+  for (const sti of ["mycoplasma", "mpox", "trichomoniasis", "shigella", "scabies", "lice", "hepatitis_a", "other"]) {
+    assert.equal(notifyFrom({ sti, lastNegative: daysAgo(2) }, NOW), notifyFrom({ sti, lastNegative: null }, NOW), sti);
+    assert.equal(windowBasis({ sti, lastNegative: daysAgo(2) }, NOW).basis, "no-window", sti);
+  }
 });
 
 test("a negative test older than the standard period does not widen it", () => {
@@ -57,7 +67,7 @@ test("a negative test older than the standard period does not widen it", () => {
 });
 
 test("a recent negative test narrows the list", () => {
-  assert.deepEqual(ids(selectContacts(cards, { sti: "chlamydia", lastNegative: daysAgo(7) }, NOW)), ["a", "b"]);
+  assert.deepEqual(ids(selectContacts(cards, { sti: "chlamydia", lastNegative: daysAgo(7) }, NOW)), ["a", "b", "c", "d"]);
 });
 
 test("a very old negative test stops at the server's 6 month expiry", () => {
@@ -111,7 +121,10 @@ test("told about gonorrhoea then chlamydia: gonorrhoea is still skipped", () => 
 
 test("windowBasis: a recent negative test, an old one, none, and a capped period", () => {
   assert.equal(windowBasis({ sti: "gonorrhoea", lastNegative: daysAgo(30) }, NOW).basis, "negative-test");
-  assert.equal(windowBasis({ sti: "gonorrhoea", lastNegative: daysAgo(200) }, NOW).basis, "test-too-old");
+  assert.equal(windowBasis({ sti: "gonorrhoea", lastNegative: daysAgo(200) }, NOW).basis, "test-reaches-further");
+  // 80 days ago is inside the usual 90, but with the 21 days before it, it is not.
+  assert.equal(windowBasis({ sti: "gonorrhoea", lastNegative: daysAgo(80) }, NOW).basis, "test-reaches-further");
+  assert.equal(notifyFrom({ sti: "gonorrhoea", lastNegative: daysAgo(80) }, NOW), daysAgo(90));
   assert.equal(windowBasis({ sti: "gonorrhoea", lastNegative: null }, NOW).basis, "standard");
   const syphilis = windowBasis({ sti: "syphilis", lastNegative: null }, NOW);
   assert.equal(syphilis.days, MAX_AGE_DAYS);
