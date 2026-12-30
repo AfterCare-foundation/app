@@ -141,7 +141,7 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent 
   if (infections.length > 0 && step > infections.length) {
     return (
       <View style={styles.flex}>
-        <SubHeader title={t("Notify partners")} onBack={() => go(infections.length)} />
+        <SubHeader title={t("Notify partners|title")} onBack={() => go(infections.length)} />
         <ScrollView contentContainerStyle={styles.content}>
           <Text style={styles.sectionTitle} accessibilityRole="header">{t("Send this notification?")}</Text>
           <Panel style={styles.cardBox}>
@@ -218,7 +218,7 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent 
     };
     return (
       <View style={styles.flex}>
-        <SubHeader title={single !== null ? t("Notify partners") : name} onBack={() => go(step - 1)} />
+        <SubHeader title={single !== null ? t("Notify partners|title") : name} onBack={() => go(step - 1)} />
         <ScrollView key={sti} contentContainerStyle={[styles.content, styles.fill]}>
           <View style={styles.question}>
           <Text style={[styles.questionTitle, narrow && styles.questionNarrow]}>
@@ -298,7 +298,7 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent 
 
   return (
     <View style={styles.flex}>
-      <SubHeader title={t("Notify partners")} onBack={onBack} />
+      <SubHeader title={t("Notify partners|title")} onBack={onBack} />
       <ScrollView contentContainerStyle={[styles.content, styles.fill]}>
         <View style={styles.question}>
         <Text style={[styles.questionTitle, narrow && styles.questionNarrow]}>{t("What did you test positive for?")}</Text>

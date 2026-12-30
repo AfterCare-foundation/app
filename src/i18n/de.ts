@@ -63,6 +63,7 @@ export const de: Record<string, string> = {
   "Tested positive?": "Positiv getestet?",
   "Let your partners know. They will not learn who you are.": "Gib deinen Partner*innen Bescheid. Sie erfahren nicht, wer du bist.",
   "Notify partners": "Partner*innen benachrichtigen",
+  "Notify partners|title": "Benachrichtigen",
 
   // Alert card
   "No action needed": "Nichts zu tun",
