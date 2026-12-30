@@ -612,6 +612,7 @@ export default function App() {
         key={detail.link?.at ?? "camera"}
         code={detail.link?.code}
         onBack={() => setRoute({ name: "home" })}
+        onShowCode={() => setRoute({ name: "generate" })}
         onSubscribed={onSubscribed}
       />
     );
@@ -700,7 +701,6 @@ export default function App() {
         pushBlocked={pushBlocked}
         onOpenSettings={openNotificationSettings}
         onScan={() => setRoute({ name: "scan" })}
-        onGenerate={() => setRoute({ name: "generate" })}
         onNotify={() => setRoute({ name: "notify" })}
         onFindTest={() => void openWeb(TEST_FINDER_URL)}
         onAcknowledge={onAcknowledge}

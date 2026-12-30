@@ -47,6 +47,8 @@ interface ScanScreenProps {
   code?: string;
   onBack: () => void;
   /** `typed`: the code was entered by hand, not scanned. */
+  /** The other way to add a code: let someone scan yours. */
+  onShowCode: () => void;
   onSubscribed: (card: CardRecord, alreadyKnown: boolean, typed: boolean) => void;
 }
 
@@ -109,7 +111,7 @@ function CentredScreen({ title, onBack, buttons, children }: { title: string; on
   );
 }
 
-export function ScanScreen({ code, onBack, onSubscribed }: ScanScreenProps) {
+export function ScanScreen({ code, onBack, onShowCode, onSubscribed }: ScanScreenProps) {
   const [entering, setEntering] = useState(false);
   // Used once: back from the enter view, the camera starts as usual.
   const codeRef = useRef(code);
@@ -122,7 +124,7 @@ export function ScanScreen({ code, onBack, onSubscribed }: ScanScreenProps) {
   return entering ? (
     <EnterCode onClose={onBack} onScan={() => setEntering(false)} onSubscribed={onSubscribed} />
   ) : (
-    <Scanner code={codeRef.current} settled={settled} onClose={onBack} onEnter={onEnter} onSubscribed={onSubscribed} />
+    <Scanner code={codeRef.current} settled={settled} onClose={onBack} onEnter={onEnter} onShowCode={onShowCode} onSubscribed={onSubscribed} />
   );
 }
 
@@ -131,10 +133,11 @@ interface ScannerProps {
   settled: Map<string, Settled>;
   onClose: () => void;
   onEnter: () => void;
+  onShowCode: () => void;
   onSubscribed: ScanScreenProps["onSubscribed"];
 }
 
-function Scanner({ code: linkCode, settled, onClose, onEnter, onSubscribed }: ScannerProps) {
+function Scanner({ code: linkCode, settled, onClose, onEnter, onShowCode, onSubscribed }: ScannerProps) {
   const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();
   const [phase, setPhase] = useState<Phase>(linkCode ? "taken" : "starting");
@@ -395,6 +398,7 @@ function Scanner({ code: linkCode, settled, onClose, onEnter, onSubscribed }: Sc
                 }}
               />
             )}
+            {done === null ? <GhostButton label={t("Show my code instead")} onPress={onShowCode} /> : null}
           </>
         }
       >
@@ -463,20 +467,23 @@ function Scanner({ code: linkCode, settled, onClose, onEnter, onSubscribed }: Sc
           <View style={[styles.bottom, { paddingBottom: insets.bottom + 18 }]}>
             {waiting ? null : (
               <>
-                <Pressable
-                  onPress={() => setTorch((on) => !on)}
-                  accessibilityRole="switch"
-                  accessibilityLabel={t("Light")}
-                  accessibilityState={{ checked: torch }}
-                  style={({ pressed }) => [styles.torch, styles.onPicture, torch && styles.torchOn, pressed && styles.pressed]}
-                >
-                  <TorchIcon size={26} color={torch ? colors.bg : colors.text} />
-                </Pressable>
-                {several ? (
-                  <GradientButton label={t("Done")} busy={adding} onPress={onClose} style={styles.wide} />
-                ) : (
-                  <GhostButton label={t("Enter code instead")} onPress={onEnter} compact style={styles.onPicture} />
+                {several ? null : (
+                  <GhostButton label={t("Show my code instead")} onPress={onShowCode} compact style={styles.onPicture} />
                 )}
+                {/* One row for the light and what goes with it, so the words above stay clear on a small phone. */}
+                <View style={styles.tools}>
+                  <Pressable
+                      onPress={() => setTorch((on) => !on)}
+                      accessibilityRole="switch"
+                      accessibilityLabel={t("Light")}
+                      accessibilityState={{ checked: torch }}
+                      style={({ pressed }) => [styles.torch, styles.onPicture, torch && styles.torchOn, pressed && styles.pressed]}
+                    >
+                      <TorchIcon size={26} color={torch ? colors.bg : colors.text} />
+                    </Pressable>
+                  {several ? null : <GhostButton label={t("Enter code instead")} onPress={onEnter} compact style={styles.onPicture} />}
+                </View>
+                {several ? <GradientButton label={t("Done")} busy={adding} onPress={onClose} style={styles.wide} /> : null}
               </>
             )}
           </View>
@@ -610,6 +617,7 @@ const styles = StyleSheet.create({
   hint: { color: colors.textSoft, fontFamily: fonts.regular, fontSize: 13.5, lineHeight: 20, textAlign: "center" },
   // Always as high as the torch and one button, so the frame does not move while a code is added.
   bottom: { minHeight: 164, alignItems: "center", justifyContent: "flex-end", gap: 20, paddingHorizontal: 16 },
+  tools: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12 },
   torch: {
     width: 60,
     height: 60,

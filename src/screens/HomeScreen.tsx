@@ -26,7 +26,6 @@ interface HomeScreenProps {
   pushBlocked: boolean;
   onOpenSettings: () => void;
   onScan: () => void;
-  onGenerate: () => void;
   onNotify: () => void;
   onFindTest: () => void;
   onAcknowledge: (alert: AlertRecord) => void;
@@ -45,7 +44,6 @@ export function HomeScreen({
   pushBlocked,
   onOpenSettings,
   onScan,
-  onGenerate,
   onNotify,
   onFindTest,
   onAcknowledge,
@@ -54,9 +52,8 @@ export function HomeScreen({
 }: HomeScreenProps) {
   const space = useTabBarSpace();
   const short = useShortScreen();
-  // What is unfolded under the buttons: the two ways to add a code, or where to get help.
-  const [open, setOpen] = useState<"code" | "help" | null>(null);
-  const toggle = (part: "code" | "help") => setOpen((now) => (now === part ? null : part));
+  // Where to get help unfolds under the buttons.
+  const [helpOpen, setHelpOpen] = useState(false);
   const fresh = alerts.filter((a) => a.acknowledgedAt === null);
   const current = fresh[0] ?? null;
   const scannedAt = current ? (cards.find((c) => c.etHash === current.etHash)?.scannedAt ?? null) : null;
@@ -131,21 +128,14 @@ export function HomeScreen({
       {/* With an alert on screen nothing else is offered; the actions come back once it is dismissed. */}
       {current ? null : (
         <>
-          {/* In the user's own words. The ways to do it unfold only when asked for. */}
+          {/* In the user's own words. The camera starts at once, and the button says so. */}
           <ActionRow
             highlighted
             title={t("I hooked up")}
-            subtitle={t("Scan or show a code")}
-            onPress={() => toggle("code")}
+            subtitle={t("Opens the camera. Or show your code.")}
+            onPress={onScan}
             icon={<ScanIcon size={26} color="#fff" />}
           />
-          {open === "code" ? (
-            <View style={styles.choices}>
-              {/* The camera starts at once, and the button says so. */}
-              <GhostButton label={t("Scan a code")} onPress={onScan} />
-              <GhostButton label={t("Show a code")} onPress={onGenerate} />
-            </View>
-          ) : null}
           <ActionRow
             title={t("I tested positive")}
             subtitle={t("Tell your partners, anonymously")}
@@ -153,14 +143,14 @@ export function HomeScreen({
             icon={<ChecklistIcon size={26} color="#fff" />}
           />
           <Pressable
-            onPress={() => toggle("help")}
+            onPress={() => setHelpOpen((now) => !now)}
             accessibilityRole="button"
-            accessibilityState={{ expanded: open === "help" }}
+            accessibilityState={{ expanded: helpOpen }}
             style={styles.helpLink}
           >
             <Text style={styles.helpLinkText}>{t("Clinics, testing and help")}</Text>
           </Pressable>
-          {open === "help" ? (
+          {helpOpen ? (
             <>
               <TestFinderBlock onFindTest={onFindTest} />
               <HelplineBlock />
@@ -232,7 +222,6 @@ const styles = StyleSheet.create({
   status: { flexDirection: "row", alignItems: "center", gap: 8 },
   statusDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.teal },
   statusText: { color: colors.teal, fontFamily: fonts.semibold, fontSize: 12, letterSpacing: 1.6, textTransform: "uppercase" },
-  choices: { gap: 8 },
   helpLink: { minHeight: 44, alignItems: "center", justifyContent: "center" },
   helpLinkText: { color: colors.violetLight, fontFamily: fonts.semibold, fontSize: 14.5, textAlign: "center" },
 });
