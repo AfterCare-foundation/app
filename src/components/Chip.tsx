@@ -26,7 +26,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 17,
   },
-  tile: { flexGrow: 1, flexBasis: "45%", minHeight: 60, alignItems: "center", borderRadius: radius.panel, paddingHorizontal: 10 },
+  tile: { flexGrow: 1, flexBasis: "45%", minHeight: 56, alignItems: "center", borderRadius: radius.panel, paddingHorizontal: 10 },
   tileText: { fontSize: 16, lineHeight: 22, textAlign: "center" },
   disabled: { opacity: 0.4 },
   selected: { backgroundColor: colors.optionPicked },

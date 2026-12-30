@@ -28,9 +28,6 @@ import { notifyFrom, selectTargets, windowBasis, type NotifyCriteria } from "../
 /** More than this in one send gets long to check; the rest can go in a second one. */
 const MAX_INFECTIONS = 3;
 
-const COMMON = STI_OPTIONS.filter((option) => option.common);
-const MORE = STI_OPTIONS.filter((option) => !option.common);
-
 function formatDay(ms: number, withYear = false): string {
   const d = new Date(ms);
   return dayMonth(d, withYear || d.getFullYear() !== new Date().getFullYear());
@@ -73,7 +70,6 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent 
     initialSti !== undefined && STI_OPTIONS.some((option) => option.id === initialSti) ? [initialSti] : [],
   );
   const toggle = (id: string) => setPicked((now) => (now.includes(id) ? now.filter((x) => x !== id) : now.length < MAX_INFECTIONS ? [...now, id] : now));
-  const [moreOpen, setMoreOpen] = useState(false);
   // Dates picked here, per infection; null is "I'm not sure". Without one, the stored test is used.
   const [dates, setDates] = useState<Readonly<Record<string, number | null>>>({});
   // The date picked last. People are mostly tested for several infections at once, so it fills in for
@@ -308,8 +304,8 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent 
         <Text style={[styles.questionTitle, narrow && styles.questionNarrow]}>{t("What did you test positive for?")}</Text>
         <Text style={styles.questionHint}>{t("Up to {max} at once. For more, send another notification afterwards.", { max: MAX_INFECTIONS })}</Text>
         <View style={styles.tiles}>
-          {/* Always in the same order, so nothing moves under the finger while several are picked. */}
-          {[...COMMON, ...MORE.filter((option) => moreOpen || picked.includes(option.id))].map((option) => (
+          {/* The most common first (sti.ts), and all of them: nothing to look for behind a "More". */}
+          {STI_OPTIONS.map((option) => (
             <Chip
               tile
               key={option.id}
@@ -320,17 +316,13 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent 
               onPress={() => toggle(option.id)}
             />
           ))}
-          {/* Last in the list, so "Less" is where the eye ends up after the expanded chips. */}
-          <Chip tile label={moreOpen ? t("Less") : t("More…")} selected={false} onPress={() => setMoreOpen(!moreOpen)} />
+          {/* Keeps the last of an odd number as wide as the others. */}
+          {STI_OPTIONS.length % 2 === 1 ? <View style={styles.tileGap} /> : null}
         </View>
-
-        <Panel style={styles.note}>
-          <Text style={styles.noteTitle}>{t("Private by design")}</Text>
-          <Text style={styles.noteText}>{t("The infection is encrypted on this phone. The server cannot read it.")}</Text>
-        </Panel>
         </View>
       </ScrollView>
       <View style={[styles.footer, { paddingBottom: insets.bottom + 18 }]}>
+        <Text style={styles.footnote}>{t("Encrypted on this phone. The server cannot read it.")}</Text>
         <GradientButton label={t("Continue")} disabled={infections.length === 0} onPress={() => go(1)} />
       </View>
     </View>
@@ -347,7 +339,9 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   fill: { flexGrow: 1, paddingBottom: 14 },
-  footer: { paddingHorizontal: 16, paddingTop: 10 },
+  footer: { paddingHorizontal: 16, paddingTop: 10, gap: 10 },
+  footnote: { ...type.cardDesc, textAlign: "center" },
+  tileGap: { flexGrow: 1, flexBasis: "45%" },
   // A question and its answers sit in the middle, the button at the bottom, in reach of the thumb.
   question: { flexGrow: 1, justifyContent: "center", gap: 18 },
   questionTitle: { ...type.sectionTitle },
@@ -432,7 +426,4 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     textAlign: "center",
   },
-  note: { padding: 20, gap: 2 },
-  noteTitle: { ...type.cardTitle },
-  noteText: { ...type.cardDesc },
 });

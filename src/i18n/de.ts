@@ -168,8 +168,6 @@ export const de: Record<string, string> = {
   "What did you test positive for?": "Worauf warst du positiv?",
   "Up to {max} at once. For more, send another notification afterwards.": "Bis zu {max} auf einmal. Für weitere sende danach noch eine Benachrichtigung.",
   "Each contact hears only about the infections that concern them.": "Jeder Kontakt erfährt nur von den Infektionen, die ihn betreffen.",
-  Less: "Weniger",
-  "More…": "Mehr…",
   "When were you last {negative}?": "Wann zuletzt {negative}?",
   negative: "negativ",
   "Your last negative test for {sti}, as saved on this phone. Change it if it is wrong.":
@@ -210,8 +208,7 @@ export const de: Record<string, string> = {
   "Are these dates right?": "Stimmen diese Daten?",
   "Your last negative {sti} test: {date}.": "Dein letzter negativer {sti}-Test: {date}.",
   "Yes, continue": "Ja, weiter",
-  "The infection is encrypted on this phone. The server cannot read it.":
-    "Die Infektion wird auf diesem Handy verschlüsselt. Der Server kann sie nicht lesen.",
+  "Encrypted on this phone. The server cannot read it.": "Verschlüsselt. Der Server kann nichts lesen.",
   "Send this notification?": "Diese Benachrichtigung senden?",
   "They will see": "Deine Kontakte sehen",
   'Inside the app: "{text}"': 'In der App: „{text}“',
