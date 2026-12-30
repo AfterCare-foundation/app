@@ -67,12 +67,13 @@ export function GenerateScreen({ onBack, onGenerated }: GenerateScreenProps) {
           )}
         </View>
 
-        <Text style={styles.hint}>
-          {t("Ask the other person to scan this code, or share the link with them. Once they connect, either of you can notify the other.")}
-        </Text>
-
-        {url ? (
-          <Text style={styles.hint}>{t("Lay your phone flat, so the other camera only sees the code.")}</Text>
+        {url || busy ? (
+          <View style={styles.words}>
+            <Text style={styles.lead}>{t("Let the other person scan this code")}</Text>
+            <Text style={styles.hint}>
+              {t("Lay your phone flat, so their camera only sees the code. Or share the link. Then either of you can notify the other.")}
+            </Text>
+          </View>
         ) : null}
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -120,20 +121,15 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 0 },
   },
   qrFallback: { color: colors.bg, fontFamily: fonts.regular },
-  hint: {
-    color: colors.textSoft,
-    fontFamily: fonts.regular,
-    fontSize: 14,
-    lineHeight: 21,
-    textAlign: "center",
-    paddingHorizontal: 8,
-  },
+  words: { gap: 4, paddingHorizontal: 4, marginTop: 6 },
+  lead: { ...type.cardTitle },
+  hint: { color: colors.textSoft, fontFamily: fonts.regular, fontSize: 14, lineHeight: 21 },
   error: {
     color: colors.danger,
     fontFamily: fonts.regular,
     fontSize: 13.5,
     lineHeight: 20,
-    textAlign: "center",
+    paddingHorizontal: 4,
   },
   privacy: { padding: 20, gap: 4, marginTop: 6 },
   privacyTitle: { ...type.cardTitle },

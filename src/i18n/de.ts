@@ -266,8 +266,9 @@ export const de: Record<string, string> = {
     "Sauna-Codes kommen bald. Füge vorerst einen Verbindungslink oder Kartencode ein.",
   Connect: "Verbinden",
   "No code yet.": "Noch kein Code.",
-  "Ask the other person to scan this code, or share the link with them. Once they connect, either of you can notify the other.":
-    "Bitte die andere Person, diesen Code zu scannen, oder teile den Link mit ihr. Sobald sie sich verbindet, kann jede*r von euch die andere Person benachrichtigen.",
+  "Let the other person scan this code": "Lass den Code scannen",
+  "Lay your phone flat, so their camera only sees the code. Or share the link. Then either of you can notify the other.":
+    "Leg dein Handy flach hin, damit die andere Kamera nur den Code sieht. Oder teile den Link. Danach könnt ihr euch gegenseitig benachrichtigen.",
   "Share link": "Link teilen",
   'This code only means "these two phones met". It holds no name, number or location, and the server only sees a hash of it.':
     "Dieser Code bedeutet nur „diese beiden Handys haben sich getroffen“. Er enthält keinen Namen, keine Nummer und keinen Ort, und der Server sieht nur einen Hash davon.",
