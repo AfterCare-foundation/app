@@ -15,6 +15,7 @@ import { randomToken } from "../crypto/random";
 import { describeError, subscribeToCard } from "../flows";
 import type { CardRecord } from "../storage/secureStore";
 import { colors, fonts, radius, type } from "../theme";
+import { useShortScreen } from "../useShortScreen";
 
 interface GenerateScreenProps {
   onBack: () => void;
@@ -22,6 +23,7 @@ interface GenerateScreenProps {
 }
 
 export function GenerateScreen({ onBack, onGenerated }: GenerateScreenProps) {
+  const short = useShortScreen();
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -54,7 +56,7 @@ export function GenerateScreen({ onBack, onGenerated }: GenerateScreenProps) {
   return (
     <View style={styles.flex}>
       <SubHeader title={t("Show a code")} onBack={onBack} />
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={[styles.content, short && styles.contentShort]}>
         <View style={styles.qrBox}>
           {url ? (
             <QRCode value={url} size={220} backgroundColor="#ffffff" color="#15141a" />
@@ -100,7 +102,9 @@ export function GenerateScreen({ onBack, onGenerated }: GenerateScreenProps) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 32, gap: 14, alignItems: "stretch" },
+  // Room for the glow above the code: the list cuts off whatever reaches past its top.
+  content: { paddingHorizontal: 16, paddingTop: 48, paddingBottom: 32, gap: 14, alignItems: "stretch" },
+  contentShort: { paddingTop: 20 },
   qrBox: {
     alignSelf: "center",
     alignItems: "center",
