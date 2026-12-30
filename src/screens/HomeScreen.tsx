@@ -1,7 +1,7 @@
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { t } from "../i18n";
-import { ActionTile, GradientButton } from "../components/Buttons";
+import { ActionTile, GhostButton, GradientButton } from "../components/Buttons";
 import { Panel } from "../components/Panel";
 import { Header } from "../components/Chrome";
 import { ExposureCard, HelplineBlock, TestFinderBlock } from "../components/ExposureCard";
@@ -16,6 +16,11 @@ interface HomeScreenProps {
   alerts: AlertRecord[];
   /** Tests the user recorded; they can make an alert pointless. */
   message: string | null;
+  /** Alerts already seen that still need a test: Home must not look as if nothing is waiting. */
+  openAlerts: boolean;
+  /** Their prevention line, while it can still help. */
+  openPep: string | null;
+  onShowOpen: () => void;
   /** Notifications are off for AfterCare, so alerts cannot reach this phone. */
   pushBlocked: boolean;
   onOpenSettings: () => void;
@@ -32,6 +37,9 @@ export function HomeScreen({
   cards,
   alerts,
   message,
+  openAlerts,
+  openPep,
+  onShowOpen,
   pushBlocked,
   onOpenSettings,
   onScan,
@@ -88,6 +96,13 @@ export function HomeScreen({
             </Text>
           ) : null}
         </View>
+      ) : openAlerts ? (
+        <Panel tint="blue" style={styles.quiet}>
+          <Text style={styles.quietTitle}>{t("You have an open alert")}</Text>
+          {openPep ? <Text style={styles.quietBody}>{openPep}</Text> : null}
+          <Text style={styles.quietBody}>{t("It stays on your To-do list until you add a test result.")}</Text>
+          <GhostButton label={t("See what to do")} onPress={onShowOpen} />
+        </Panel>
       ) : (
         <Panel tint="teal" style={styles.quiet}>
           <View style={styles.quietIcon}>

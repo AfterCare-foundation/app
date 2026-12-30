@@ -11,7 +11,7 @@ import { apiBaseUrl, health } from "./src/api/client";
 import { useAppLock } from "./src/appLock";
 import { openWeb } from "./src/openWeb";
 import { Screen, TabBar, type Tab } from "./src/components/Chrome";
-import { formatDate, stiTitle } from "./src/components/ExposureCard";
+import { formatDate, OpenAdvice, stiTitle } from "./src/components/ExposureCard";
 import {
   currentPushToken,
   describeError,
@@ -64,8 +64,9 @@ import {
   type SentRecord,
   type TestRecord,
 } from "./src/storage/secureStore";
+import { UNSPECIFIED_STI } from "./src/sti";
 import { isCovered, type TestResult } from "./src/testRules";
-import { openGroups, untested, type TodoGroup } from "./src/todo";
+import { openGroups, openPepLine, untested, type TodoGroup } from "./src/todo";
 import { colors, fonts } from "./src/theme";
 
 type Route =
@@ -572,6 +573,11 @@ export default function App() {
       <TestedScreen
         sti={testedSti}
         existing={tests.filter((x) => x.sti === testedSti)}
+        advice={
+          detail.from ? (
+            <OpenAdvice sti={testedSti} pep={openPepLine([detail.from.group], cards)} onFindTest={() => void openWeb(TEST_FINDER_URL)} />
+          ) : undefined
+        }
         onBack={() => setRoute({ name: "home" })}
         onSave={(result, testedAt) => void onSaveTest(testedAlerts, result, testedAt, detail.from)}
         onRemove={
@@ -596,6 +602,7 @@ export default function App() {
     body = (
       <TodoScreen
         groups={todoGroups}
+        cards={cards}
         celebrate={celebrate}
         onCelebrated={() => setCelebrate(null)}
         tests={tests}
@@ -626,6 +633,17 @@ export default function App() {
         alerts={alerts}
         onTested={(alert) => setRoute({ name: "tested", alerts: [alert] })}
         message={message}
+        openAlerts={todoGroups.length > 0}
+        openPep={openPepLine(todoGroups, cards)}
+        onShowOpen={() => {
+          // One open infection: straight to its advice. More: the list.
+          const only = todoGroups.length === 1 ? todoGroups[0] : undefined;
+          if (only && only.sti !== UNSPECIFIED_STI) {
+            setRoute({ name: "tested", alerts: untested(only), from: { group: only, index: 0 } });
+          } else {
+            setTab("todo");
+          }
+        }}
         pushBlocked={pushBlocked}
         onOpenSettings={openNotificationSettings}
         onScan={() => setRoute({ name: "scan" })}

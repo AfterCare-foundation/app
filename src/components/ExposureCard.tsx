@@ -29,11 +29,11 @@ function Sti({ named }: { named: string | null }) {
  * The alert sentence, as nested text so the infection can be underlined. Disease names start
  * with a capital; the generic type reads "an STI" and is not underlined.
  */
-export function ReportedText({ sti }: { sti: string }) {
+export function ReportedText({ sti, urgent = false }: { sti: string; /** The PEP or vaccine line follows: it says to go today. */ urgent?: boolean }) {
   const named = findSti(sti) ? stiLabel(sti) : null;
   return (
     <>
-      {rich("Someone you connected with has reported {sti}. Get tested when you can.", { sti: <Sti named={named} /> })}
+      {rich(urgent ? "Someone you connected with has reported {sti}." : "Someone you connected with has reported {sti}. Get tested when you can.", { sti: <Sti named={named} /> })}
     </>
   );
 }
@@ -114,7 +114,7 @@ export function ExposureCard({ alert, onDone, contactAt = null, onTested }: Expo
           ) : alert.retestOf ? (
             <RetestText sti={alert.sti} />
           ) : (
-            <ReportedText sti={alert.sti} />
+            <ReportedText sti={alert.sti} urgent={pep !== null} />
           )
         ) : (
           alert.alert
@@ -138,6 +138,23 @@ export function ExposureCard({ alert, onDone, contactAt = null, onTested }: Expo
         <GhostButton label={t("I've been tested recently")} onPress={onTested} />
       ) : null}
     </Panel>
+  );
+}
+
+/**
+ * What an open alert said, for someone who has already pressed "OK" or "Find a test": shown above
+ * the test form reached from the To-do list, so the advice and the helplines can be read again.
+ */
+export function OpenAdvice({ sti, pep, onFindTest }: { sti: string; pep: string | null; onFindTest: () => void }) {
+  return (
+    <View style={styles.advice}>
+      <Text style={styles.body}>
+        <ReportedText sti={sti} urgent={pep !== null} />
+      </Text>
+      {pep ? <Text style={styles.prevention}>{pep}</Text> : null}
+      {sti === "hiv" ? <HelplineBlock /> : null}
+      <TestFinderBlock onFindTest={onFindTest} />
+    </View>
   );
 }
 
@@ -208,6 +225,7 @@ export function formatDateTime(iso: string): string {
 }
 
 const styles = StyleSheet.create({
+  advice: { gap: 12 },
   card: {
     padding: 22,
     paddingTop: 20,

@@ -71,6 +71,11 @@ export const de: Record<string, string> = {
   "No action needed": "Nichts zu tun",
   "Time to get\ntested again": "Zeit für einen\nerneuten Test",
   "You may have been\nexposed to an STI": "Du hattest Kontakt mit\njemandem mit einer STI",
+  "Someone you connected with has reported {sti}.": "Jemand, mit dem du Kontakt hattest, hat {sti} gemeldet.",
+  "You have an open alert": "Du hast eine offene Meldung",
+  "It stays on your To-do list until you add a test result.": "Sie bleibt bei deinen Aufgaben, bis du ein Testergebnis einträgst.",
+  "See what to do": "Was du tun kannst",
+  "Preventive treatment may still help. Tap to read.": "Eine vorbeugende Behandlung kann vielleicht noch helfen. Zum Lesen tippen.",
   "Someone you connected with has reported {sti}. Get tested when you can.":
     "Jemand, mit dem du Kontakt hattest, hat {sti} gemeldet. Lass dich testen, wenn du kannst.",
   "Someone you connected with has reported {sti}. You have already been tested, so {action}.":

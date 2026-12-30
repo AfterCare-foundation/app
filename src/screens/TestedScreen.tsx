@@ -3,7 +3,7 @@
 // still needs a test (see testRules.ts). Any past date can be entered. The first test on an exposure may be dated before the alert; after that
 // one from before the alert arrived is refused (see judgeEntry).
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { rich, t } from "../i18n";
@@ -24,6 +24,8 @@ interface TestedScreenProps {
   onSave: (result: TestResult, testedAt: string) => void;
   /** From the To-do list: take the item off it without a test. */
   onRemove?: () => void;
+  /** From the To-do list: the alert's advice, above the form. */
+  advice?: ReactNode;
 }
 
 function Chip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
@@ -39,7 +41,7 @@ function Chip({ label, selected, onPress }: { label: string; selected: boolean; 
   );
 }
 
-export function TestedScreen({ sti, existing, onBack, onSave, onRemove }: TestedScreenProps) {
+export function TestedScreen({ sti, existing, onBack, onSave, onRemove, advice }: TestedScreenProps) {
   const [result, setResult] = useState<TestResult | null>(null);
   const [date, setDate] = useState<number | null>(null);
 
@@ -52,6 +54,7 @@ export function TestedScreen({ sti, existing, onBack, onSave, onRemove }: Tested
     <View style={styles.flex}>
       <SubHeader title={t("Your test")} onBack={onBack} />
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        {advice}
         <Text style={styles.sectionTitle}>
           {rich("Did you get tested for {sti}?", { sti: <Text style={styles.underline}>{name}</Text> })}
         </Text>
