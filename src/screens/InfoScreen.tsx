@@ -43,7 +43,7 @@ const connected = (extra: string): Step => ({
 const STEPS: Record<UseCase, Step[]> = {
   club: [
     { title: "Tear", desc: "Split a card in half, like a cloakroom stub: one side each." },
-    { title: "Keep", desc: "Hang onto your half." },
+    { title: "Keep", desc: "Keep your half." },
     { title: "Scan", desc: "Scan it in the app, whenever you're ready." },
     connected("Your halves match up once you've both scanned."),
     NOTIFIED,
@@ -89,7 +89,7 @@ const FAQ = [
   },
   {
     q: "What does a notification say?",
-    a: "That someone you were connected with tested positive, and for what if they chose to say. It is a prompt to get tested, not a diagnosis.",
+    a: "That someone you were connected with tested positive, and for which infection. It is a prompt to get tested, not a diagnosis.",
   },
   {
     q: "Why can I not see how many people I notified?",
@@ -221,6 +221,7 @@ export function InfoScreen() {
           );
         })}
       </View>
+      {useCase === "sauna" ? <Text style={styles.soon}>{t("Sauna codes are coming soon. This is how they will work.")}</Text> : null}
       <View style={styles.list}>
         {STEPS[useCase].map((step, i) => (
           <Panel key={`${useCase}-${step.title}`} style={styles.step}>
@@ -290,6 +291,7 @@ const styles = StyleSheet.create({
   title: { ...type.sectionTitle, marginTop: 32, paddingHorizontal: 6 },
   headline: { ...type.headline, marginTop: 24, paddingHorizontal: 6 },
   list: { gap: 10 },
+  soon: { ...type.cardTitle, textAlign: "center" },
   finder: { marginTop: 18 },
   source: { paddingTop: 10 },
   sourceRule: { ...type.cardDesc, color: colors.text },

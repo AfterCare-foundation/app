@@ -12,9 +12,9 @@ import { Header, useTabBarSpace } from "../components/Chrome";
 import { formatDate, stiTitle } from "../components/ExposureCard";
 import { Panel } from "../components/Panel";
 import { UNSPECIFIED_STI } from "../sti";
-import type { TestRecord } from "../storage/secureStore";
-import { isRetest, judged, type TodoGroup } from "../todo";
-import { colors, type } from "../theme";
+import type { CardRecord, TestRecord } from "../storage/secureStore";
+import { openPepLine, isRetest, judged, type TodoGroup } from "../todo";
+import { colors, fonts, type } from "../theme";
 
 /** A row just completed: ticked, then removed from where it was. */
 export interface Celebration {
@@ -28,12 +28,15 @@ function Row({
   group,
   last,
   leaving,
+  pep,
   onPress,
   onGone,
 }: {
   group: TodoGroup;
   last: string | null;
   leaving: boolean;
+  /** Prevention can still help for this infection. */
+  pep: boolean;
   onPress: () => void;
   onGone: () => void;
 }) {
@@ -99,6 +102,7 @@ function Row({
                   : t("Last alert received {date}", { date: formatDate(arrived) })}
               </Text>
               {judged(group) ? <Text style={styles.meta}>{t("Your last test was before the contact, or too soon after it to be reliable.")}</Text> : null}
+              {pep ? <Text style={styles.urgent}>{t("Preventive treatment may still help. Tap to read.")}</Text> : null}
               {last ? <Text style={styles.meta}>{t("Last test: {date}", { date: formatDate(last) })}</Text> : null}
             </View>
             <Animated.View
@@ -128,7 +132,9 @@ export function TodoScreen({
   onCelebrated,
   onTested,
   onRemove,
+  cards,
 }: {
+  cards: CardRecord[];
   groups: TodoGroup[];
   /** The tests stored on this phone: the newest one for an infection is shown on its row. */
   tests: TestRecord[];
@@ -179,6 +185,7 @@ export function TodoScreen({
               group={group}
               last={lastTest(group.sti)}
               leaving={celebrate?.group.sti === group.sti}
+              pep={openPepLine([group], cards) !== null}
               onPress={() => act(group)}
               onGone={onCelebrated}
             />
@@ -196,6 +203,7 @@ const styles = StyleSheet.create({
   text: { flex: 1, gap: 2 },
   sti: { ...type.cardTitle, fontSize: 18, lineHeight: 25 },
   status: { ...type.cardDesc, color: colors.text, fontSize: 14, lineHeight: 20 },
+  urgent: { color: colors.text, fontFamily: fonts.semibold, fontSize: 13 },
   meta: { ...type.cardDesc },
   box: { width: 30, height: 30, borderRadius: 10, borderWidth: 2, alignItems: "center", justifyContent: "center" },
   empty: { padding: 20 },

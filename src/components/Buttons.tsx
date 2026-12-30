@@ -1,6 +1,6 @@
 import { LinearGradient } from "expo-linear-gradient";
 import type { ReactNode } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from "react-native";
 
 import { actionGlow, actionGradient, colors, fonts, radius } from "../theme";
 import { useShortScreen } from "../useShortScreen";

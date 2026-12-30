@@ -37,7 +37,7 @@ function formatDay(ms: number, withYear = false): string {
 function reasonFor(criteria: NotifyCriteria): string {
   const { basis, capped, window, days } = windowBasis(criteria);
   if (basis === "negative-test") {
-    return t("A test can miss an infection from the {window} days before it, so those contacts are included. Your negative test rules out anyone earlier.", { window });
+    return t("A test can miss an infection from the {window} days before it, so those partners are included. Your negative test rules out anyone earlier.", { window });
   }
   if (basis === "test-reaches-further") {
     return capped
@@ -141,15 +141,15 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent 
   if (infections.length > 0 && step > infections.length) {
     return (
       <View style={styles.flex}>
-        <SubHeader title={t("Notify Partners|title")} onBack={() => go(infections.length)} />
+        <SubHeader title={t("Notify partners")} onBack={() => go(infections.length)} />
         <ScrollView contentContainerStyle={styles.content}>
-          <Text style={styles.sectionTitle}>{t("Send this notification?")}</Text>
+          <Text style={styles.sectionTitle} accessibilityRole="header">{t("Send this notification?")}</Text>
           <Panel style={styles.cardBox}>
             {infections.map((x, i) => (
               <View key={x.sti} style={i > 0 && styles.nextInfection}>
                 <Text style={styles.cardLabel}>{x.name}</Text>
                 <Text style={styles.cardMeta}>
-                  {reached(x.sti) ? t("Contacts since {date}", { date: formatDay(notifyFrom(x)) }) : t("No contacts to notify")}
+                  {reached(x.sti) ? t("Partners since {date}", { date: formatDay(notifyFrom(x)) }) : t("No partners to notify")}
                 </Text>
               </View>
             ))}
@@ -168,7 +168,7 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent 
           </Panel>
           {tooMany ? (
             <Text style={styles.sectionHint}>
-              {t("You have more contacts than one send can reach. The most recent ones come first. Send again afterwards to reach the rest.")}
+              {t("You have more partners than one send can reach. The most recent ones come first. Send again afterwards to reach the rest.")}
             </Text>
           ) : null}
           <Pressable
@@ -218,11 +218,11 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent 
     };
     return (
       <View style={styles.flex}>
-        <SubHeader title={single !== null ? t("Notify Partners|title") : name} onBack={() => go(step - 1)} />
+        <SubHeader title={single !== null ? t("Notify partners") : name} onBack={() => go(step - 1)} />
         <ScrollView key={sti} contentContainerStyle={[styles.content, styles.fill]}>
           <View style={styles.question}>
           <Text style={[styles.questionTitle, narrow && styles.questionNarrow]}>
-            {rich("When were you last {negative}?", { negative: <Text style={styles.underline}>{t("negative")}</Text> })}
+            {rich("When were you last {negative}?", { negative: <Text style={styles.strong}>{t("negative")}</Text> })}
           </Text>
           {/* On a small phone the calendar needs the room. */}
           {narrow && calendarFor === sti ? null : (
@@ -233,7 +233,7 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent 
                   : carried
                     ? "Your last negative test for {sti}. Same date as before: change it if it was another day."
                     : "Date of your last negative test for {sti}. It helps to work out who to notify.",
-                { sti: <Text style={styles.underline}>{name}</Text> },
+                { sti: <Text style={styles.strong}>{name}</Text> },
               )}
             </Text>
           )}
@@ -269,7 +269,7 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent 
           {calendarFor === sti ? null : (
             <Panel style={styles.cardBox}>
               <Text style={styles.cardLabel}>
-                {reached(sti) ? t("Contacts since {date} will be notified", { date: formatDay(notifyFrom(current)) }) : t("No contacts to notify")}
+                {reached(sti) ? t("Partners since {date} will be notified", { date: formatDay(notifyFrom(current)) }) : t("No partners to notify")}
               </Text>
               {reached(sti) ? (
                 <>
@@ -298,7 +298,7 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent 
 
   return (
     <View style={styles.flex}>
-      <SubHeader title={t("Notify Partners|title")} onBack={onBack} />
+      <SubHeader title={t("Notify partners")} onBack={onBack} />
       <ScrollView contentContainerStyle={[styles.content, styles.fill]}>
         <View style={styles.question}>
         <Text style={[styles.questionTitle, narrow && styles.questionNarrow]}>{t("What did you test positive for?")}</Text>
@@ -364,8 +364,8 @@ const styles = StyleSheet.create({
     color: colors.text,
     marginTop: 4,
   },
-  underline: {
-    textDecorationLine: "underline",
+  strong: {
+    fontFamily: fonts.semibold,
   },
   sectionHint: {
     ...type.cardDesc,
@@ -411,7 +411,8 @@ const styles = StyleSheet.create({
   },
   cancel: {
     alignItems: "center",
-    paddingVertical: 6,
+    justifyContent: "center",
+    minHeight: 44,
   },
   cancelText: {
     color: colors.textMuted,

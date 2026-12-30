@@ -17,6 +17,11 @@ interface HomeScreenProps {
   alerts: AlertRecord[];
   /** Tests the user recorded; they can make an alert pointless. */
   message: string | null;
+  /** Alerts already seen that still need a test: Home must not look as if nothing is waiting. */
+  openAlerts: boolean;
+  /** Their prevention line, while it can still help. */
+  openPep: string | null;
+  onShowOpen: () => void;
   /** Notifications are off for AfterCare, so alerts cannot reach this phone. */
   pushBlocked: boolean;
   onOpenSettings: () => void;
@@ -33,6 +38,9 @@ export function HomeScreen({
   cards,
   alerts,
   message,
+  openAlerts,
+  openPep,
+  onShowOpen,
   pushBlocked,
   onOpenSettings,
   onScan,
@@ -91,6 +99,13 @@ export function HomeScreen({
             </Text>
           ) : null}
         </View>
+      ) : openAlerts ? (
+        <View style={[styles.quiet, short && styles.quietShort]}>
+          <Text style={styles.quietTitle} accessibilityRole="header">{t("You have an open alert")}</Text>
+          {openPep ? <Text style={styles.quietBody}>{openPep}</Text> : null}
+          <Text style={styles.quietBody}>{t("It stays on your To-do list until you add a test result.")}</Text>
+          <GhostButton label={t("See what to do")} onPress={onShowOpen} />
+        </View>
       ) : (
         <View style={[styles.quiet, short && styles.quietShort]}>
           <Text style={[styles.quietTitle, short && styles.quietTitleShort]} accessibilityRole="header">
@@ -98,7 +113,7 @@ export function HomeScreen({
           </Text>
           <Text style={styles.quietBody}>
             {cards.length === 0
-              ? t("Add the code from the card you took home to stay in the loop.")
+              ? t("Add a code when you meet someone. If either of you tests positive later, one tap tells the other, anonymously.")
               : t("You will see it here if someone you connected with reports an STI.")}
           </Text>
         </View>
@@ -126,7 +141,7 @@ export function HomeScreen({
           <Panel style={short ? { ...styles.notifyBlock, ...styles.notifyBlockShort } : styles.notifyBlock}>
             <Text style={styles.notifyTitle}>{t("Tested positive?")}</Text>
             <Text style={styles.notifyDesc}>
-              {t("Let the people you met know. They will not learn who you are.")}
+              {t("Let your partners know. They will not learn who you are.")}
             </Text>
             <GhostButton onPanel label={t("Notify partners")} onPress={onNotify} />
           </Panel>
