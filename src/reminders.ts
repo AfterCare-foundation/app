@@ -7,7 +7,7 @@ import * as Notifications from "expo-notifications";
 import { t } from "./i18n";
 import { retestNotifications } from "./advice";
 import { pushSupported } from "./push";
-import type { AlertRecord } from "./storage/secureStore";
+import { listHeldAlerts, type AlertRecord } from "./storage/secureStore";
 
 const body = () => t("You have a new message. Open the app to read it.");
 
@@ -46,7 +46,33 @@ export async function cancelRetestReminder(alertId: string, days: number): Promi
   }
 }
 
-/** For deleting data and resetting the install. Only retest reminders are ever scheduled locally. */
+/**
+ * An alert that came with a scan is held back on this phone for a while (matching.ts). The server
+ * sends no push for it, so the phone schedules its own, with the text of any other alert. Safe to
+ * call again: the same alert keeps one notification.
+ */
+export async function scheduleHeldAlerts(now: number = Date.now()): Promise<void> {
+  if (!pushSupported) {
+    return;
+  }
+  for (const held of await listHeldAlerts()) {
+    const at = new Date(held.dueAt);
+    if (at.getTime() <= now) {
+      continue;
+    }
+    try {
+      await Notifications.scheduleNotificationAsync({
+        identifier: `held-${held.id}`,
+        content: { title: "AfterCare", body: body(), sound: true },
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at },
+      });
+    } catch {
+      // Not fatal: the alert still shows when the app is opened.
+    }
+  }
+}
+
+/** For deleting data and resetting the install. Everything scheduled locally goes: retest reminders and held alerts. */
 export async function cancelAllRetestReminders(): Promise<void> {
   if (!pushSupported) {
     return;

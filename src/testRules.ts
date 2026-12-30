@@ -146,6 +146,30 @@ export function windowPassed(sti: string, testedAt: string, contactAt: string | 
   return waited >= windowDays;
 }
 
+/** The test settles the exposure for good: no second test is due later. */
+export function needsNoRetest(sti: string, check: TestCheck | undefined, contactAt: string | null): boolean {
+  return check?.kind === "positive" || (check?.kind === "negative" && windowPassed(sti, check.testedAt, contactAt));
+}
+
+/**
+ * Why an alert is covered, to be said on the card so that the user, or a clinician they show it to,
+ * can check the reasoning. None of them says when the contact was:
+ *   - "positive": a positive test after the contact;
+ *   - "reliable": a negative test from before the alert arrived, which only counts when the
+ *     infection's window had passed (`coverage`, `judgeEntry`);
+ *   - "recent": a negative test from the day the alert arrived or later. It always counts, however long
+ *     ago the contact was, so the text says for everyone that a second test may be needed.
+ */
+export type CoveredReason = "positive" | "reliable" | "recent";
+
+export function coveredReason(check: TestCheck, receivedAt: string): CoveredReason {
+  if (check.kind === "positive") {
+    return "positive";
+  }
+  const day = (iso: string) => startOfLocalDay(new Date(iso).getTime());
+  return day(check.testedAt) >= day(receivedAt) ? "recent" : "reliable";
+}
+
 /** The test makes this alert pointless: nothing is asked of the user. */
 export function isCovered(c: { kind: Coverage["kind"] } | null | undefined): boolean {
   return c?.kind === "positive" || c?.kind === "negative";

@@ -1,78 +1,129 @@
-// Screen background, header, and the bottom bar from the mockup.
+// Screen background, header, and the bottom bar.
 
-import type { ReactNode } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
+import { useContext, useId, type ReactNode } from "react";
+import { LinearGradient as Fade } from "expo-linear-gradient";
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from "react-native-svg";
 
-import { colors, fonts, radius } from "../theme";
+import { colors, fonts } from "../theme";
 import { t } from "../i18n";
 import { BackIcon, ChecklistIcon, GearIcon, HeartFilledIcon, InfoIcon } from "./Icons";
 import { Logo } from "./Logo";
 import { Wordmark } from "./Wordmark";
 
-/**
- * Site `.hero` in dark mode:
- *   radial-gradient(ellipse at 50% 0%, rgba(29, 78, 216, 0.3), transparent 60%)
- * Centred on the top edge. CSS sizes an ellipse to the farthest corner, so its
- * radii are sqrt(2) times half the width and sqrt(2) times the full height;
- * the colour stops end at 60% of that.
- */
-export function Screen({ children }: { children: ReactNode }) {
+/** Where the glow sits: behind the most important thing on the screen. */
+export type Glow = "home" | "tab" | "code" | "result" | "form";
+
+/** Height of the glow as a part of the screen, and its strength: weaker where there is more to read. */
+const GLOWS: Record<Glow, { y: number; strength: number; logo: boolean }> = {
+  home: { y: 0.31, strength: 1, logo: true },
+  tab: { y: 0.23, strength: 0.8, logo: true },
+  code: { y: 0.29, strength: 1, logo: false },
+  result: { y: 0.36, strength: 1, logo: false },
+  form: { y: 0.1, strength: 0.62, logo: false },
+};
+
+interface LightSpec {
+  id: string;
+  colour: string;
+  /** Opacity in the middle and halfway out; it is gone at the edge. */
+  strength: number;
+  half: number;
+  /** Middle and reach, as parts of the screen's width and height. */
+  cx: number;
+  cy: number;
+  rx: number;
+  ry: number;
+}
+
+const percent = (part: number) => `${part * 100}%`;
+
+/** Behind every screen: a grey room with one violet light from the right. */
+export function Screen({ children, glow = "home" }: { children: ReactNode; glow?: Glow }) {
+  // The first loading screen is drawn outside the provider, where useSafeAreaInsets would throw.
+  const insetTop = useContext(SafeAreaInsetsContext)?.top ?? 0;
+  const { height } = useWindowDimensions();
+  const { y, strength, logo } = GLOWS[glow];
+  // The logo stands on plain dark: its violet half would vanish in the violet light.
+  const dark = Math.min(0.3, (insetTop + HEADER_HEIGHT) / Math.max(height, 1));
+  // Two screens can be drawn at once (one slides over the other), so their gradients need their own names.
+  const own = useId().replace(/[^a-zA-Z0-9]/g, "");
+  const lights: LightSpec[] = [
+    { id: "violet", colour: "#744ed0", strength: 0.34 * strength, half: 0.14 * strength, cx: 0.98, cy: y, rx: 0.95, ry: 0.36 },
+  ];
   return (
     <View style={styles.screen}>
       <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" pointerEvents="none">
         <Defs>
-          <RadialGradient id="hero" cx="0.5" cy="0" rx="0.7071" ry="1.4142" fx="0.5" fy="0">
-            <Stop offset="0" stopColor="#1d4ed8" stopOpacity={0.3} />
-            <Stop offset="0.6" stopColor="#1d4ed8" stopOpacity={0} />
-          </RadialGradient>
+          <LinearGradient id={`sky${own}`} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0.14" stopColor={colors.bg} />
+            <Stop offset="0.48" stopColor={colors.bgMiddle} />
+            <Stop offset="0.78" stopColor={colors.bgLow} />
+            <Stop offset="1" stopColor={colors.bgEnd} />
+          </LinearGradient>
+          {lights.map((l) => (
+            <RadialGradient key={l.id} id={l.id + own} cx="0.5" cy="0.5" r="0.5" fx="0.5" fy="0.5">
+              <Stop offset="0" stopColor={l.colour} stopOpacity={l.strength} />
+              <Stop offset="0.5" stopColor={l.colour} stopOpacity={l.half} />
+              <Stop offset="1" stopColor={l.colour} stopOpacity={0} />
+            </RadialGradient>
+          ))}
+          <LinearGradient id={`top${own}`} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset={dark} stopColor={colors.bg} stopOpacity={1} />
+            <Stop offset={dark + 0.06} stopColor={colors.bg} stopOpacity={0.72} />
+            <Stop offset={dark + 0.18} stopColor={colors.bg} stopOpacity={0} />
+          </LinearGradient>
         </Defs>
-        <Rect x="0" y="0" width="100%" height="100%" fill="url(#hero)" />
+        <Rect x="0" y="0" width="100%" height="100%" fill={`url(#sky${own})`} />
+        {lights.map((l) => (
+          // A box around each light: its gradient fills the box, which makes it an ellipse.
+          <Rect key={l.id} x={percent(l.cx - l.rx)} y={percent(l.cy - l.ry)} width={percent(2 * l.rx)} height={percent(2 * l.ry)} fill={`url(#${l.id}${own})`} />
+        ))}
+        {logo ? <Rect x="0" y="0" width="100%" height="100%" fill={`url(#top${own})`} /> : null}
       </Svg>
       {children}
     </View>
   );
 }
 
-/**
- * Site `.logo-badge`, sized for a phone. The site sets the title to
- * clamp(2rem, 1.1rem + 3.5vw, 4rem), which is 32px at phone widths, and
- * derives everything else from that size in em:
- *   logo   1.3em square, pulled up 0.28em, top-aligned with the title
- *   gap    8px between logo and title
- */
-const TITLE_SIZE = 32;
+const LOGO_SIZE = 45;
+/** Space above the logo, the logo, and a little below. */
+const HEADER_HEIGHT = 62;
 
 export function Header() {
   const insets = useSafeAreaInsets();
   return (
-    <View style={[styles.header, { paddingTop: insets.top + 14 + TITLE_SIZE * 0.28 }]}>
-      <View style={styles.lockup}>
-        <View style={{ marginTop: -TITLE_SIZE * 0.28 }}>
-          <Logo size={TITLE_SIZE * 1.3} />
-        </View>
-        <Wordmark fontSize={TITLE_SIZE} />
-      </View>
+    <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
+      <Logo size={LOGO_SIZE} />
+      <Wordmark />
     </View>
   );
 }
 
-export function SubHeader({ title, onBack }: { title: string; onBack: () => void }) {
+export function SubHeader({ title, onBack, onPicture = false }: { title: string; onBack: () => void; /** Over the camera picture. */ onPicture?: boolean }) {
   const insets = useSafeAreaInsets();
   return (
     <View style={[styles.subHeader, { paddingTop: insets.top + 10 }]}>
-      <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel={t("Back")} hitSlop={12} style={styles.backButton}>
+      <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel={t("Back")} hitSlop={8} style={[styles.side, styles.backButton, onPicture && styles.backOnPicture]}>
         <BackIcon size={20} color={colors.text} />
       </Pressable>
-      <Text style={styles.subTitle}>{title}</Text>
-      <View style={styles.backButton} />
+      <Text style={styles.subTitle} accessibilityRole="header">{title}</Text>
+      <View style={styles.side} />
     </View>
   );
 }
 
 export type Tab = "home" | "todo" | "info" | "settings";
 
+const BAR_HEIGHT = 64;
+
+/** Room to leave at the end of a tab's content, so it can be scrolled clear of the floating bar. */
+export function useTabBarSpace(): number {
+  return BAR_HEIGHT + Math.max(useSafeAreaInsets().bottom - 8, 12) + 20;
+}
+
+/** The floating bar. The screen turns dark behind it, so the bar stands out and content fades away under it. */
 export function TabBar({ active, onSelect, todoCount = 0 }: { active: Tab; onSelect: (tab: Tab) => void; todoCount?: number }) {
   const insets = useSafeAreaInsets();
   const items: Array<{ key: Tab; label: string; icon: (color: string) => ReactNode }> = [
@@ -82,19 +133,21 @@ export function TabBar({ active, onSelect, todoCount = 0 }: { active: Tab; onSel
     { key: "settings", label: t("Settings"), icon: (c) => <GearIcon size={22} color={c} /> },
   ];
   return (
-    <View style={[styles.tabBar, { paddingBottom: Math.max(insets.bottom, 10) }]}>
-      {items.map((item) => {
+    <View style={[styles.barArea, { paddingBottom: Math.max(insets.bottom - 8, 12) }]} pointerEvents="box-none">
+      <Fade colors={["rgba(10, 10, 16, 0)", "rgba(10, 10, 16, 0.88)", colors.bg]} locations={[0, 0.4, 0.75]} style={StyleSheet.absoluteFill} pointerEvents="none" />
+      <View style={styles.tabBar}>
+        {items.map((item) => {
         const isActive = item.key === active;
-        const color = isActive ? colors.violetLight : colors.textMuted;
+        const color = isActive ? colors.text : colors.textMuted;
         return (
           <Pressable
             key={item.key}
             onPress={() => onSelect(item.key)}
             accessibilityRole="tab"
             accessibilityState={{ selected: isActive }}
-            style={styles.tabItem}
+            style={[styles.tabItem, isActive && styles.tabItemActive]}
           >
-            <View style={[styles.tabIcon, isActive && styles.tabIconActive]}>
+            <View>
               {item.icon(color)}
               {item.key === "todo" && todoCount > 0 ? (
                 <View style={styles.badge} accessibilityLabel={t("{count} open", { count: todoCount })}>
@@ -102,10 +155,11 @@ export function TabBar({ active, onSelect, todoCount = 0 }: { active: Tab; onSel
                 </View>
               ) : null}
             </View>
-            <Text style={[styles.tabLabel, { color }]}>{item.label}</Text>
+            <Text style={[styles.tabLabel, { color }]} numberOfLines={1} maxFontSizeMultiplier={1.3}>{item.label}</Text>
           </Pressable>
         );
       })}
+      </View>
     </View>
   );
 }
@@ -116,13 +170,11 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bg,
   },
   header: {
-    alignItems: "center",
-    paddingBottom: 18,
-  },
-  lockup: {
     flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 8,
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 6,
+    paddingBottom: 9,
   },
   subHeader: {
     flexDirection: "row",
@@ -131,43 +183,34 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 12,
   },
+  side: { width: 44, height: 44 },
   backButton: {
-    width: 36,
-    height: 36,
     alignItems: "center",
     justifyContent: "center",
+    borderRadius: 22,
+    backgroundColor: "rgba(255, 255, 255, 0.1)",
   },
+  backOnPicture: { backgroundColor: colors.onPicture },
   subTitle: {
     color: colors.text,
     fontFamily: fonts.semibold,
-    fontSize: 17,
+    fontSize: 18,
+    letterSpacing: -0.3,
   },
+  barArea: { position: "absolute", left: 0, right: 0, bottom: 0, paddingTop: 28, paddingHorizontal: 16 },
   tabBar: {
     flexDirection: "row",
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    backgroundColor: "rgba(10, 10, 16, 0.96)",
-    paddingTop: 8,
+    minHeight: BAR_HEIGHT,
+    padding: 5,
+    borderRadius: 32,
+    backgroundColor: colors.bar,
   },
-  tabItem: {
-    flex: 1,
-    alignItems: "center",
-    gap: 4,
-  },
-  tabIcon: {
-    width: 40,
-    height: 30,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 10,
-  },
-  tabIconActive: {
-    backgroundColor: "rgba(125, 71, 224, 0.18)",
-  },
+  tabItem: { flex: 1, alignItems: "center", justifyContent: "center", gap: 2, borderRadius: 27 },
+  tabItemActive: { backgroundColor: colors.barActive },
   badge: {
     position: "absolute",
-    top: -2,
-    right: 0,
+    top: -5,
+    right: -10,
     minWidth: 16,
     height: 16,
     borderRadius: 8,
@@ -179,6 +222,6 @@ const styles = StyleSheet.create({
   badgeText: { color: colors.bg, fontFamily: fonts.semibold, fontSize: 10 },
   tabLabel: {
     fontFamily: fonts.regular,
-    fontSize: 11,
+    fontSize: 10.5,
   },
 });

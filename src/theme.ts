@@ -1,33 +1,61 @@
-// Colours and type taken from after-care.eu and the hero mockup.
-// The site's `--purple` (#1d4ed8) is blue and is not the app accent.
+// The "violet lamp" look, on a calm near-black: one soft violet light.
+// Dark neutrals carry everything. Violet is light and selection. Teal is only the scanner and
+// "done". One gradient button per screen, ink blue to violet.
 
 export const colors = {
+  /** Behind the logo and at the top of every screen. */
   bg: "#0a0a10",
-  bg2: "#0f0f17",
-  surface: "rgba(255, 255, 255, 0.03)",
-  surfaceStrong: "rgba(28, 25, 52, 0.92)",
+  /** The lower half of a screen, where it turns a lighter grey. */
+  bgMiddle: "#0e0d14",
+  bgLow: "#111019",
+  bgEnd: "#0a0a10",
+  /** Text fields. */
+  surface: "rgba(255, 255, 255, 0.07)",
   border: "rgba(255, 255, 255, 0.1)",
-  borderStrong: "rgba(255, 255, 255, 0.14)",
-  /** The second button and the torch: a fill clear enough to read as a button on the dark background. */
-  surfaceRaised: "rgba(244, 244, 246, 0.14)",
-  text: "#f4f4f6",
-  textMuted: "#9ca3af",
-  textSoft: "#d1d5db",
+  borderStrong: "rgba(255, 255, 255, 0.18)",
+  /** The second button. */
+  button: "#1e1c27",
+  /** The second button inside a panel, where the background is lighter. */
+  buttonOnPanel: "#2a2736",
+  /** An option that can be picked, and the picked one. */
+  option: "#1e1c27",
+  optionPicked: "#5b4bb0",
+  /** The bottom bar and other tracks. */
+  bar: "#16151d",
+  barActive: "rgba(150, 112, 245, 0.22)",
+  /** Words and buttons on the camera picture. */
+  onPicture: "rgba(22, 21, 27, 0.86)",
+  text: "#f7f7f9",
+  textMuted: "#a9a8b2",
+  textSoft: "#d5d4dc",
   violet: "#7d47e0",
-  violetDeep: "#4b32ab",
   violetLight: "#a78bfa",
   teal: "#2dd4bf",
-  danger: "#f87171",
-  dangerTint: "rgba(248, 113, 113, 0.12)",
+  danger: "#ff8f8f",
+  dangerTint: "rgba(248, 113, 113, 0.16)",
   dangerBorder: "rgba(248, 113, 113, 0.5)",
 } as const;
 
-export const gradients = {
-  wordmark: ["#7d47e0", "#2dd4bf"] as const,
-  primary: ["#8b5cf6", "#2dd4bf"] as const,
-  notify: ["#8b5cf6", "#6d28d9"] as const,
-  sent: ["#20b486", "#138a72"] as const,
-  glow: ["rgba(125, 71, 224, 0.42)", "rgba(125, 71, 224, 0)"] as const,
+/** The main action. White is easy to read across the whole of it. */
+export const actionGradient = {
+  colors: ["#6a4fd0", "#35418a"],
+  start: { x: 0, y: 0.3 },
+  end: { x: 1, y: 0.7 },
+} as const;
+
+/** Grey glass with a little of the violet light on the right. */
+export const panelGradient = {
+  colors: ["rgba(255, 255, 255, 0.055)", "rgba(140, 105, 230, 0.08)"],
+  start: { x: 0, y: 0.2 },
+  end: { x: 0.9, y: 0.8 },
+} as const;
+
+/** The light around the main action. */
+export const actionGlow = {
+  shadowColor: "#845cf0",
+  shadowOpacity: 0.2,
+  shadowRadius: 16,
+  shadowOffset: { width: 0, height: 2 },
 } as const;
 
 export const fonts = {
@@ -36,59 +64,61 @@ export const fonts = {
 } as const;
 
 export const radius = {
-  panel: 18, // .trust li
-  card: 20,
-  button: 10, // .why-btn
+  panel: 24,
+  card: 32,
+  button: 22,
+  buttonSmall: 18,
   chip: 999,
 } as const;
 
-/** `.trust li` drop shadow. */
-export const panelShadow = {
-  shadowColor: "#000",
-  shadowOpacity: 0.3,
-  shadowRadius: 14,
-  shadowOffset: { width: 0, height: 10 },
-  elevation: 6,
-} as const;
-
 /**
- * Type scale from the site, at phone widths (px at a 16px root).
- *   sectionTitle  .section-title      clamp(1.5rem, ...) -> 24, 600, -0.03em, line 1.08
- *   slideTitle    .why-slide-title    1.25rem, 600, -0.02em, 85% white
- *   slideDesc     .why-slide-desc     0.875rem, line 1.55, 78% white
- *   cardTitle     .trust-title        0.9375rem, 600, -0.01em, white
- *   cardDesc      .trust-desc         0.8125rem, line 1.45, --gray
+ * Type scale.
+ *   headline      the one message of a screen
+ *   sectionTitle  a heading inside a longer screen
+ *   slideTitle    a question or smaller heading
+ *   slideDesc     running text
+ *   cardTitle     title inside a panel
+ *   cardDesc      text inside a panel
  */
 export const type = {
+  headline: {
+    fontFamily: fonts.semibold,
+    fontSize: 34,
+    lineHeight: 42,
+    letterSpacing: -1,
+    color: colors.text,
+  },
   sectionTitle: {
     fontFamily: fonts.semibold,
     fontSize: 24,
-    lineHeight: 26,
-    letterSpacing: -0.72,
+    lineHeight: 32,
+    letterSpacing: -0.6,
     color: colors.text,
   },
   slideTitle: {
     fontFamily: fonts.semibold,
     fontSize: 20,
+    lineHeight: 28,
     letterSpacing: -0.4,
-    color: "rgba(244, 244, 246, 0.85)",
+    color: colors.text,
   },
   slideDesc: {
     fontFamily: fonts.regular,
-    fontSize: 14,
-    lineHeight: 21.7,
-    color: "rgba(244, 244, 246, 0.78)",
+    fontSize: 15,
+    lineHeight: 22.5,
+    color: colors.textSoft,
   },
   cardTitle: {
     fontFamily: fonts.semibold,
-    fontSize: 15,
-    letterSpacing: -0.15,
+    fontSize: 16,
+    lineHeight: 23,
+    letterSpacing: -0.2,
     color: colors.text,
   },
   cardDesc: {
     fontFamily: fonts.regular,
     fontSize: 13,
-    lineHeight: 18.85,
+    lineHeight: 19,
     color: colors.textMuted,
   },
 } as const;

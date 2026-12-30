@@ -5,35 +5,35 @@
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { AlertRecord } from "../storage/secureStore";
-import { colors, fonts, radius, type } from "../theme";
-import { pepLine } from "../advice";
-import { isCovered } from "../testRules";
+import { colors, fonts, type } from "../theme";
+import { adviceFor, pepLine } from "../advice";
+import { coveredReason, isCovered, type TestCheck } from "../testRules";
 import { dayMonth, rich, t } from "../i18n";
 import { findSti, stiLabel } from "../sti";
 import { openWeb } from "../openWeb";
 import { GhostButton, GradientButton } from "./Buttons";
-import { BellIcon } from "./Icons";
 import { Panel } from "./Panel";
+import { useShortScreen } from "../useShortScreen";
 
 /** Name for lists and chips: "Gonorrhoea", "HIV". Unknown or generic reads "Unspecified STI". */
 export function stiTitle(sti: string): string {
   return findSti(sti) ? stiLabel(sti) : t("Unspecified STI");
 }
 
-/** The infection, underlined; the generic type reads "an STI" and is not underlined. */
+/** The infection, in bold; underlines are kept for things that can be tapped. */
 function Sti({ named }: { named: string | null }) {
   return named ? <Text style={styles.stiName}>{named}</Text> : <>{t("an STI")}</>;
 }
 
 /**
- * The alert sentence, as nested text so the infection can be underlined. Disease names start
- * with a capital; the generic type reads "an STI" and is not underlined.
+ * The alert sentence, as nested text so the infection can stand out. Disease names start
+ * with a capital.
  */
-export function ReportedText({ sti }: { sti: string }) {
+export function ReportedText({ sti, urgent = false }: { sti: string; /** The PEP or vaccine line follows: it says to go today. */ urgent?: boolean }) {
   const named = findSti(sti) ? stiLabel(sti) : null;
   return (
     <>
-      {rich("Someone you connected with has reported {sti}. Get tested when you can.", { sti: <Sti named={named} /> })}
+      {rich(urgent ? "Someone you connected with has reported {sti}." : "Someone you connected with has reported {sti}. Get tested when you can.", { sti: <Sti named={named} /> })}
     </>
   );
 }
@@ -56,25 +56,37 @@ export function formatDate(iso: string): string {
   return dayMonth(new Date(iso), true);
 }
 
-/** For a contact a test the user took later already covers. */
-function TestedText({ sti }: { sti: string }) {
+/** Why a test the user took covers this alert (see `coveredReason`). The contact day is never said. */
+function TestedText({ sti, alert, check }: { sti: string; alert: AlertRecord; check: TestCheck }) {
   const named = findSti(sti) ? stiLabel(sti) : null;
+  const reason = coveredReason(check, alert.receivedAt);
+  const reminds = !alert.retestOf && (adviceFor(sti)?.retestDays?.length ?? 0) > 0;
   return (
     <>
-      {rich("Someone you connected with has reported {sti}. You have already been tested, so {action}.", {
-        sti: <Sti named={named} />,
-        action: <Text style={styles.stiName}>{t("no further action is needed from you")}</Text>,
-      })}
+      {rich(
+        reason === "positive"
+          ? "Someone you connected with has reported {sti}. You tested positive for it on {date}, after this contact, so {action}."
+          : reason === "reliable"
+            ? "Someone you connected with has reported {sti}. You tested negative for it on {date}. That was long enough after the contact for a reliable result, so {action}."
+            : reminds
+              ? "Someone you connected with has reported {sti}. You tested negative for it on {date}. If the contact was very recent, a test can miss an infection. The app will remind you if you need a second one."
+              : "Someone you connected with has reported {sti}. You tested negative for it on {date}. If the contact was very recent, a test can miss an infection. Ask the clinic if you need a second one.",
+        {
+          sti: <Sti named={named} />,
+          date: formatDate(check.testedAt),
+          action: <Text style={styles.stiName}>{t("no further action is needed from you")}</Text>,
+        },
+      )}
     </>
   );
 }
 
-/** For an alert about a contact made before the user's own positive result. */
+/** For an alert about a contact made before the user reported the same infection themselves. */
 function NoActionText({ sti }: { sti: string }) {
   const named = findSti(sti) ? stiLabel(sti) : null;
   return (
     <>
-      {rich("Someone you connected with has reported {sti}. The contact appears to be from before your positive test, so {action}.", {
+      {rich("Someone you connected with has reported {sti}. The contact was before you reported it yourself, so this alert tells you nothing new and {action}.", {
         sti: <Sti named={named} />,
         action: <Text style={styles.stiName}>{t("no further action is needed from you")}</Text>,
       })}
@@ -84,9 +96,9 @@ function NoActionText({ sti }: { sti: string }) {
 
 interface ExposureCardProps {
   alert: AlertRecord;
-  /** "OK": mark the alert as seen. */
+  /** The main button: mark the alert as seen. */
   onDone: () => void;
-  /** When this phone saved the card the alert came through, or null when unknown. */
+  /** The latest the contact can have been, for the prevention line only; null when unknown or too long ago. */
   contactAt?: string | null;
   /** "I've been tested recently": opens the test date form, once per alert. Omitted where it makes no sense. */
   onTested?: () => void;
@@ -95,26 +107,27 @@ interface ExposureCardProps {
 export function ExposureCard({ alert, onDone, contactAt = null, onTested }: ExposureCardProps) {
   const tested = alert.testCheck;
   const okay = alert.noAction || isCovered(tested);
+  const recent = !alert.noAction && tested !== undefined && isCovered(tested) && coveredReason(tested, alert.receivedAt) === "recent";
   // Worked out when the alert is shown, so the deadline reflects the time that has passed.
   const pep = alert.sti && !okay ? pepLine(alert.sti, contactAt) : null;
+  // The line breaks in these texts were made for a centred card; here the words run on.
+  const headline = (recent ? t("No action for now") : okay ? t("No action needed") : alert.retestOf ? t("Time to get\ntested again") : t("You may have been\nexposed to an STI")).replace("\n", " ");
+  const short = useShortScreen();
   return (
-    <Panel tint="blue" style={styles.card}>
-      <View style={okay ? styles.badgeOk : styles.badge}>
-        <BellIcon size={18} color={okay ? colors.teal : colors.violetLight} />
-      </View>
-      <Text style={styles.headline}>
-        {okay ? t("No action needed") : alert.retestOf ? t("Time to get\ntested again") : t("You may have been\nexposed to an STI")}
+    <View style={styles.card}>
+      <Text style={[styles.headline, short && styles.headlineShort]} accessibilityRole="header">
+        {headline}
       </Text>
       <Text style={styles.body}>
         {alert.sti ? (
           alert.noAction ? (
             <NoActionText sti={alert.sti} />
-          ) : isCovered(tested) ? (
-            <TestedText sti={alert.sti} />
+          ) : tested && isCovered(tested) ? (
+            <TestedText sti={alert.sti} alert={alert} check={tested} />
           ) : alert.retestOf ? (
             <RetestText sti={alert.sti} />
           ) : (
-            <ReportedText sti={alert.sti} />
+            <ReportedText sti={alert.sti} urgent={pep !== null} />
           )
         ) : (
           alert.alert
@@ -123,21 +136,36 @@ export function ExposureCard({ alert, onDone, contactAt = null, onTested }: Expo
       {pep ? <Text style={styles.prevention}>{pep}</Text> : null}
       {!okay && !alert.retestOf ? (
         <Text style={styles.calm}>
-          {t("Exposure does not mean infection.")}
+          <Text style={styles.calmLead}>{t("Exposure does not mean infection.")}</Text>
           {alert.sti === "hiv" ? "\n" + t("Most exposures do not lead to HIV, and treatment today works very well.") : ""}
         </Text>
       ) : null}
-      <GradientButton label="OK" onPress={onDone} style={styles.button} />
-      {tested && !alert.noAction ? (
+      <GradientButton label={okay || !alert.sti ? t("Done") : t("Add to To-do list")} onPress={onDone} style={styles.button} />
+      {tested && !okay ? (
         <Text style={styles.lastTest}>
-          {okay
-            ? t("Last test: {date}", { date: formatDate(tested.testedAt) })
-            : t("Your test on {date} does not clear this alert. Get tested when you can.", { date: formatDate(tested.testedAt) })}
+          {t("Your test on {date} does not clear this alert. It was before the contact, or too soon after it to be reliable. Get tested when you can.", { date: formatDate(tested.testedAt) })}
         </Text>
-      ) : onTested && !alert.noAction ? (
-        <GhostButton label={t("I've been tested recently")} onPress={onTested} />
+      ) : onTested && !tested && !alert.noAction ? (
+        <GhostButton label={t("I've been tested recently")} onPress={onTested} style={styles.second} />
       ) : null}
-    </Panel>
+    </View>
+  );
+}
+
+/**
+ * What an open alert said, for someone who has already pressed the main button or "Find a test": shown above
+ * the test form reached from the To-do list, so the advice and the helplines can be read again.
+ */
+export function OpenAdvice({ sti, pep, onFindTest }: { sti: string; pep: string | null; onFindTest: () => void }) {
+  return (
+    <View style={styles.advice}>
+      <Text style={styles.body}>
+        <ReportedText sti={sti} urgent={pep !== null} />
+      </Text>
+      {pep ? <Text style={styles.prevention}>{pep}</Text> : null}
+      {sti === "hiv" ? <HelplineBlock /> : null}
+      <TestFinderBlock onFindTest={onFindTest} />
+    </View>
   );
 }
 
@@ -152,11 +180,11 @@ export function TestFinderBlock({
 }) {
   return (
     <Panel style={styles.finder}>
-      <Text style={styles.finderTitle}>{t("Need a test?")}</Text>
+      <Text style={styles.finderTitle} accessibilityRole="header">{t("Need a test?")}</Text>
       <Text style={styles.finderText}>
         {t("AfterCare is not a medical service. To find a place to get tested, we recommend using the European Test Finder.")}
       </Text>
-      <GhostButton label={t("Find a test")} onPress={onFindTest} />
+      <GhostButton onPanel label={t("Find a test")} onPress={onFindTest} />
       {onDismiss ? (
         <Pressable
           onPress={onDismiss}
@@ -180,13 +208,13 @@ export function HelplineBlock() {
   const call = (number: string) => void Linking.openURL(`tel:${number}`);
   return (
     <Panel style={styles.finder}>
-      <Text style={styles.finderTitle}>{t("Want to talk to someone?")}</Text>
+      <Text style={styles.finderTitle} accessibilityRole="header">{t("Want to talk to someone?")}</Text>
       <Text style={styles.finderText}>
         {t("The AIDS-Hilfe offers anonymous counselling by phone, and a chat for gay and bisexual men.")}
       </Text>
-      <GhostButton label={t("Germany: 0180 33 19411")} style={styles.wide} onPress={() => call("01803319411")} />
-      <GhostButton label={t("Berlin: 030 19411")} style={styles.wide} onPress={() => call("03019411")} />
-      <GhostButton label={t("Gay Health Chat (online)")} style={styles.wide} onPress={() => void openWeb("https://www.gayhealthchat.de/")} />
+      <GhostButton onPanel label={t("Germany: 0180 33 19411")} onPress={() => call("01803319411")} />
+      <GhostButton onPanel label={t("Berlin: 030 19411")} onPress={() => call("03019411")} />
+      <GhostButton onPanel label={t("Gay Health Chat (online)")} onPress={() => void openWeb("https://www.gayhealthchat.de/")} />
       <Text style={styles.helplineHours}>
         {t("Germany: Mon–Fri 9–21, Sat and Sun 12–14. Berlin: daily 16–22. Chat: daily 17–20.")}
       </Text>
@@ -208,58 +236,19 @@ export function formatDateTime(iso: string): string {
 }
 
 const styles = StyleSheet.create({
-  card: {
-    padding: 22,
-    paddingTop: 20,
-    gap: 16,
-    alignItems: "center",
-  },
-  badge: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "rgba(125, 71, 224, 0.18)",
-    borderWidth: 1,
-    borderColor: "rgba(168, 130, 255, 0.5)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  // Same teal as the "No new alerts" card: all good.
-  badgeOk: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "rgba(45, 212, 191, 0.12)",
-    borderWidth: 1,
-    borderColor: "rgba(45, 212, 191, 0.4)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  headline: {
-    ...type.slideTitle,
-    color: colors.text,
-    textAlign: "center",
-  },
-  body: {
-    ...type.slideDesc,
-    color: colors.textSoft,
-    textAlign: "center",
-    paddingHorizontal: 4,
-  },
-  prevention: {
-    ...type.slideDesc,
-    color: colors.text,
-    textAlign: "center",
-    paddingHorizontal: 4,
-  },
-  finder: {
-    padding: 20,
-    gap: 10,
-  },
-  calm: { ...type.slideDesc, color: colors.textSoft, textAlign: "center", paddingHorizontal: 4 },
-  lastTest: { ...type.cardDesc, color: colors.textSoft, textAlign: "center", marginTop: 2 },
+  advice: { gap: 12 },
+  card: { gap: 12, paddingHorizontal: 6 },
+
+  headline: { ...type.headline, fontSize: 32, lineHeight: 40 },
+  headlineShort: { fontSize: 26, lineHeight: 33 },
+  body: { ...type.slideDesc },
+  prevention: { ...type.slideDesc, color: colors.text },
+  finder: { padding: 20, gap: 8 },
+  calm: { ...type.slideDesc },
+  lastTest: { ...type.cardDesc, color: colors.textSoft },
+  calmLead: { fontFamily: fonts.semibold, color: colors.text },
   stiName: {
-    textDecorationLine: "underline",
+    fontFamily: fonts.semibold,
   },
   helplineHours: { ...type.cardDesc, fontSize: 12, textAlign: "center" },
   finderDismiss: {
@@ -278,10 +267,6 @@ const styles = StyleSheet.create({
     ...type.cardDesc,
     marginBottom: 8,
   },
-  // Equal choices, so equally wide.
-  wide: { alignSelf: "stretch" },
-  button: {
-    alignSelf: "stretch",
-    marginTop: 2,
-  },
+  second: { marginHorizontal: -6 },
+  button: { alignSelf: "stretch", marginTop: 10, marginHorizontal: -6 },
 });

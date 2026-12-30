@@ -15,6 +15,7 @@ import { randomToken } from "../crypto/random";
 import { describeError, subscribeToCard } from "../flows";
 import type { CardRecord } from "../storage/secureStore";
 import { colors, fonts, radius, type } from "../theme";
+import { useShortScreen } from "../useShortScreen";
 
 interface GenerateScreenProps {
   onBack: () => void;
@@ -22,6 +23,7 @@ interface GenerateScreenProps {
 }
 
 export function GenerateScreen({ onBack, onGenerated }: GenerateScreenProps) {
+  const short = useShortScreen();
   const [url, setUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -54,10 +56,10 @@ export function GenerateScreen({ onBack, onGenerated }: GenerateScreenProps) {
   return (
     <View style={styles.flex}>
       <SubHeader title={t("Show a code")} onBack={onBack} />
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={[styles.content, short && styles.contentShort]}>
         <View style={styles.qrBox}>
           {url ? (
-            <QRCode value={url} size={220} backgroundColor="#ffffff" color="#1b1040" />
+            <QRCode value={url} size={220} backgroundColor="#ffffff" color="#15141a" />
           ) : busy ? (
             <ActivityIndicator color={colors.violet} />
           ) : (
@@ -65,12 +67,13 @@ export function GenerateScreen({ onBack, onGenerated }: GenerateScreenProps) {
           )}
         </View>
 
-        <Text style={styles.hint}>
-          {t("Ask the other person to scan this code, or share the link with them. Once they connect, either of you can notify the other.")}
-        </Text>
-
-        {url ? (
-          <Text style={styles.hint}>{t("Lay your phone flat, so the other camera only sees the code.")}</Text>
+        {url || busy ? (
+          <View style={styles.words}>
+            <Text style={styles.lead}>{t("Let the other person scan this code")}</Text>
+            <Text style={styles.hint}>
+              {t("Lay your phone flat, so their camera only sees the code. Or share the link. Then either of you can notify the other.")}
+            </Text>
+          </View>
         ) : null}
 
         {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -100,37 +103,35 @@ export function GenerateScreen({ onBack, onGenerated }: GenerateScreenProps) {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
-  content: { paddingHorizontal: 18, paddingBottom: 32, gap: 14, alignItems: "stretch" },
+  // Room for the glow above the code: the list cuts off whatever reaches past its top.
+  content: { paddingHorizontal: 16, paddingTop: 48, paddingBottom: 32, gap: 14, alignItems: "stretch" },
+  contentShort: { paddingTop: 20 },
   qrBox: {
     alignSelf: "center",
     alignItems: "center",
     justifyContent: "center",
-    width: 260,
-    height: 260,
+    width: 264,
+    height: 264,
     backgroundColor: "#ffffff",
     borderRadius: radius.card,
     // Brand glow around the card; the code itself stays dark on white so it scans.
-    shadowColor: "#7d47e0",
-    shadowOpacity: 0.55,
-    shadowRadius: 26,
+    shadowColor: "#845cf0",
+    shadowOpacity: 0.5,
+    shadowRadius: 30,
     shadowOffset: { width: 0, height: 0 },
   },
-  qrFallback: { color: "#0a0a10", fontFamily: fonts.regular },
-  hint: {
-    color: colors.textSoft,
-    fontFamily: fonts.regular,
-    fontSize: 13.5,
-    lineHeight: 20,
-    textAlign: "center",
-  },
+  qrFallback: { color: colors.bg, fontFamily: fonts.regular },
+  words: { gap: 4, paddingHorizontal: 4, marginTop: 6 },
+  lead: { ...type.cardTitle },
+  hint: { color: colors.textSoft, fontFamily: fonts.regular, fontSize: 14, lineHeight: 21 },
   error: {
     color: colors.danger,
     fontFamily: fonts.regular,
     fontSize: 13.5,
     lineHeight: 20,
-    textAlign: "center",
+    paddingHorizontal: 4,
   },
-  privacy: { padding: 16, gap: 4, marginTop: 6 },
+  privacy: { padding: 20, gap: 4, marginTop: 6 },
   privacyTitle: { ...type.cardTitle },
   privacyText: { ...type.cardDesc },
 });

@@ -21,8 +21,8 @@ const SEND_LIMIT_DAY = "You've reached today's limit for notifications. Try agai
 const SEND_LIMIT_MONTH = "You've reached the limit for notifications. Try again in {days} days.";
 // agreed (the monthly limit when the slot opens within a day)
 const SEND_LIMIT_MONTH_TOMORROW = "You've reached the limit for notifications. Try again tomorrow.";
-// agreed: shown when some contacts have not scanned their card yet; their alerts go out later
-const ON_ITS_WAY = "Your alert is on its way. Anyone who hasn't scanned their card yet will get it as soon as they do.";
+// agreed: shown when some contacts have not scanned their card yet; their alerts wait with the card
+const ON_ITS_WAY = "Your alert is on its way. Anyone who hasn't scanned their card yet will get it after they do.";
 // agreed: shown when a send could not reach the server and will be retried
 const SEND_PENDING = "Your alert is saved. It will be sent as soon as AfterCare can reach the server.";
 // draft, Q4 (existing string)

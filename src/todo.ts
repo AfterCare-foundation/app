@@ -9,8 +9,9 @@
 // A test that covers the exposure takes it off the list. One that does not (taken too early) leaves it
 // there with its date, and it takes no further test until a retest alert arrives (see judgeEntry for the one free try per exposure). An alert not yet seen stays on Home as the card; it joins the list once the user has seen it.
 
+import { pepLine } from "./advice";
 import { isCovered } from "./testRules";
-import type { AlertRecord } from "./storage/secureStore";
+import type { AlertRecord, CardRecord } from "./storage/secureStore";
 
 export function exposureKey(alert: AlertRecord): string {
   return alert.retestOf ?? alert.id;
@@ -82,4 +83,27 @@ export function untested(group: TodoGroup): AlertRecord[] {
 /** A test has already been entered on the row and did not clear it. */
 export function judged(group: TodoGroup): boolean {
   return group.alerts.some((a) => a.testCheck !== undefined);
+}
+
+/**
+ * The prevention line (PEP, vaccine) that still applies to an open exposure, or null. A seen alert
+ * leaves Home for the To-do list, and the time limit on this advice keeps running there, so both
+ * places ask again. Give it one group for that row, or all groups for Home.
+ */
+export function openPepLine(
+  groups: readonly TodoGroup[],
+  cards: readonly Pick<CardRecord, "etHash" | "scannedAt">[],
+  now: number = Date.now(),
+): string | null {
+  for (const { sti, alerts } of groups) {
+    for (const alert of alerts) {
+      // A recorded test, even an early one, does not take the offer away.
+      const scannedAt = cards.find((c) => c.etHash === alert.etHash)?.scannedAt ?? null;
+      const line = pepLine(sti, scannedAt, now);
+      if (line !== null) {
+        return line;
+      }
+    }
+  }
+  return null;
 }

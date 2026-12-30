@@ -101,9 +101,11 @@ test("join card: waiting, paired with a box, paired with null, and a bad answer"
   assert.deepEqual(await v3JoinCard({ ...proof(), box: BOX }), { status: "waiting" });
   assert.deepEqual(check(calls[0], "POST", "/v3/cards").body, { ...plainProof, box: BOX });
   stub(200, { status: "paired", box: "B".repeat(380) });
-  assert.deepEqual(await v3JoinCard({ ...proof(), box: BOX }), { status: "paired", box: "B".repeat(380) });
+  assert.deepEqual(await v3JoinCard({ ...proof(), box: BOX }), { status: "paired", box: "B".repeat(380), alerts: [] });
+  stub(200, { status: "paired", box: BOX, alerts: ["C".repeat(380), 5] });
+  assert.deepEqual(await v3JoinCard({ ...proof(), box: BOX }), { status: "paired", box: BOX, alerts: ["C".repeat(380)] });
   stub(200, { status: "paired", box: null });
-  assert.deepEqual(await v3JoinCard({ ...proof(), box: BOX }), { status: "paired", box: null });
+  assert.deepEqual(await v3JoinCard({ ...proof(), box: BOX }), { status: "paired", box: null, alerts: [] });
   for (const bad of [{ status: "paired" }, { status: "paired", box: 5 }, { status: "full" }, {}]) {
     stub(200, bad);
     await assert.rejects(v3JoinCard({ ...proof(), box: BOX }), (e: V3Error) => e.code === "unexpected");

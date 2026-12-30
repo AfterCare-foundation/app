@@ -6,6 +6,7 @@
 //
 // Each infection has one entry in ADVICE. Where sources differ, the strictest value is used.
 // The values are health content: a clinician has to confirm the table before release.
+// The Info page names the main ones for the user: `src/sources.ts`.
 // Sources (checked 2026-10):
 //   HIV        BHIVA/BASHH/BIA 2020 https://www.bashh.org/_userfiles/pages/files/hivtesting2020wiley.pdf
 //              EACS 2025 https://eacs.sanfordguide.com/en/eacs-hiv/art/eacs-post-exposure-prophylaxis
@@ -17,10 +18,14 @@
 //              IUSTI 2020 https://iusti.org/wp-content/uploads/2020/11/2020-Syphilis-guideline.pdf
 //              6-week check: German AWMF/DSTIG 059-002, known via
 //              https://www.rki.de/DE/Aktuelles/Publikationen/RKI-Ratgeber/Ratgeber/Ratgeber_Syphilis.html
-//   gonorrhoea BASHH 2025 https://www.bashh.org/_userfiles/pages/files/gc_guideline_2025_final.pdf
-//              Swiss guideline https://kssg.guidelines.ch/guideline/1118/de
-//   chlamydia  BASHH 2026 https://www.bashh.org/_userfiles/pages/files/bashh_chlamydia_guideline_july_2026.pdf
-//              Swiss guideline (same page as above)
+//   chlamydia  European guideline (IUSTI) 2025: a test within 2 weeks of a contact is repeated 2 weeks
+//              after it. The British one (BASHH 2026) says the same.
+//              https://cris.maastrichtuniversity.nl/ws/portalfiles/portal/249387613/Duker-2025-management-of-Chlamydia-trachomatis-infections.pdf
+//              https://www.bashh.org/_userfiles/pages/files/bashh_chlamydia_guideline_july_2026.pdf
+//   gonorrhoea BASHH 2025, 2 weeks: https://www.bashh.org/_userfiles/pages/files/gc_guideline_2025_final.pdf
+//              The European guideline (IUSTI 2020) gives no waiting time.
+//              Checked 2026-12. The German guidelines (DSTIG 2026, AWMF 059-006) mention a test
+//              window but give no number for either. Until then the app used 21 and 28 days, from a Swiss hospital page of 2013.
 //   mpox       WHO, ECDC; STIKO/RKI https://www.rki.de/SharedDocs/FAQs/DE/Impfen/Mpox/FAQ-Liste_gesamt.html
 // Doxy-PEP is not suggested on purpose: it can drive antibiotic resistance, and people who use it
 // do so without being told by a partner, so the advice would not reach them and would only promote it.
@@ -68,19 +73,19 @@ export const ADVICE: Record<string, AdviceEntry> = {
   },
   gonorrhoea: {
     deadlineHours: null,
-    windowDays: 21,
-    retestDays: [21],
+    windowDays: 14,
+    retestDays: [14],
     treatBeforeResults: true,
-    source: "BASHH 2025, Swiss guideline",
-    lastReviewed: "2026-10",
+    source: "BASHH 2025",
+    lastReviewed: "2026-12",
   },
   chlamydia: {
     deadlineHours: null,
-    windowDays: 28,
-    retestDays: [28],
+    windowDays: 14,
+    retestDays: [14],
     treatBeforeResults: true,
-    source: "BASHH 2026, Swiss guideline",
-    lastReviewed: "2026-10",
+    source: "IUSTI 2025, BASHH 2026",
+    lastReviewed: "2026-12",
   },
   mpox: {
     deadlineHours: 14 * 24,
@@ -114,6 +119,8 @@ function startOfUtcDay(iso: string): number | null {
  * The single line the alert card shows: only for infections with a prevention deadline (HIV
  * PEP 72 hours, mpox vaccine 14 days), and only while that deadline can still be met. The
  * deadline counts from the save time, the latest the contact can have been. Otherwise null.
+ * A clinic decides by how long ago the contact was, so the line says roughly when: no more than its
+ * being shown gives away already. "Probably", because a card can be scanned days after the contact.
  */
 export function pepLine(sti: string, scannedAt: string | null, now: number = Date.now()): string | null {
   const entry = adviceFor(sti);
@@ -125,8 +132,17 @@ export function pepLine(sti: string, scannedAt: string | null, now: number = Dat
     return null;
   }
   return sti === "mpox"
-    ? t("It may not be too late for a preventive vaccination. Contact a clinic or your doctor today.")
-    : t("It may not be too late for preventive treatment (PEP). Contact a clinic or emergency department today.");
+    ? t("It may not be too late for a preventive vaccination. Go to a clinic or your doctor today and tell them the contact was probably in the last two weeks.")
+    : t("It may not be too late for preventive treatment (PEP). Go to a clinic or emergency department today and tell them the contact was probably in the last few days.");
+}
+
+/** The end of a UTC day (YYYY-MM-DD). */
+export const endOfDay = (day: string): number => new Date(`${day}T00:00:00Z`).getTime() + DAY_MS;
+
+/** Whether PEP or a vaccine can still help, for a contact that was at the latest at `contactBy`. */
+export function preventionPossible(sti: string, contactBy: number, now: number): boolean {
+  const hours = adviceFor(sti)?.deadlineHours ?? null;
+  return hours !== null && now - contactBy <= hours * HOUR_MS;
 }
 
 /**

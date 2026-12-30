@@ -23,10 +23,20 @@ export function isAfterCareCode(raw: string): boolean {
 
 /**
  * The camera reports a code again and again while it is in view. Only a new AfterCare code is
- * taken, so "Scan another" does not take the card that still lies there, and nothing else in the
+ * taken, so "Scan more" does not take the card that still lies there, and nothing else in the
  * room stops the camera or is sent anywhere.
  */
 export function judge(raw: string, settled: ReadonlyMap<string, Settled>): Seen {
   const code = raw.trim();
   return settled.get(code) ?? (isAfterCareCode(code) ? "take" : "not_ours");
+}
+
+/**
+ * The code in a link that opened the app, or null when the link is not a card's. The phone's own
+ * camera opens such a link after a card was scanned with it (`associatedDomains` in app.json). The
+ * code sits behind the "#", which a browser never sends to the website.
+ */
+export function codeInLink(url: string | null): string | null {
+  const ours = /^(https:\/\/(www\.)?after-care\.eu\/connect\/?|aftercare:\/\/connect\/?)#et=/i;
+  return url !== null && ours.test(url) && isAfterCareCode(url) ? url : null;
 }

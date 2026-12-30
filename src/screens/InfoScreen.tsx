@@ -5,11 +5,12 @@ import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "r
 
 import { openWeb } from "../openWeb";
 import { t } from "../i18n";
-import { Header } from "../components/Chrome";
+import { Header, useTabBarSpace } from "../components/Chrome";
 import { TestFinderBlock } from "../components/ExposureCard";
 import { ArrowRightIcon } from "../components/Icons";
 import { Panel } from "../components/Panel";
-import { colors, fonts, type } from "../theme";
+import { MEDICAL_SOURCES, SUMMARY } from "../sources";
+import { colors, fonts, radius, type } from "../theme";
 
 type UseCase = "club" | "sauna" | "home";
 const USE_CASES: { id: UseCase; label: string }[] = [
@@ -42,7 +43,7 @@ const connected = (extra: string): Step => ({
 const STEPS: Record<UseCase, Step[]> = {
   club: [
     { title: "Tear", desc: "Split a card in half, like a cloakroom stub: one side each." },
-    { title: "Keep", desc: "Hang onto your half." },
+    { title: "Keep", desc: "Keep your half." },
     { title: "Scan", desc: "Scan it in the app, whenever you're ready." },
     connected("Your halves match up once you've both scanned."),
     NOTIFIED,
@@ -88,7 +89,7 @@ const FAQ = [
   },
   {
     q: "What does a notification say?",
-    a: "That someone you were connected with tested positive, and for what if they chose to say. It is a prompt to get tested, not a diagnosis.",
+    a: "That someone you were connected with tested positive, and for which infection. It is a prompt to get tested, not a diagnosis.",
   },
   {
     q: "Why can I not see how many people I notified?",
@@ -137,24 +138,73 @@ function LinkRow({ link }: { link: { title: string; desc: string; url: string } 
           <Text style={styles.cardTitle}>{t(link.title)}</Text>
           <Text style={styles.cardDesc}>{t(link.desc)}</Text>
         </View>
-        <ArrowRightIcon size={16} color={colors.teal} />
+        <ArrowRightIcon size={16} color={colors.violetLight} />
       </Panel>
     </Pressable>
+  );
+}
+
+const SOURCES_Q = "Where does the medical information come from?";
+
+/** Closed for most people. Opened, a short answer; the full list, for clinicians, folds out inside it. */
+function SourcesCard({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  const [all, setAll] = useState(false);
+  return (
+    <Panel style={styles.card}>
+      <Pressable onPress={onToggle} hitSlop={open ? 0 : 18} accessibilityRole="button" accessibilityState={{ expanded: open }}>
+        <Text style={styles.cardTitle}>{t(SOURCES_Q)}</Text>
+      </Pressable>
+      {open ? (
+        <>
+          <Text style={styles.cardDesc}>
+            {t("From medical guidelines. AfterCare is not a medical service, so a doctor always has the last word.")}
+          </Text>
+          {all
+            ? MEDICAL_SOURCES.map((x) => (
+                <Pressable
+                  key={x.title}
+                  onPress={() => void openLink({ title: x.title, desc: x.source, url: x.url })}
+                  accessibilityRole="link"
+                  style={styles.source}
+                >
+                  <Text style={styles.sourceRule}>{t(x.title, { days: x.days })}</Text>
+                  <Text style={[styles.cardDesc, styles.sourceLink]}>{t(x.source)}</Text>
+                </Pressable>
+              ))
+            : SUMMARY.map((x) => (
+                <Text key={x.text} style={[styles.sourceRule, styles.source]}>
+                  {t(x.text, x.vars)}
+                </Text>
+              ))}
+          <Pressable
+            onPress={() => setAll(!all)}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: all }}
+            style={styles.sourceToggle}
+          >
+            <Text style={styles.sourceToggleText}>{t(all ? "Show less" : "Show all sources")}</Text>
+          </Pressable>
+        </>
+      ) : null}
+    </Panel>
   );
 }
 
 export function InfoScreen() {
   const [useCase, setUseCase] = useState<UseCase>("club");
   const [openFaq, setOpenFaq] = useState<string | null>(null);
+  const space = useTabBarSpace();
   return (
-    <ScrollView contentContainerStyle={styles.content}>
+    <ScrollView contentContainerStyle={[styles.content, { paddingBottom: space }]}>
       <Header />
 
+      <Text style={styles.headline} accessibilityRole="header">
+        {t("How it works")}
+      </Text>
       <Text style={styles.intro}>
         {t("Add a code when you meet someone. If either of you tests positive later, one tap tells the other, anonymously.")}
       </Text>
-
-      <Text style={[styles.title, styles.firstTitle]}>{t("How it works")}</Text>
       <View style={styles.toggle} accessibilityRole="tablist">
         {USE_CASES.map((uc) => {
           const active = uc.id === useCase;
@@ -171,6 +221,7 @@ export function InfoScreen() {
           );
         })}
       </View>
+      {useCase === "sauna" ? <Text style={styles.soon}>{t("Sauna codes are coming soon. This is how they will work.")}</Text> : null}
       <View style={styles.list}>
         {STEPS[useCase].map((step, i) => (
           <Panel key={`${useCase}-${step.title}`} style={styles.step}>
@@ -185,7 +236,7 @@ export function InfoScreen() {
         ))}
       </View>
 
-      <Text style={styles.title}>{t("What stays private")}</Text>
+      <Text style={styles.title} accessibilityRole="header">{t("What stays private")}</Text>
       <View style={styles.list}>
         {PRIVACY.map((item) => (
           <Panel key={item.title} style={styles.card}>
@@ -195,7 +246,7 @@ export function InfoScreen() {
         ))}
       </View>
 
-      <Text style={styles.title}>{t("Questions")}</Text>
+      <Text style={styles.title} accessibilityRole="header">{t("Questions")}</Text>
       <View style={styles.list}>
         {FAQ.map((item) => {
           const open = openFaq === item.q;
@@ -213,20 +264,21 @@ export function InfoScreen() {
             </Pressable>
           );
         })}
+        <SourcesCard open={openFaq === SOURCES_Q} onToggle={() => setOpenFaq(openFaq === SOURCES_Q ? null : SOURCES_Q)} />
       </View>
 
       <View style={styles.finder}>
         <TestFinderBlock onFindTest={() => void openLink(TEST_FINDER)} />
       </View>
 
-      <Text style={styles.title}>{t("Learn more")}</Text>
+      <Text style={styles.title} accessibilityRole="header">{t("Learn more")}</Text>
       <View style={styles.list}>
         {LINKS.map((link) => (
           <LinkRow key={link.url} link={link} />
         ))}
       </View>
 
-      <Text style={styles.title}>{t("Contact")}</Text>
+      <Text style={styles.title} accessibilityRole="header">{t("Contact")}</Text>
       <LinkRow link={CONTACT} />
 
       <Text style={styles.tagline}>{t("Take care with AfterCare 💜")}</Text>
@@ -235,42 +287,30 @@ export function InfoScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 18, paddingBottom: 28, gap: 14 },
-  title: { ...type.sectionTitle, marginTop: 32 },
-  firstTitle: { marginTop: 18 },
+  content: { paddingHorizontal: 16, gap: 12 },
+  title: { ...type.sectionTitle, marginTop: 32, paddingHorizontal: 6 },
+  headline: { ...type.headline, marginTop: 24, paddingHorizontal: 6 },
   list: { gap: 10 },
+  soon: { ...type.cardTitle, textAlign: "center" },
   finder: { marginTop: 18 },
-  card: { padding: 16, gap: 4 },
+  source: { paddingTop: 10 },
+  sourceRule: { ...type.cardDesc, color: colors.text },
+  sourceLink: { textDecorationLine: "underline" },
+  sourceToggle: { alignSelf: "flex-start", paddingTop: 14 },
+  sourceToggleText: { ...type.cardDesc, fontFamily: fonts.semibold, color: colors.violetLight },
+  card: { padding: 18, gap: 2 },
   cardTitle: { ...type.cardTitle },
   cardDesc: { ...type.cardDesc },
-  intro: { ...type.cardDesc, fontSize: 16, lineHeight: 23 },
-  toggle: {
-    flexDirection: "row",
-    alignSelf: "center",
-    gap: 6,
-    padding: 4,
-    backgroundColor: "rgba(244, 244, 246, 0.05)",
-    borderWidth: 1,
-    borderColor: "rgba(244, 244, 246, 0.10)",
-    borderRadius: 999,
-  },
-  toggleBtn: { borderRadius: 999, paddingVertical: 7, paddingHorizontal: 22 },
-  toggleBtnActive: { backgroundColor: "rgba(244, 244, 246, 0.18)" },
-  toggleText: { fontFamily: fonts.regular, fontSize: 14, color: "rgba(244, 244, 246, 0.55)" },
-  toggleTextActive: { color: colors.text },
-  step: { flexDirection: "row", alignItems: "flex-start", gap: 12, padding: 16 },
-  num: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: "rgba(45, 212, 191, 0.4)",
-    backgroundColor: "rgba(45, 212, 191, 0.12)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  numText: { ...type.cardTitle, fontSize: 13, color: colors.teal },
-  linkRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14, paddingHorizontal: 16 },
+  intro: { ...type.slideDesc, marginTop: -4, marginBottom: 6, paddingHorizontal: 6 },
+  toggle: { flexDirection: "row", padding: 4, backgroundColor: colors.bar, borderRadius: radius.chip },
+  toggleBtn: { flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: radius.chip, paddingHorizontal: 6 },
+  toggleBtnActive: { backgroundColor: colors.optionPicked },
+  toggleText: { fontFamily: fonts.regular, fontSize: 14, color: colors.textSoft },
+  toggleTextActive: { fontFamily: fonts.semibold, color: colors.text },
+  step: { flexDirection: "row", alignItems: "flex-start", gap: 14, padding: 18 },
+  num: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.buttonOnPanel, alignItems: "center", justifyContent: "center" },
+  numText: { ...type.cardTitle, fontSize: 15 },
+  linkRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 16, paddingHorizontal: 18 },
   stepBody: { flex: 1, gap: 2 },
   tagline: { ...type.cardTitle, textAlign: "center", marginTop: 32 },
 });

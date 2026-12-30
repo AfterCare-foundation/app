@@ -2,8 +2,13 @@
 //
 // The user is never asked "who". It follows from the infection and the last
 // date they are sure they were healthy:
-//   - last negative test (or completed treatment) known: contacts saved on or
-//     after that day, but never further back than the standard lookback;
+//   - last negative test known: contacts saved since that day, and before it
+//     for as long as the infection can stay hidden from a test (`windowDays` in
+//     advice.ts): someone met shortly before the test may have caught it, or
+//     passed it on, without the test showing it. Never further back than the
+//     standard lookback;
+//   - known, but the infection has no such waiting time in our sources: the
+//     test cannot safely rule anyone out, so the standard lookback;
 //   - not known: the standard lookback period for that infection, counted
 //     back from today (a freshly received positive result is assumed).
 // In every case nothing goes back further than the server keeps contacts.
@@ -13,15 +18,14 @@
 // encounter time (spec 3.3, `activated_at`): scans happen 0 to 24 hours after
 // the encounter, so no extra date is asked from the user.
 
+import { adviceFor } from "./advice";
+import { MAX_CONTACTS_PER_CAMPAIGN } from "./senderLimit";
 import type { CardRecord } from "./storage/secureStore";
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Server subscriptions expire after 6 months, so older contacts cannot be reached. Keep in step with the backend's SUBSCRIPTION_TTL_DAYS. */
 export const MAX_AGE_DAYS = 180;
-
-/** `POST /notify` accepts at most this many contacts per campaign. */
-export const MAX_CONTACTS_PER_CAMPAIGN = 100;
 
 // Partner notification lookback, counted back from the positive result. We
 // launch in Germany, so DSTIG is the primary source; where it gives no period,
@@ -71,13 +75,6 @@ export const LOOKBACK_DAYS: Readonly<Record<string, number>> = {
   lice: 90,
 };
 
-/** Where a period comes from, in words a user knows. Mycoplasma has no number in any guideline. */
-export function lookbackSource(sti: string): string {
-  return sti === "mycoplasma"
-    ? "German and European STI guidelines (approximate for this infection)"
-    : "German and European STI guidelines";
-}
-
 /** Used for infections without their own value: the most common infections' period. */
 export function lookbackDays(sti: string): number {
   const days = Object.prototype.hasOwnProperty.call(LOOKBACK_DAYS, sti) ? LOOKBACK_DAYS[sti] : undefined;
@@ -113,53 +110,88 @@ export interface NotifyCriteria {
   lastNegative: number | null;
 }
 
+/** Days an infection can stay hidden from a test, or null when our sources give none. */
+const windowOf = (sti: string): number | null => adviceFor(sti)?.windowDays ?? null;
+
 /** The moment contacts must be newer than. */
 export function notifyFrom(criteria: NotifyCriteria, now: number = Date.now()): number {
   const floor = now - MAX_AGE_DAYS * DAY_MS;
   // The standard period is the longest anyone is looked back for, whatever the date picked:
-  // a negative test from before it adds nothing, so the period starts at the later of the two.
+  // a negative test that reaches back before it adds nothing, so the period starts at the later of the two.
   const standard = now - lookbackDays(criteria.sti) * DAY_MS;
-  const start = criteria.lastNegative === null ? standard : Math.max(standard, criteria.lastNegative);
+  const window = windowOf(criteria.sti);
+  const start =
+    criteria.lastNegative === null || window === null
+      ? standard
+      : Math.max(standard, criteria.lastNegative - window * DAY_MS);
   return Math.max(floor, start);
 }
 
-/**
- * Contacts to notify, newest first: inside the period, not yet told about this
- * infection, never more than the per-campaign cap.
- */
-export function selectContacts(
-  cards: readonly CardRecord[],
-  criteria: NotifyCriteria,
-  now: number = Date.now(),
-): CardRecord[] {
+/** Every contact inside the period and not yet told about this infection. */
+function inPeriod(cards: readonly CardRecord[], criteria: NotifyCriteria, now: number): CardRecord[] {
   const from = notifyFrom(criteria, now);
-  return cards
-    .filter((card) => {
-      const t = new Date(card.scannedAt).getTime();
-      return t >= from && t <= now && !alreadyTold(card, criteria.sti);
-    })
-    .sort((a, b) => new Date(b.scannedAt).getTime() - new Date(a.scannedAt).getTime())
-    .slice(0, MAX_CONTACTS_PER_CAMPAIGN);
+  return cards.filter((card) => {
+    const t = new Date(card.scannedAt).getTime();
+    return t >= from && t <= now && !alreadyTold(card, criteria.sti);
+  });
 }
 
-export type WindowBasis = "negative-test" | "test-too-old" | "standard";
+/** One contact and what to tell them: only the infections whose period they fall into. */
+export interface Target {
+  card: CardRecord;
+  stis: string[];
+}
 
 /**
- * Why the notification period starts where it does: the last negative test (nobody before it can
- * have been infected by this person), or the usual period for the infection, because there is no
- * test or it is older than that period. `days` is the usual period as applied; `capped` is true
- * when the guideline period is longer than the app can reach.
+ * Whom one send reaches, newest contact first. Each infection has its own period and its own last
+ * negative test, so with two infections a contact from four months ago may hear about chlamydia and
+ * not about gonorrhoea. Everyone gets one alert, whatever it names.
+ *
+ * `more` = there are more contacts than one send may reach. The screen must say so: those told are
+ * skipped the next time, so sending again reaches the rest.
+ */
+export function selectTargets(
+  cards: readonly CardRecord[],
+  criteria: readonly NotifyCriteria[],
+  now: number = Date.now(),
+): { targets: Target[]; more: boolean } {
+  const found = new Map<string, Target>();
+  for (const one of criteria) {
+    for (const card of inPeriod(cards, one, now)) {
+      const target = found.get(card.etHash) ?? { card, stis: [] };
+      target.stis.push(one.sti);
+      found.set(card.etHash, target);
+    }
+  }
+  const all = [...found.values()].sort((a, b) => new Date(b.card.scannedAt).getTime() - new Date(a.card.scannedAt).getTime());
+  return { targets: all.slice(0, MAX_CONTACTS_PER_CAMPAIGN), more: all.length > MAX_CONTACTS_PER_CAMPAIGN };
+}
+
+export type WindowBasis = "negative-test" | "test-reaches-further" | "no-window" | "standard";
+
+/**
+ * Why the notification period starts where it does:
+ *   - "negative-test": the test, minus `window` days in which it could have missed an infection;
+ *   - "test-reaches-further": the same, but that would go beyond the usual period, so that one is used;
+ *   - "no-window": there is a test, but no waiting time to judge it by, so the usual period;
+ *   - "standard": no test.
+ * `days` is the usual period as applied; `capped` is true when the guideline period is longer than
+ * the app can reach.
  */
 export function windowBasis(
   criteria: NotifyCriteria,
   now: number = Date.now(),
-): { basis: WindowBasis; days: number; capped: boolean } {
+): { basis: WindowBasis; days: number; capped: boolean; window: number } {
   const guideline = lookbackDays(criteria.sti);
   const days = Math.min(guideline, MAX_AGE_DAYS);
-  const capped = guideline > MAX_AGE_DAYS;
+  const window = windowOf(criteria.sti);
+  const rest = { days, capped: guideline > MAX_AGE_DAYS, window: window ?? 0 };
   if (criteria.lastNegative === null) {
-    return { basis: "standard", days, capped };
+    return { basis: "standard", ...rest };
   }
-  const basis = criteria.lastNegative > now - days * DAY_MS ? "negative-test" : "test-too-old";
-  return { basis, days, capped };
+  if (window === null) {
+    return { basis: "no-window", ...rest };
+  }
+  const narrows = criteria.lastNegative - window * DAY_MS > now - days * DAY_MS;
+  return { basis: narrows ? "negative-test" : "test-reaches-further", ...rest };
 }

@@ -79,6 +79,7 @@ const KEY_TESTS = "tests.index";
 const KEY_SENDER_LOG = "sender.log";
 const KEY_SENDS = "sends.index";
 const KEY_SEND_GROUPS = "sendgroups.index";
+const KEY_HELD = "held.index";
 
 export interface CardRecord {
   etHash: string;
@@ -121,10 +122,11 @@ export interface MatchDevice {
   registeredOn: string | null;
 }
 
-/** One tap of Notify (one infection) whose alerts are not all sent yet. */
+/** One tap of Notify (one or more infections) whose alerts are not all sent yet. */
 export interface PendingGroup {
   id: string;
-  sti: string;
+  /** Every infection reported with this tap. */
+  stis: string[];
   createdAt: string;
   /** The campaign went into the sender log (its first request was accepted). Set once. */
   counted: boolean;
@@ -144,10 +146,23 @@ export interface PendingSend {
    */
   deviceId?: string;
   inboxId?: string;
+  /** What `payload` tells this contact: the reported infections whose period they fall into. */
+  stis: string[];
   /** 380 Base64 characters, already encrypted. Replayed unchanged on every retry. */
   payload: string;
   /** When the first request for this alert went out; retries stop 7 days later. */
   firstTriedAt?: string;
+}
+
+/**
+ * An alert that came with a scan and is not shown yet (matching.ts `holdAlerts`). Still locked: it is
+ * opened with the card's key when it is due.
+ */
+export interface HeldAlert {
+  id: string;
+  etHash: string;
+  enc: string;
+  dueAt: string;
 }
 
 export interface AlertRecord {
@@ -157,9 +172,17 @@ export interface AlertRecord {
   enc: string;
   /** The message id inside the plaintext. Used with `sti` to drop repeats. */
   messageId?: string;
+  /** Message ids of unread alerts about the same infection that this one took the place of (incoming.ts). */
+  replaces?: string[];
   /** Card that decrypted it, or null when no local token fits. */
   etHash: string | null;
   sti: string | null;
+  /**
+   * Set on an alert that waited with the card: the latest the contact can have been, by the sender's
+   * own scan, or null when that is too long ago for prevention. This phone may have scanned the card
+   * much later, so its own scan says little. Absent on other alerts. Never shown.
+   */
+  contactBy?: string | null;
   /** Set when the user taps the card's button. Local only. */
   acknowledgedAt: string | null;
   /** The retest reminder with this many days has been dismissed (see advice.ts `retestDue`). */
@@ -407,13 +430,14 @@ export async function saveCard(token: Uint8Array): Promise<CardRecord> {
 export async function saveMatchCard(
   token: Uint8Array,
   inbox: { inboxIdHex: string; inboxSecretHex: string },
+  now: number = Date.now(),
 ): Promise<CardRecord> {
   const existing = await getCard(etHash(token));
   if (existing) {
     return existing;
   }
   const record = await saveCard(token);
-  return (await updateCard(record.etHash, { inbox, pairing: "waiting", joinPending: true })) ?? record;
+  return (await updateCard(record.etHash, { scannedAt: new Date(now).toISOString(), inbox, pairing: "waiting", joinPending: true })) ?? record;
 }
 
 /** Removes one card from the phone. Alerts that came through it stay. */
@@ -583,7 +607,9 @@ async function wipeRecords(): Promise<void> {
   const tests = await readIndex(KEY_TESTS);
   const sends = await readIndex(KEY_SENDS);
   const groups = await readIndex(KEY_SEND_GROUPS);
+  const held = await readIndex(KEY_HELD);
   await Promise.all([
+    ...held.map((id) => store.deleteItem(`held.${id}`)),
     ...sends.map((id) => store.deleteItem(`send.${id}`)),
     ...groups.map((id) => store.deleteItem(`sendgroup.${id}`)),
     ...cards.map((id) => store.deleteItem(`card.${id}`)),
@@ -599,6 +625,7 @@ async function wipeRecords(): Promise<void> {
     KEY_TESTS,
     KEY_SENDS,
     KEY_SEND_GROUPS,
+    KEY_HELD,
     LEGACY_KEY_DEVICE,
     KEY_MATCH_DEVICE,
     KEY_INSTALL_SECRET,
@@ -654,14 +681,16 @@ export async function resetOldDataOnce(): Promise<boolean> {
 
 export async function listPendingGroups(): Promise<PendingGroup[]> {
   const ids = await readIndex(KEY_SEND_GROUPS);
-  const groups = await Promise.all(ids.map((id) => readJson<PendingGroup>(`sendgroup.${id}`)));
-  return groups.filter((g): g is PendingGroup => g !== null);
+  // Test builds before co-infections stored one infection as `sti`.
+  const groups = await Promise.all(ids.map((id) => readJson<PendingGroup & { sti?: string }>(`sendgroup.${id}`)));
+  return groups.flatMap((g) => (g === null ? [] : [{ ...g, stis: g.stis ?? (g.sti === undefined ? [] : [g.sti]) }]));
 }
 
 export async function listPendingSends(): Promise<PendingSend[]> {
   const ids = await readIndex(KEY_SENDS);
-  const sends = await Promise.all(ids.map((id) => readJson<PendingSend>(`send.${id}`)));
-  return sends.filter((x): x is PendingSend => x !== null);
+  const sends = (await Promise.all(ids.map((id) => readJson<PendingSend>(`send.${id}`)))).filter((x): x is PendingSend => x !== null);
+  const old = sends.some((x) => x.stis === undefined) ? await listPendingGroups() : [];
+  return sends.map((x) => (x.stis === undefined ? { ...x, stis: old.find((g) => g.id === x.groupId)?.stis ?? [] } : x));
 }
 
 export async function savePendingGroup(group: PendingGroup): Promise<void> {
@@ -694,6 +723,25 @@ export async function deletePendingGroup(id: string): Promise<void> {
   }
   await writeIndex(KEY_SEND_GROUPS, (await readIndex(KEY_SEND_GROUPS)).filter((x) => x !== id));
   await store.deleteItem(`sendgroup.${id}`);
+}
+
+// ---- Alerts that came with a scan and wait to be shown (matching.ts) ----
+
+export async function listHeldAlerts(): Promise<HeldAlert[]> {
+  const ids = await readIndex(KEY_HELD);
+  const held = await Promise.all(ids.map((id) => readJson<HeldAlert>(`held.${id}`)));
+  return held.filter((x): x is HeldAlert => x !== null);
+}
+
+export async function saveHeldAlert(alert: Omit<HeldAlert, "id">): Promise<void> {
+  const id = randomUuid();
+  await writeJson(`held.${id}`, { ...alert, id });
+  await writeIndex(KEY_HELD, [...(await readIndex(KEY_HELD)), id]);
+}
+
+export async function removeHeldAlert(id: string): Promise<void> {
+  await writeIndex(KEY_HELD, (await readIndex(KEY_HELD)).filter((x) => x !== id));
+  await store.deleteItem(`held.${id}`);
 }
 
 // ---- Sender log (senderLimit.ts) ----

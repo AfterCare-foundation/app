@@ -99,6 +99,15 @@ export function BackIcon({ size = 20, color = "#fff", strokeWidth = 1.8 }: IconP
   );
 }
 
+/** Points left; turn it for the other directions. */
+export function ChevronIcon({ size = 20, color = "#fff", strokeWidth = 1.8 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="m15 18-6-6 6-6" />
+    </Svg>
+  );
+}
+
 export function ArrowInIcon({ size = 16, color = "#fff", strokeWidth = 1.9 }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">

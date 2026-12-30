@@ -217,7 +217,7 @@ Built 2026-12-18.
 
 ## Questions and decisions
 
-- **Q1 — decided:** 3 campaigns per rolling 24 hours, 6 per rolling 30 days, 100 contacts per
+- **Q1 — decided:** 3 campaigns per rolling 24 hours, 6 per rolling 30 days, 100 contacts (300 since 2026-12-29) per
   campaign. A campaign counts when its first request is accepted; unsuccessful ones don't count.
 - **Q2 — decided:** "Delete my data" erases the server data and everything on the phone except
   the sender log: cards, inboxes, partner addresses, alerts, tests, sent log, device identity,
@@ -237,7 +237,7 @@ Built 2026-12-18.
   or a whole send spread over an hour) trade slower alerts for a bit more privacy, and with few
   users there is little other traffic to land in between. Q4's "back to back" was decided before
   this was known.
-- **Q8 — decided (2026-12-18):** contacts who have not scanned yet get a saved alert that goes out
+- **Q8 — replaced (2026-12-29):** the alert now waits with the card on the server (README, "An alert for someone who scans late"). Before that, **decided (2026-12-18):** contacts who have not scanned yet get a saved alert that goes out
   once they have, for 28 days from the tap. The user is told "Your alert is on its way. Anyone
   who hasn't scanned their card yet will get it as soon as they do." rather than nothing (so
   nobody assumes a partner already knows). The limit refusal names the wait: "tomorrow" for the

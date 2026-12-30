@@ -5,7 +5,8 @@ import { randomBytes } from "node:crypto";
 
 import { allowCleartextForTesting } from "../src/api/client";
 import { setRandomSourceForTesting } from "../src/crypto/random";
-import { setStoreBackendForTesting, type StoreBackend } from "../src/storage/secureStore";
+import { sendAlerts, type NotifyHooks, type NotifyOutcome } from "../src/matching";
+import { setStoreBackendForTesting, type CardRecord, type StoreBackend } from "../src/storage/secureStore";
 
 process.env.EXPO_PUBLIC_API_URL = "http://api.test";
 (globalThis as Record<string, unknown>).__DEV__ = false;
@@ -113,6 +114,8 @@ interface WaitingRow {
   box2: string | null;
   pick1: string | null;
   pick2: string | null;
+  /** Alerts the first phone left for the second. */
+  alerts: string[];
 }
 
 export interface StoredMessage {
@@ -203,13 +206,13 @@ export function matchingServer(server: FakeServer): MatchingServer {
     const row = state.rows.get(route_id);
     if (row && row.pick2 !== null && (row.pick1 === pickup_secret || row.pick2 === pickup_secret)) {
       // A re-scan after the exchange: the other box again; the stored boxes are never replaced.
-      return { status: 200, body: { status: "paired", box: row.pick1 === pickup_secret ? row.box2 : row.box1 } };
+      return { status: 200, body: { status: "paired", box: row.pick1 === pickup_secret ? row.box2 : row.box1, ...(row.pick2 === pickup_secret && row.alerts.length > 0 ? { alerts: row.alerts } : {}) } };
     }
     if (state.burned.has(route_id)) {
       return { status: 409, body: { detail: "code_in_use" } };
     }
     if (!row) {
-      state.rows.set(route_id, { box1: box, box2: null, pick1: pickup_secret, pick2: null });
+      state.rows.set(route_id, { box1: box, box2: null, pick1: pickup_secret, pick2: null, alerts: [] });
       return { status: 200, body: { status: "waiting" } };
     }
     if (row.pick2 === null && row.pick1 === pickup_secret) {
@@ -220,7 +223,7 @@ export function matchingServer(server: FakeServer): MatchingServer {
       row.box2 = box;
       row.pick2 = pickup_secret;
       state.burned.add(route_id);
-      return { status: 200, body: { status: "paired", box: row.box1 } };
+      return { status: 200, body: { status: "paired", box: row.box1, ...(row.alerts.length > 0 ? { alerts: row.alerts } : {}) } };
     }
     return { status: 409, body: { detail: "code_in_use" } };
   });
@@ -244,6 +247,7 @@ export function matchingServer(server: FakeServer): MatchingServer {
       row!.pick1 = "confirmed";
     } else {
       row!.box1 = null;
+      row!.alerts = [];
       row!.pick2 = "confirmed";
     }
     if (row!.pick1 === "confirmed" && row!.pick2 === "confirmed") {
@@ -258,6 +262,7 @@ export function matchingServer(server: FakeServer): MatchingServer {
     if (side === null) {
       return forbidden("unknown_card");
     }
+    row!.alerts = [];
     if (row!.pick2 === null) {
       state.rows.delete(route_id); // not burned: the card can be used again
     } else if (side === 1) {
@@ -268,6 +273,20 @@ export function matchingServer(server: FakeServer): MatchingServer {
       row!.pick2 = null;
     }
     return { status: 200, body: { status: "ok" } };
+  });
+  server.handle("POST /v3/cards/alert", (b) => {
+    const { route_id, pickup_secret, payload } = body(b);
+    const row = state.rows.get(route_id);
+    if (own(row, pickup_secret) === null) {
+      return forbidden("unknown_card");
+    }
+    if (row!.pick2 !== null || state.burned.has(route_id)) {
+      return { status: 200, body: { status: "scanned" } };
+    }
+    if (!row!.alerts.includes(payload)) {
+      row!.alerts.push(payload);
+    }
+    return { status: 200, body: { status: "left" } };
   });
   const proven = (list: { inbox_id: string; inbox_secret: string }[]) =>
     list.every((i) => state.inboxes.get(i.inbox_id) === i.inbox_secret);
@@ -304,4 +323,9 @@ export function matchingServer(server: FakeServer): MatchingServer {
     return { status: 200, body: { status: "ok" } };
   });
   return state;
+}
+
+/** One infection for every contact: most sending rules do not depend on how many are reported. */
+export function sendOne(contacts: readonly CardRecord[], sti: string, hooks: NotifyHooks, now?: number): Promise<NotifyOutcome> {
+  return sendAlerts(contacts.map((card) => ({ card, stis: [sti] })), [sti], hooks, now);
 }

@@ -14,9 +14,9 @@ import {
   pullInbox,
   retryPendingSends,
   scanCard,
-  sendAlerts,
   type NotifyHooks,
   type PushInfo,
+  sendAlerts,
 } from "../src/matching";
 import { DAY_MS, SenderLimitError } from "../src/senderLimit";
 import {
@@ -32,7 +32,7 @@ import {
   setStoreBackendForTesting,
   type CardRecord,
 } from "../src/storage/secureStore";
-import { matchingServer, memoryStore, reset, setup, type FakeServer, type MatchingServer, type MemoryStore, type Reply } from "./support";
+import { matchingServer, memoryStore, reset, setup, type FakeServer, type MatchingServer, type MemoryStore, type Reply, sendOne } from "./support";
 
 let events: string[];
 let server: FakeServer;
@@ -41,8 +41,8 @@ let sender: MemoryStore;
 let hookCalls: string[];
 
 const hooks: NotifyHooks = {
-  async afterFirstDelivery(sti) {
-    hookCalls.push(sti);
+  async afterFirstDelivery(stis) {
+    hookCalls.push(...stis);
   },
 };
 
@@ -57,6 +57,8 @@ const push: PushInfo = { token: "ab".repeat(32), platform: "ios", lang: "en" };
 const as = (phone: MemoryStore) => setStoreBackendForTesting(phone);
 const T0 = Date.UTC(2026, 11, 18, 10, 0, 0);
 const NOTIFY = "POST /v3/notify";
+/** A server that cannot keep an alert with a card yet: the alert waits on this phone, as before. */
+const olderServer = () => server.handle("POST /v3/cards/alert", () => ({ status: 404, body: { detail: "Not Found" } }));
 const notifyBodies = () =>
   (server.bodies.get(NOTIFY) ?? []) as { campaign_id: string; deliveries: { device_id: string; inbox_id: string; payload: string }[] }[];
 
@@ -87,8 +89,8 @@ const answer = (route: string, reply: Reply) => server.handle(route, () => reply
 test("an alert from A reaches B: one request per contact, B opens it with the card's key", async () => {
   const { cards, partners } = await pairWith(2);
   as(sender);
-  const outcome = await sendAlerts(cards, "chlamydia", hooks, T0);
-  assert.deepEqual(outcome, { sent: 2, pending: 0, waiting: 0, expired: 0 });
+  const outcome = await sendOne(cards, "chlamydia", hooks, T0);
+  assert.deepEqual(outcome, { sent: 2, left: 0, pending: 0, waiting: 0, expired: 0 });
   assert.equal(notifyBodies().length, 2, "one request per contact");
   for (const body of notifyBodies()) {
     assert.equal(body.deliveries.length, 1);
@@ -112,7 +114,7 @@ test("the request addresses the partner, never the sender, and carries no identi
   const { cards } = await pairWith(1);
   as(sender);
   const mine = await loadMatchDevice();
-  await sendAlerts(cards, "hiv", hooks, T0);
+  await sendOne(cards, "hiv", hooks, T0);
   const text = JSON.stringify(notifyBodies());
   assert.ok(!text.includes(mine!.deviceIdHex));
   assert.ok(!text.includes(mine!.credentialHex));
@@ -124,7 +126,7 @@ test("the request addresses the partner, never the sender, and carries no identi
 test("the payload holds the infection and the UTC send date, and only that card's key opens it", async () => {
   const { cards } = await pairWith(2);
   as(sender);
-  await sendAlerts(cards, "syphilis", hooks, T0);
+  await sendOne(cards, "syphilis", hooks, T0);
   const [first] = notifyBodies();
   const card = cards.find((c) => c.partner!.inboxIdHex === first.deliveries[0].inbox_id)!;
   const opened = decryptMessage(msgKey(cardToken(card)), first.deliveries[0].payload);
@@ -137,7 +139,7 @@ test("the payload holds the infection and the UTC send date, and only that card'
 test("a campaign counts once however many contacts it reaches, and each card is marked notified", async () => {
   const { cards } = await pairWith(3);
   as(sender);
-  await sendAlerts(cards, "hiv", hooks, T0);
+  await sendOne(cards, "hiv", hooks, T0);
   assert.equal((await loadSenderLog(T0)).length, 1);
   for (const card of await listCards()) {
     assert.deepEqual(card.notifiedStis, ["hiv"]);
@@ -152,15 +154,15 @@ test("the fourth campaign in 24 hours is refused before anything is built or sen
   const { cards } = await pairWith(1);
   as(sender);
   for (const [i, sti] of ["hiv", "syphilis", "chlamydia"].entries()) {
-    await sendAlerts(cards, sti, hooks, T0 + i * 60 * 60 * 1000);
+    await sendOne(cards, sti, hooks, T0 + i * 60 * 60 * 1000);
   }
   const before = notifyBodies().length;
-  await assert.rejects(sendAlerts(cards, "gonorrhea", hooks, T0 + 4 * 60 * 60 * 1000), (e: SenderLimitError) => e.reason === "day");
+  await assert.rejects(sendOne(cards, "gonorrhea", hooks, T0 + 4 * 60 * 60 * 1000), (e: SenderLimitError) => e.reason === "day");
   assert.equal(notifyBodies().length, before, "nothing sent");
   assert.equal((await listPendingSends()).length, 0, "nothing saved either");
   assert.equal((await loadSenderLog(T0)).length, 3);
   // A day later it works again.
-  await sendAlerts(cards, "gonorrhea", hooks, T0 + DAY_MS + 3 * 60 * 60 * 1000);
+  await sendOne(cards, "gonorrhea", hooks, T0 + DAY_MS + 3 * 60 * 60 * 1000);
   assert.equal(notifyBodies().length, before + 1);
 });
 
@@ -169,17 +171,17 @@ test("the seventh campaign in 30 days is refused", async () => {
   as(sender);
   const stis = ["hiv", "syphilis", "chlamydia", "gonorrhea", "mpox", "hepatitis_b"];
   for (const [i, sti] of stis.entries()) {
-    await sendAlerts(cards, sti, hooks, T0 + i * 2 * DAY_MS);
+    await sendOne(cards, sti, hooks, T0 + i * 2 * DAY_MS);
   }
-  await assert.rejects(sendAlerts(cards, "hepatitis_c", hooks, T0 + 12 * DAY_MS), (e: SenderLimitError) => e.reason === "month");
+  await assert.rejects(sendOne(cards, "hepatitis_c", hooks, T0 + 12 * DAY_MS), (e: SenderLimitError) => e.reason === "month");
 });
 
 test("a send that never reached the server is not counted, is saved, and is retried with the same body", async () => {
   const { cards } = await pairWith(1);
   as(sender);
   answer(NOTIFY, "network");
-  const outcome = await sendAlerts(cards, "hiv", hooks, T0);
-  assert.deepEqual(outcome, { sent: 0, pending: 1, waiting: 0, expired: 0 });
+  const outcome = await sendOne(cards, "hiv", hooks, T0);
+  assert.deepEqual(outcome, { sent: 0, left: 0, pending: 1, waiting: 0, expired: 0 });
   assert.equal((await loadSenderLog(T0)).length, 0, "not counted");
   assert.deepEqual(hookCalls, []);
   assert.deepEqual((await getCard(cards[0].etHash))?.notifiedStis, [], "not marked notified");
@@ -189,7 +191,7 @@ test("a send that never reached the server is not counted, is saved, and is retr
     return { status: 200, body: { status: "ok" } };
   });
   const retry = await retryPendingSends(hooks, T0 + 60_000);
-  assert.deepEqual(retry, { status: "ok", sent: 1, pending: 0 });
+  assert.deepEqual(retry, { status: "ok", sent: 1, left: 0, pending: 0 });
   assert.deepEqual(notifyBodies()[1], failed, "replayed byte for byte, same campaign id and payload");
   assert.equal((await loadSenderLog(T0)).length, 1, "counted once, when it got through");
   assert.deepEqual(hookCalls, ["hiv"]);
@@ -208,10 +210,10 @@ test("a lost answer: the server stored it, the retry gets 409, and that counts a
     }
     return { status: 409, body: { detail: "campaign_already_used" } };
   });
-  const first = await sendAlerts(cards, "hiv", hooks, T0);
+  const first = await sendOne(cards, "hiv", hooks, T0);
   assert.equal(first.pending, 1);
   const retry = await retryPendingSends(hooks, T0 + 1000);
-  assert.deepEqual(retry, { status: "ok", sent: 1, pending: 0 });
+  assert.deepEqual(retry, { status: "ok", sent: 1, left: 0, pending: 0 });
   assert.equal(model.messages.length, 1, "the partner got exactly one alert");
   assert.equal((await loadSenderLog(T0)).length, 1);
   as(partners[0].phone);
@@ -230,12 +232,12 @@ test("a busy server part-way: the first contact is sent and counted, the rest wa
     model.accept(b);
     return { status: 200, body: { status: "ok" } };
   });
-  const outcome = await sendAlerts(cards, "hiv", hooks, T0);
-  assert.deepEqual(outcome, { sent: 1, pending: 2, waiting: 0, expired: 0 });
+  const outcome = await sendOne(cards, "hiv", hooks, T0);
+  assert.deepEqual(outcome, { sent: 1, left: 0, pending: 2, waiting: 0, expired: 0 });
   assert.equal((await loadSenderLog(T0)).length, 1, "counted when its first alert got through");
   assert.equal((await listCards()).filter((c) => c.notifiedStis.includes("hiv")).length, 1);
   const retry = await retryPendingSends(hooks, T0 + 1000);
-  assert.deepEqual(retry, { status: "ok", sent: 2, pending: 0 });
+  assert.deepEqual(retry, { status: "ok", sent: 2, left: 0, pending: 0 });
   assert.equal((await loadSenderLog(T0)).length, 1, "a retry never counts again");
   assert.deepEqual(hookCalls, ["hiv"], "the follow-up ran once");
   assert.equal((await listCards()).filter((c) => c.notifiedStis.includes("hiv")).length, 3);
@@ -245,13 +247,13 @@ test("a second tap for the same infection reuses the pending alerts instead of b
   const { cards } = await pairWith(1);
   as(sender);
   answer(NOTIFY, "network");
-  await sendAlerts(cards, "hiv", hooks, T0);
+  await sendOne(cards, "hiv", hooks, T0);
   const first = notifyBodies()[0];
   server.handle(NOTIFY, (b) => {
     model.accept(b);
     return { status: 200, body: { status: "ok" } };
   });
-  const again = await sendAlerts(cards, "hiv", hooks, T0 + 5000);
+  const again = await sendOne(cards, "hiv", hooks, T0 + 5000);
   assert.equal(again.sent, 1);
   assert.deepEqual(notifyBodies()[1], first, "same campaign id and payload, so nobody is alerted twice");
   assert.equal((await listPendingGroups()).length, 0);
@@ -269,11 +271,11 @@ test("a campaign that already counted is not stopped by the limit while it finis
     model.accept(b);
     return { status: 200, body: { status: "ok" } };
   });
-  await sendAlerts(cards, "hiv", hooks, T0);
+  await sendOne(cards, "hiv", hooks, T0);
   // Two more campaigns for other infections fill the day (the log holds 3 now).
   const solo = [(await listCards())[0]];
-  await sendAlerts(solo, "syphilis", hooks, T0 + 1000);
-  await sendAlerts(solo, "chlamydia", hooks, T0 + 2000);
+  await sendOne(solo, "syphilis", hooks, T0 + 1000);
+  await sendOne(solo, "chlamydia", hooks, T0 + 2000);
   assert.equal((await loadSenderLog(T0 + 3000)).length, 3);
   const retry = await retryPendingSends(hooks, T0 + 3000);
   assert.equal(retry.sent, 1, "the unfinished campaign still goes out");
@@ -284,13 +286,13 @@ test("a campaign that never counted is held back by the limit while it retries",
   const { cards } = await pairWith(1);
   as(sender);
   answer(NOTIFY, "network");
-  await sendAlerts(cards, "gonorrhea", hooks, T0);
+  await sendOne(cards, "gonorrhea", hooks, T0);
   server.handle(NOTIFY, (b) => {
     model.accept(b);
     return { status: 200, body: { status: "ok" } };
   });
   for (const [i, sti] of ["hiv", "syphilis", "chlamydia"].entries()) {
-    await sendAlerts([{ ...cards[0], notifiedStis: [] }], sti, hooks, T0 + (i + 1) * 1000);
+    await sendOne([{ ...cards[0], notifiedStis: [] }], sti, hooks, T0 + (i + 1) * 1000);
   }
   const before = notifyBodies().length;
   const retry = await retryPendingSends(hooks, T0 + 10_000);
@@ -299,13 +301,14 @@ test("a campaign that never counted is held back by the limit while it retries",
   assert.equal(retry.pending, 1);
 });
 
-test("a contact who has not scanned yet gets a saved alert; expired connections are left out", async () => {
+test("older server: a contact who has not scanned yet gets a saved alert; expired connections are left out", async () => {
+  olderServer();
   const { cards } = await pairWith(1);
   as(sender);
   const waitingCard = await scanCard(connectUrl(randomToken()), push);
   const expiredCard = { ...cards[0], etHash: "x".repeat(8), expiredAt: "2026-12-01T00:00:00.000Z" };
-  const outcome = await sendAlerts([...cards, waitingCard, expiredCard], "hiv", hooks, T0);
-  assert.deepEqual(outcome, { sent: 1, pending: 0, waiting: 1, expired: 1 });
+  const outcome = await sendOne([...cards, waitingCard, expiredCard], "hiv", hooks, T0);
+  assert.deepEqual(outcome, { sent: 1, left: 0, pending: 0, waiting: 1, expired: 1 });
   assert.equal(notifyBodies().length, 1, "no request for the contact who has not scanned");
   const saved = await listPendingSends();
   assert.equal(saved.length, 1);
@@ -313,28 +316,30 @@ test("a contact who has not scanned yet gets a saved alert; expired connections 
   assert.equal(saved[0].deviceId, undefined, "no address until the partner scans");
 });
 
-test("with nobody scanned yet nothing is sent or counted, but the alerts are saved", async () => {
+test("older server: with nobody scanned yet nothing is sent or counted, but the alerts are saved", async () => {
+  olderServer();
   as(sender);
   const waitingCard = await scanCard(connectUrl(randomToken()), push);
-  const outcome = await sendAlerts([waitingCard], "hiv", hooks, T0);
-  assert.deepEqual(outcome, { sent: 0, pending: 0, waiting: 1, expired: 0 });
+  const outcome = await sendOne([waitingCard], "hiv", hooks, T0);
+  assert.deepEqual(outcome, { sent: 0, left: 0, pending: 0, waiting: 1, expired: 0 });
   assert.equal(server.count(NOTIFY), 0);
   assert.equal((await loadSenderLog(T0)).length, 0);
   assert.deepEqual(hookCalls, []);
   assert.equal((await listPendingSends()).length, 1);
 });
 
-test("the saved alert goes out once the partner scans, keeps the tap's date, and counts once", async () => {
+test("older server: the saved alert goes out once the partner scans, keeps the tap's date, and counts once", async () => {
+  olderServer();
   const { cards } = await pairWith(1);
   as(sender);
   const token = randomToken();
   const waitingCard = await scanCard(connectUrl(token), push);
-  const first = await sendAlerts([...cards, waitingCard], "syphilis", hooks, T0);
-  assert.deepEqual(first, { sent: 1, pending: 0, waiting: 1, expired: 0 });
+  const first = await sendOne([...cards, waitingCard], "syphilis", hooks, T0);
+  assert.deepEqual(first, { sent: 1, left: 0, pending: 0, waiting: 1, expired: 0 });
   assert.equal((await loadSenderLog(T0)).length, 1);
 
   const before = server.count(NOTIFY);
-  assert.deepEqual(await retryPendingSends(hooks, T0 + DAY_MS), { status: "ok", sent: 0, pending: 1 });
+  assert.deepEqual(await retryPendingSends(hooks, T0 + DAY_MS), { status: "ok", sent: 0, left: 0, pending: 1 });
   assert.equal(server.count(NOTIFY), before, "a retry sends nothing while the partner has not scanned");
 
   // Three days later the partner scans; the sender's next inbox check collects them.
@@ -344,7 +349,7 @@ test("the saved alert goes out once the partner scans, keeps the tap's date, and
   as(sender);
   await collectPartners();
   const later = T0 + 3 * DAY_MS;
-  assert.deepEqual(await retryPendingSends(hooks, later), { status: "ok", sent: 1, pending: 0 });
+  assert.deepEqual(await retryPendingSends(hooks, later), { status: "ok", sent: 1, left: 0, pending: 0 });
   const body = notifyBodies()[notifyBodies().length - 1].deliveries[0];
   const card = (await getCard(waitingCard.etHash))!;
   assert.equal(body.device_id, card.partner!.deviceIdHex);
@@ -357,16 +362,17 @@ test("the saved alert goes out once the partner scans, keeps the tap's date, and
   assert.equal((await listPendingGroups()).length, 0);
 });
 
-test("a campaign where nobody had scanned counts when its first alert goes out, and is held by a full limit", async () => {
+test("older server: a campaign where nobody had scanned counts when its first alert goes out, and is held by a full limit", async () => {
+  olderServer();
   as(sender);
   const token = randomToken();
   const waitingCard = await scanCard(connectUrl(token), push);
-  await sendAlerts([waitingCard], "hiv", hooks, T0);
+  await sendOne([waitingCard], "hiv", hooks, T0);
   // Three other campaigns go out in the meantime and fill the day.
   const { cards } = await pairWith(1);
   as(sender);
   for (const sti of ["chlamydia", "gonorrhea", "syphilis"]) {
-    await sendAlerts(cards, sti, hooks, T0 + 60_000);
+    await sendOne(cards, sti, hooks, T0 + 60_000);
   }
   const partner = memoryStore(events);
   as(partner);
@@ -380,11 +386,12 @@ test("a campaign where nobody had scanned counts when its first alert goes out, 
   assert.equal((await loadSenderLog(T0 + DAY_MS + 2 * 60 * 60_000)).length, 4);
 });
 
-test("an alert waiting for a scan is dropped 28 days after the tap, and its contact stays unmarked", async () => {
+test("older server: an alert waiting for a scan is dropped 28 days after the tap, and its contact stays unmarked", async () => {
+  olderServer();
   as(sender);
   const token = randomToken();
   const waitingCard = await scanCard(connectUrl(token), push);
-  await sendAlerts([waitingCard], "hiv", hooks, T0);
+  await sendOne([waitingCard], "hiv", hooks, T0);
   assert.equal((await retryPendingSends(hooks, T0 + WAIT_MAX_AGE_MS - 1000)).pending, 1, "still kept on day 27");
   const partner = memoryStore(events);
   as(partner);
@@ -392,18 +399,19 @@ test("an alert waiting for a scan is dropped 28 days after the tap, and its cont
   as(sender);
   await collectPartners();
   const retry = await retryPendingSends(hooks, T0 + WAIT_MAX_AGE_MS + 1000);
-  assert.deepEqual(retry, { status: "ok", sent: 0, pending: 0 });
+  assert.deepEqual(retry, { status: "ok", sent: 0, left: 0, pending: 0 });
   assert.equal(server.count(NOTIFY), 0);
   assert.deepEqual((await getCard(waitingCard.etHash))?.notifiedStis, []);
 });
 
-test("a contact removed from the phone while waiting has its saved alert dropped", async () => {
+test("older server: a contact removed from the phone while waiting has its saved alert dropped", async () => {
+  olderServer();
   as(sender);
   const waitingCard = await scanCard(connectUrl(randomToken()), push);
-  await sendAlerts([waitingCard], "hiv", hooks, T0);
+  await sendOne([waitingCard], "hiv", hooks, T0);
   const { deleteCard } = await import("../src/storage/secureStore");
   await deleteCard(waitingCard.etHash);
-  assert.deepEqual(await retryPendingSends(hooks, T0 + 1000), { status: "ok", sent: 0, pending: 0 });
+  assert.deepEqual(await retryPendingSends(hooks, T0 + 1000), { status: "ok", sent: 0, left: 0, pending: 0 });
 });
 
 test("a body the server calls malformed is dropped, never retried, and the others still go", async () => {
@@ -418,17 +426,18 @@ test("a body the server calls malformed is dropped, never retried, and the other
     model.accept(b);
     return { status: 200, body: { status: "ok" } };
   });
-  const outcome = await sendAlerts(cards, "hiv", hooks, T0);
+  const outcome = await sendOne(cards, "hiv", hooks, T0);
   assert.equal(outcome.sent, 1);
   assert.equal(outcome.pending, 0);
   assert.equal((await listPendingSends()).length, 0);
 });
 
-test("an alert that keeps failing is dropped 7 days after its first try, not after the tap", async () => {
+test("older server: an alert that keeps failing is dropped 7 days after its first try, not after the tap", async () => {
+  olderServer();
   as(sender);
   const token = randomToken();
   const waitingCard = await scanCard(connectUrl(token), push);
-  await sendAlerts([waitingCard], "hiv", hooks, T0);
+  await sendOne([waitingCard], "hiv", hooks, T0);
   const partner = memoryStore(events);
   as(partner);
   await scanCard(connectUrl(token), push);
@@ -447,7 +456,7 @@ test("an alert that keeps failing is dropped 7 days after its first try, not aft
   });
   const before = notifyBodies().length;
   const retry = await retryPendingSends(hooks, firstTry + RETRY_MAX_AGE_MS + 1000);
-  assert.deepEqual(retry, { status: "ok", sent: 0, pending: 0 });
+  assert.deepEqual(retry, { status: "ok", sent: 0, left: 0, pending: 0 });
   assert.equal(notifyBodies().length, before);
   assert.equal((await listPendingGroups()).length, 0);
   assert.deepEqual((await getCard(waitingCard.etHash))?.notifiedStis, [], "the contact stays unmarked, so the next Notify includes it");
@@ -463,10 +472,10 @@ test("the monthly limit says how many days until the next send is allowed", asyn
   as(sender);
   const stis = ["chlamydia", "gonorrhea", "syphilis", "hiv", "hpv", "herpes"];
   for (let i = 0; i < 6; i += 1) {
-    await sendAlerts(cards, stis[i], hooks, T0 + i * 2 * DAY_MS);
+    await sendOne(cards, stis[i], hooks, T0 + i * 2 * DAY_MS);
   }
   const at = T0 + 12 * DAY_MS;
-  await assert.rejects(sendAlerts(cards, "mycoplasma", hooks, at), (e: unknown) => {
+  await assert.rejects(sendOne(cards, "mycoplasma", hooks, at), (e: unknown) => {
     assert.ok(e instanceof SenderLimitError);
     assert.equal(e.reason, "month");
     assert.equal(e.days, 19, "the first send stops counting 30 days and an hour after T0: rounded up");
@@ -478,19 +487,19 @@ test("offline or busy on retry stops quietly and keeps everything", async () => 
   const { cards } = await pairWith(2);
   as(sender);
   answer(NOTIFY, "network");
-  await sendAlerts(cards, "hiv", hooks, T0);
-  assert.deepEqual(await retryPendingSends(hooks, T0 + 1000), { status: "offline", sent: 0, pending: 2 });
+  await sendOne(cards, "hiv", hooks, T0);
+  assert.deepEqual(await retryPendingSends(hooks, T0 + 1000), { status: "offline", sent: 0, left: 0, pending: 2 });
   answer(NOTIFY, { status: 503, body: { detail: "busy" } });
-  assert.deepEqual(await retryPendingSends(hooks, T0 + 2000), { status: "unavailable", sent: 0, pending: 2 });
+  assert.deepEqual(await retryPendingSends(hooks, T0 + 2000), { status: "unavailable", sent: 0, left: 0, pending: 2 });
   assert.equal(notifyBodies().length, 3, "each attempt stops at the first answer that says try later: one request, not one per contact");
 });
 
 test("Delete my data removes the pending alerts but keeps the sender log", async () => {
   const { cards } = await pairWith(1);
   as(sender);
-  await sendAlerts(cards, "syphilis", hooks, T0);
+  await sendOne(cards, "syphilis", hooks, T0);
   answer(NOTIFY, "network");
-  await sendAlerts([{ ...cards[0], notifiedStis: [] }], "hiv", hooks, T0 + 1000);
+  await sendOne([{ ...cards[0], notifiedStis: [] }], "hiv", hooks, T0 + 1000);
   assert.equal((await listPendingSends()).length, 1);
   await clearLocalData();
   assert.equal((await listPendingSends()).length, 0);
@@ -503,10 +512,66 @@ test("one saved alert fits the secure store's per-value limit", async () => {
   const { cards } = await pairWith(1);
   as(sender);
   answer(NOTIFY, "network");
-  await sendAlerts(cards, "hiv", hooks, T0);
+  await sendOne(cards, "hiv", hooks, T0);
   for (const [key, value] of sender.data) {
     if (key.startsWith("send.")) {
       assert.ok(value.length < 2048, `${key} is ${value.length} bytes`);
     }
   }
+});
+
+test("two infections: one message per contact, one campaign, and the partner sees both", async () => {
+  const { cards, partners } = await pairWith(2);
+  as(sender);
+  const [one, two] = cards;
+  const outcome = await sendAlerts(
+    [{ card: one, stis: ["chlamydia", "gonorrhoea"] }, { card: two, stis: ["chlamydia"] }],
+    ["chlamydia", "gonorrhoea"],
+    hooks,
+    T0,
+  );
+  assert.equal(outcome.sent, 2);
+  assert.equal(notifyBodies().length, 2, "one request, so one push, per contact");
+  assert.ok(notifyBodies().every((b) => b.deliveries[0].payload.length === 380), "the size does not tell how many infections");
+  assert.equal((await loadSenderLog(T0)).length, 1, "counts as one send");
+  assert.deepEqual(hookCalls, ["chlamydia", "gonorrhoea"]);
+  const told = new Map((await listCards()).map((c) => [c.etHash, c.notifiedStis]));
+  assert.deepEqual(told.get(one.etHash), ["chlamydia", "gonorrhoea"]);
+  assert.deepEqual(told.get(two.etHash), ["chlamydia"], "not marked for what they were not told");
+  const seen: string[][] = [];
+  for (const partner of partners) {
+    as(partner.phone);
+    seen.push((await pullInbox(T0)).received.map((a) => a.sti ?? ""));
+  }
+  assert.deepEqual(seen.sort((a, b) => b.length - a.length), [["chlamydia", "gonorrhoea"], ["chlamydia"]]);
+});
+
+test("a saved alert for one infection, then a tap for two: only the second infection is added", async () => {
+  const { cards } = await pairWith(1);
+  as(sender);
+  answer(NOTIFY, "network");
+  await sendOne(cards, "chlamydia", hooks, T0);
+  await sendAlerts([{ card: cards[0], stis: ["chlamydia", "gonorrhoea"] }], ["chlamydia", "gonorrhoea"], hooks, T0 + 1000);
+  assert.deepEqual((await listPendingSends()).map((x) => x.stis), [["chlamydia"], ["gonorrhoea"]]);
+  // Again for one of them: nothing new is saved, and the screen says it is still on its way.
+  const outcome = await sendOne(cards, "gonorrhoea", hooks, T0 + 2000);
+  assert.deepEqual(outcome, { sent: 0, left: 0, pending: 1, waiting: 0, expired: 0 });
+  assert.equal((await listPendingSends()).length, 2);
+});
+
+test("alerts saved by a build that knew one infection per tap still go out", async () => {
+  const { cards } = await pairWith(1);
+  as(sender);
+  answer(NOTIFY, "network");
+  await sendOne(cards, "hiv", hooks, T0);
+  for (const [key, value] of [...sender.data]) {
+    if (key.includes("send.") || key.includes("sendgroup.")) {
+      const { stis, ...rest } = JSON.parse(value) as { stis: string[] };
+      sender.data.set(key, JSON.stringify(key.includes("sendgroup.") ? { ...rest, sti: stis[0] } : rest));
+    }
+  }
+  answer(NOTIFY, { status: 200, body: { status: "ok" } });
+  assert.equal((await retryPendingSends(hooks, T0 + 1000)).sent, 1);
+  assert.deepEqual((await listCards())[0].notifiedStis, ["hiv"]);
+  assert.deepEqual(hookCalls, ["hiv"]);
 });

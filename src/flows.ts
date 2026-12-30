@@ -19,10 +19,11 @@ import { adviceFor, retestDueStage } from "./advice";
 import { genericAlert, type InboxPull, type InboxStatus, type PullStats } from "./incoming";
 import { senderLimitText, v3ErrorText } from "./errorCopy";
 import { contactBeforePositive } from "./alertRules";
-import { coverage, isCovered, judgeEntry, testCheck, windowPassed, type TestResult } from "./testRules";
+import { coverage, isCovered, judgeEntry, needsNoRetest, testCheck, type TestResult } from "./testRules";
 import { requestPushToken } from "./push";
-import { cancelRetestReminder } from "./reminders";
+import { cancelRetestReminder, scheduleHeldAlerts } from "./reminders";
 import { UNSPECIFIED_STI } from "./sti";
+import type { Target } from "./windows";
 import {
   cardToken,
   listCards,
@@ -54,39 +55,43 @@ import {
  */
 export async function subscribeToCard(scanned: string, created = false): Promise<CardRecord> {
   const token = await requestPushToken(true);
-  return scanCard(scanned, { token, platform: devicePlatform(), lang: getLang() }, Date.now(), created);
+  const card = await scanCard(scanned, { token, platform: devicePlatform(), lang: getLang() }, Date.now(), created);
+  await scheduleHeldAlerts();
+  return card;
 }
 
 export type { NotifyOutcome } from "./matching";
 
 /** What follows the first alert of a Notify tap reaching the server: the local bookkeeping. */
 const notifyHooks: NotifyHooks = {
-  async afterFirstDelivery(sti) {
-    await saveSent(sti);
-    await settleRetests(sti);
-    await settleUnreadAlerts(sti);
+  async afterFirstDelivery(stis) {
+    for (const sti of stis) {
+      await saveSent(sti);
+      await settleRetests(sti);
+      await settleUnreadAlerts(sti);
+    }
   },
 };
 
 /**
  * One tap of Notify for a whole group of contacts: one campaign, one request per contact, each
  * alert encrypted with that contact's own card key (see `sendAlerts`). Throws `SenderLimitError`
- * when the sender limit is reached, before anything is built or sent. Contacts who have not scanned
- * their card yet get a saved alert that goes out once they have; expired connections are left out.
+ * when the sender limit is reached, before anything is built or sent. For contacts who have not
+ * scanned their card yet the alert is left with the card; expired connections are left out.
  */
 export async function notifyContacts(
-  contacts: readonly CardRecord[],
-  sti: string,
+  targets: readonly Target[],
+  stis: readonly string[],
 ): Promise<NotifyOutcome> {
-  if (contacts.length === 0) {
-    throw new Error(t("No contacts to notify."));
+  if (targets.length === 0) {
+    throw new Error(t("No partners to notify."));
   }
-  return sendAlerts(contacts, sti, notifyHooks);
+  return sendAlerts(targets, stis, notifyHooks);
 }
 
 /**
  * Sends the saved alerts that can go out now: those that could not reach the server earlier (with
- * the bodies they were saved with) and those whose partner has scanned since. Call at launch, when
+ * the bodies they were saved with), to the partner or to the card. Call at launch, when
  * the app comes to the front, after each inbox check and every few minutes while it is open.
  */
 export function retryPendingNotifications(): Promise<RetryResult> {
@@ -116,10 +121,7 @@ export async function raiseDueRetests(now: number = Date.now()): Promise<number>
       continue;
     }
     const scannedAt = cards.find((c) => c.etHash === alert.etHash)?.scannedAt ?? null;
-    if (
-      alert.testCheck?.kind === "positive" ||
-      (alert.testCheck?.kind === "negative" && windowPassed(alert.sti, alert.testCheck.testedAt, scannedAt))
-    ) {
+    if (needsNoRetest(alert.sti, alert.testCheck, scannedAt)) {
       continue; // a positive result, or a negative taken after the window, needs no retest
     }
     const due = retestDueStage(alert.sti, scannedAt, alert.acknowledgedAt, alert.retestDismissedDays ?? 0, now, alert.retestDelayMs ?? 0);
@@ -204,7 +206,7 @@ export async function recordTestForAlert(
   // A positive result, or a negative taken after the window, needs no retest. Any other test that
   // clears the alert leaves them running, and the user is not told. Only one entry can clear an
   // alert, so this shows one yes/no about the contact day at most.
-  const concluded = check.kind === "positive" || (check.kind === "negative" && windowPassed(sti, check.testedAt, scannedAt));
+  const concluded = needsNoRetest(sti, check, scannedAt);
   const stages = concluded ? (adviceFor(sti)?.retestDays ?? []) : [];
   if (stages.length > 0) {
     await dismissRetest(originalId, Math.max(...stages));
@@ -308,8 +310,12 @@ export type { InboxPull, InboxStatus, PullStats };
  * the app, so this runs on every app open, on a push, and on a timer when real push is not
  * available. The work and its ordering rules live in `matching.pullInbox`.
  */
-export function pullInbox(): Promise<InboxPull> {
-  return pullInboxV3();
+export async function pullInbox(): Promise<InboxPull> {
+  const pull = await pullInboxV3();
+  if (pull.joined !== undefined) {
+    await scheduleHeldAlerts(); // a scan whose answer was lost may have brought an alert
+  }
+  return pull;
 }
 
 export function describeError(error: unknown): string {

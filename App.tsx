@@ -3,15 +3,15 @@ import { DarkTheme, NavigationContainer, useNavigationContainerRef } from "@reac
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, AppState, StyleSheet, Text, View } from "react-native";
+import { Alert, AppState, Linking, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { resolveChoice, setLang, t, type Choice } from "./src/i18n";
 import { apiBaseUrl, health } from "./src/api/client";
 import { useAppLock } from "./src/appLock";
 import { openWeb } from "./src/openWeb";
-import { Screen, TabBar, type Tab } from "./src/components/Chrome";
-import { formatDate, stiTitle } from "./src/components/ExposureCard";
+import { Screen, TabBar, type Glow, type Tab } from "./src/components/Chrome";
+import { formatDate, OpenAdvice, stiTitle } from "./src/components/ExposureCard";
 import {
   currentPushToken,
   describeError,
@@ -64,13 +64,22 @@ import {
   type SentRecord,
   type TestRecord,
 } from "./src/storage/secureStore";
-import { isCovered, type TestResult } from "./src/testRules";
-import { openGroups, untested, type TodoGroup } from "./src/todo";
+import { codeInLink } from "./src/scanRules";
+import { UNSPECIFIED_STI } from "./src/sti";
+import { needsNoRetest, type TestResult } from "./src/testRules";
+import { openGroups, openPepLine, untested, type TodoGroup } from "./src/todo";
 import { colors, fonts } from "./src/theme";
+
+interface CardLink {
+  code: string;
+  /** Tells two scans of the same card apart. */
+  at: number;
+}
 
 type Route =
   | { name: "home" }
-  | { name: "scan" }
+  /** `link`: a card was scanned with the phone's own camera, which opened the app. */
+  | { name: "scan"; link?: CardLink }
   | { name: "generate" }
   | { name: "notify"; sti?: string }
   | { name: "tested"; alerts: AlertRecord[]; from?: Celebration };
@@ -78,6 +87,15 @@ type Route =
 installNotificationHandler();
 
 const Stack = createNativeStackNavigator();
+/** Where the glow sits on each screen that slides over the tabs. */
+const DETAIL_GLOW: Record<Route["name"], Glow> = {
+  home: "form",
+  scan: "result",
+  generate: "code",
+  notify: "form",
+  tested: "form",
+};
+
 const NAV_THEME = { ...DarkTheme, colors: { ...DarkTheme.colors, background: colors.bg, card: colors.bg } };
 
 /** Marks an alert as seen and schedules its retest reminders, counted from the day its card was saved. */
@@ -86,11 +104,11 @@ async function openAlert(alert: AlertRecord): Promise<void> {
   if (!opened || opened.retestOf || opened.noAction) {
     return; // a retest alert has no retest of its own; one that needs no action has none either
   }
-  if (isCovered(opened.testCheck)) {
-    return; // a test taken after the contact already covers it
-  }
   const cards = await listCards();
   const scannedAt = cards.find((c) => c.etHash === opened.etHash)?.scannedAt ?? null;
+  if (opened.sti && needsNoRetest(opened.sti, opened.testCheck, scannedAt)) {
+    return; // as in raiseDueRetests: any other test may have been too early, so the reminder stays
+  }
   await scheduleRetestReminders(opened, scannedAt);
 }
 
@@ -116,6 +134,8 @@ export default function App() {
   // The lock has nothing to protect on a fresh install; null until the first load is done.
   const [dataLoaded, setDataLoaded] = useState(false);
   const [route, setRoute] = useState<Route>({ name: "home" });
+  const routeRef = useRef(route);
+  routeRef.current = route;
   const lastDetail = useRef<Route>({ name: "home" });
   // Set by the retry effect below; the inbox check calls it after collecting new partners.
   const retryPendingRef = useRef<() => void>(() => undefined);
@@ -220,6 +240,32 @@ export default function App() {
       setRoute((now) => (now.name === "scan" ? { name: "home" } : now));
     }
   }, [lock.locked]);
+
+  // A card scanned with the phone's own camera opens the app with the card's link. The code waits here
+  // until the app is in front, its data is loaded and it is unlocked; then it is added like a scan.
+  const [link, setLink] = useState<CardLink | null>(null);
+  const [inFront, setInFront] = useState(AppState.currentState === "active");
+  useEffect(() => {
+    const take = (url: string | null) => {
+      const code = codeInLink(url);
+      if (code !== null) {
+        setLink({ code, at: Date.now() });
+      }
+    };
+    void Linking.getInitialURL().then(take);
+    const links = Linking.addEventListener("url", ({ url }) => take(url));
+    const states = AppState.addEventListener("change", (state) => setInFront(state === "active"));
+    return () => {
+      links.remove();
+      states.remove();
+    };
+  }, []);
+  useEffect(() => {
+    if (link !== null && inFront && dataLoaded && !lock.locked) {
+      setLink(null);
+      setRoute({ name: "scan", link });
+    }
+  }, [link, inFront, dataLoaded, lock.locked]);
 
   // No phone code or biometrics: the app cannot lock itself. Warn, but do not block.
   const noPasscode = lock.noPasscode && cards.length + alerts.length + sent.length + tests.length > 0;
@@ -334,7 +380,7 @@ export default function App() {
     };
   }, [ready, reload, say]);
 
-  // Alerts saved but not yet sent (busy server, no connection, partner not scanned yet): tried
+  // Alerts saved but not yet sent (busy server, no connection): tried
   // again at launch, when the app comes to the front, after each inbox check and every few minutes
   // while it is open. Agreed with the founders.
   useEffect(() => {
@@ -350,10 +396,10 @@ export default function App() {
       inFlight = true;
       try {
         const result = await retryPendingNotifications();
-        if (active && result.sent > 0) {
+        if (active && result.sent + result.left > 0) {
           await reload();
           if (result.pending === 0) {
-            say(t("Your partners have been notified. Thanks for taking care of them."), 9000);
+            say(result.left > 0 ? onItsWayText() : t("Your partners have been notified. Thanks for taking care of them."), 9000);
           }
         }
       } finally {
@@ -381,7 +427,7 @@ export default function App() {
       await reload();
       checkPush();
       if (!typed) {
-        return; // the scan screen stays, with the result and "Scan another"
+        return; // the scan screen stays, with the result and "Scan more"
       }
       setRoute({ name: "home" });
       say(alreadyKnown ? t("You already have this code.") : t("Code added."));
@@ -396,17 +442,17 @@ export default function App() {
       if (__DEV__) {
         // Development log only. Counts are never shown in the UI.
         console.log(
-          `[notify] sent ${outcome.sent}, pending ${outcome.pending}, waiting ${outcome.waiting}, expired ${outcome.expired}`,
+          `[notify] sent ${outcome.sent}, left with the card ${outcome.left}, pending ${outcome.pending}, waiting ${outcome.waiting}, expired ${outcome.expired}`,
         );
       }
-      // Someone still to scan: "on its way" is true whether some, all or none were sent now.
+      // Someone still to scan: their alert waits with the card. One that could not go out at all comes first.
       say(
-        outcome.waiting > 0
-          ? onItsWayText()
-          : outcome.pending > 0
-            ? sendPendingText()
+        outcome.pending > 0
+          ? sendPendingText()
+          : outcome.left + outcome.waiting > 0
+            ? onItsWayText()
             : outcome.sent === 0
-              ? t("Your contacts could not be reached. Their connections may have expired.")
+              ? t("Your partners could not be reached. Their connections may have expired.")
               : t("Your partners have been notified. Thanks for taking care of them."),
         9000,
       );
@@ -456,12 +502,12 @@ export default function App() {
         const from = notBefore || alerts.reduce((a, x) => (x.receivedAt > a ? x.receivedAt : a), "");
         Alert.alert(
           t("That date is too early"),
-          t("A test counts for this alert only if it was taken on or after {date}. It stays on your list.", { date: formatDate(from) }),
+          t("A test counts for this alert only if it was taken on or after {date}. An earlier one may have been too soon after the contact to show an infection. The alert stays on your list.", { date: formatDate(from) }),
         );
       }
       // A positive result is the moment to warn the people met since the last test.
       if (result === "positive") {
-        Alert.alert(t("Notify your contacts?"), t("You can let the people you connected with know. They will not learn who you are."), [
+        Alert.alert(t("Notify your partners?"), t("You can let your partners know. They will not learn who you are."), [
           { text: t("Not now"), style: "cancel" },
           { text: t("Notify partners"), onPress: () => setRoute({ name: "notify", sti: alerts[0]?.sti ?? undefined }) },
         ]);
@@ -530,7 +576,7 @@ export default function App() {
 
   if (!fontsLoaded || !ready) {
     return (
-      <Screen>
+      <Screen glow="form">
         <View style={styles.center}>
           <Text style={styles.loading}>{fontsLoaded ? t("Preparing your device key…") : ""}</Text>
         </View>
@@ -542,7 +588,7 @@ export default function App() {
   if (lock.locked) {
     return (
       <SafeAreaProvider>
-        <Screen>
+        <Screen glow="form">
           <StatusBar style="light" />
           <LockScreen onUnlock={() => void lock.unlock()} />
           {lock.covered ? <PrivacyCover /> : null}
@@ -560,7 +606,15 @@ export default function App() {
 
   let detailBody = null;
   if (detail.name === "scan") {
-    detailBody = <ScanScreen onBack={() => setRoute({ name: "home" })} onSubscribed={onSubscribed} />;
+    detailBody = (
+      // A new link starts the screen afresh, also when it is open already.
+      <ScanScreen
+        key={detail.link?.at ?? "camera"}
+        code={detail.link?.code}
+        onBack={() => setRoute({ name: "home" })}
+        onSubscribed={onSubscribed}
+      />
+    );
   } else if (detail.name === "generate") {
     detailBody = (
       <GenerateScreen onBack={() => setRoute({ name: "home" })} onGenerated={() => void reload()} />
@@ -572,6 +626,11 @@ export default function App() {
       <TestedScreen
         sti={testedSti}
         existing={tests.filter((x) => x.sti === testedSti)}
+        advice={
+          detail.from ? (
+            <OpenAdvice sti={testedSti} pep={openPepLine([detail.from.group], cards)} onFindTest={() => void openWeb(TEST_FINDER_URL)} />
+          ) : undefined
+        }
         onBack={() => setRoute({ name: "home" })}
         onSave={(result, testedAt) => void onSaveTest(testedAlerts, result, testedAt, detail.from)}
         onRemove={
@@ -587,7 +646,7 @@ export default function App() {
     ) : null;
   } else if (detail.name === "notify") {
     detailBody = (
-      <NotifyScreen cards={cards} tests={tests} initialSti={detail.sti} onBack={() => setRoute({ name: "home" })} onSent={onSent} />
+      <NotifyScreen cards={cards} tests={tests} initialSti={detail.sti} onBack={() => setRoute({ name: "home" })} onScan={() => setRoute({ name: "scan" })} onSent={onSent} />
     );
   }
 
@@ -596,6 +655,7 @@ export default function App() {
     body = (
       <TodoScreen
         groups={todoGroups}
+        cards={cards}
         celebrate={celebrate}
         onCelebrated={() => setCelebrate(null)}
         tests={tests}
@@ -626,6 +686,17 @@ export default function App() {
         alerts={alerts}
         onTested={(alert) => setRoute({ name: "tested", alerts: [alert] })}
         message={message}
+        openAlerts={todoGroups.length > 0}
+        openPep={openPepLine(todoGroups, cards)}
+        onShowOpen={() => {
+          // One open infection: straight to its advice. More: the list.
+          const only = todoGroups.length === 1 ? todoGroups[0] : undefined;
+          if (only && only.sti !== UNSPECIFIED_STI) {
+            setRoute({ name: "tested", alerts: untested(only), from: { group: only, index: 0 } });
+          } else {
+            setTab("todo");
+          }
+        }}
         pushBlocked={pushBlocked}
         onOpenSettings={openNotificationSettings}
         onScan={() => setRoute({ name: "scan" })}
@@ -642,11 +713,20 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StatusBar style="light" />
-      <NavigationContainer ref={navigation} theme={NAV_THEME}>
+      <NavigationContainer
+        ref={navigation}
+        theme={NAV_THEME}
+        // At launch and after unlocking, a card's link can ask for its screen before the stack exists.
+        onReady={() => {
+          if (routeRef.current.name === "scan" && navigation.getCurrentRoute()?.name !== "Detail") {
+            navigation.navigate("Detail");
+          }
+        }}
+      >
         <Stack.Navigator screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
           <Stack.Screen name="Main">
             {() => (
-              <Screen>
+              <Screen glow={tab === "home" ? "home" : "tab"}>
                 <View style={styles.body}>{body}</View>
                 <TabBar active={tab} onSelect={setTab} todoCount={todoGroups.length} />
               </Screen>
@@ -657,7 +737,7 @@ export default function App() {
             listeners={{ beforeRemove: () => setRoute((current) => (current.name === "home" ? current : { name: "home" })) }}
           >
             {() => (
-              <Screen>
+              <Screen glow={DETAIL_GLOW[detail.name]}>
                 <View style={styles.body}>{detailBody}</View>
               </Screen>
             )}

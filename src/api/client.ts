@@ -138,7 +138,11 @@ export interface V3OkResponse {
   status: "ok";
 }
 
-export type V3JoinResponse = { status: "waiting" } | { status: "paired"; box: string | null };
+/** `alerts`: what the first phone left with the card, for the second scanner. Empty when there is nothing. */
+export type V3JoinResponse = { status: "waiting" } | { status: "paired"; box: string | null; alerts: string[] };
+
+/** `scanned`: the partner was faster and nothing was stored. Their box is there to collect. */
+export type V3LeaveResult = "left" | "scanned";
 
 export interface V3Message {
   id: string;
@@ -261,7 +265,7 @@ export function v3DeleteInboxes(inboxes: readonly V3Inbox[]): Promise<V3ConfirmR
 
 /** First or second scan of a card. `waiting`, or `paired` with the other phone's box (or null). */
 export async function v3JoinCard(card: V3JoinCard): Promise<V3JoinResponse> {
-  const result = await v3Request<Partial<{ status: unknown; box: unknown }> | null>("POST", "/v3/cards", {
+  const result = await v3Request<Partial<{ status: unknown; box: unknown; alerts: unknown }> | null>("POST", "/v3/cards", {
     ...pickProof(card),
     box: card.box,
   });
@@ -269,7 +273,8 @@ export async function v3JoinCard(card: V3JoinCard): Promise<V3JoinResponse> {
     return { status: "waiting" };
   }
   if (result?.status === "paired" && (result.box === null || typeof result.box === "string")) {
-    return { status: "paired", box: result.box };
+    const alerts = Array.isArray(result.alerts) ? result.alerts.filter((a): a is string => typeof a === "string") : [];
+    return { status: "paired", box: result.box, alerts };
   }
   throw new V3Error("/v3/cards", 200, "unexpected");
 }
@@ -291,6 +296,15 @@ export function v3ConfirmCard(card: V3CardProof): Promise<V3OkResponse> {
 /** Takes this phone's own box back. One card per request. A repeat answers 403 unknown_card. */
 export function v3WithdrawCard(card: V3CardProof): Promise<V3OkResponse> {
   return v3Request("POST", "/v3/cards/withdraw", pickProof(card));
+}
+
+/** Leaves a locked alert with a card the partner has not scanned yet. The same payload again is stored once. */
+export async function v3LeaveAlert(card: V3CardProof, payload: string): Promise<V3LeaveResult> {
+  const result = await v3Request<{ status?: unknown } | null>("POST", "/v3/cards/alert", { ...pickProof(card), payload });
+  if (result?.status !== "left" && result?.status !== "scanned") {
+    throw new V3Error("/v3/cards/alert", 200, "unexpected");
+  }
+  return result.status;
 }
 
 /** One delivery per request, with its own campaign id (CRYPTO.md §5.5). 409 means already sent. */
