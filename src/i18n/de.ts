@@ -59,11 +59,15 @@ export const de: Record<string, string> = {
   "Lay your phone flat, so the other camera only sees the code.": "Leg dein Handy flach hin, damit die andere Kamera nur den Code sieht.",
   "Add to To-do list": "Zu den Aufgaben",
   "Sauna codes are coming soon. This is how they will work.": "Sauna-Codes kommen bald. So werden sie funktionieren.",
-  "No card needed": "Keine Karte nötig",
-  "Tested positive?": "Positiv getestet?",
-  "Let your partners know. They will not learn who you are.": "Gib deinen Partner*innen Bescheid. Sie erfahren nicht, wer du bist.",
   "Notify partners": "Partner*innen benachrichtigen",
   "Notify partners|title": "Benachrichtigen",
+  "What happened?": "Was ist passiert?",
+  "I hooked up": "Ich hatte Sex",
+  "Opens the camera. Or show your code.": "Öffnet die Kamera. Oder zeig deinen Code.",
+  "Show my code instead": "Meinen Code zeigen",
+  "I tested positive": "Ich wurde positiv getestet",
+  "Tell your partners, anonymously": "Partner*innen anonym informieren",
+  "Clinics, testing and help": "Praxen, Tests und Hilfe",
 
   // Alert card
   "No action needed": "Nichts zu tun",

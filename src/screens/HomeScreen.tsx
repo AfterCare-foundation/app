@@ -1,11 +1,11 @@
+import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { t } from "../i18n";
 import { ActionRow, GhostButton } from "../components/Buttons";
-import { Panel } from "../components/Panel";
 import { Header, useTabBarSpace } from "../components/Chrome";
 import { ExposureCard, HelplineBlock, TestFinderBlock } from "../components/ExposureCard";
-import { QrIcon, ScanIcon } from "../components/Icons";
+import { ChecklistIcon, ScanIcon } from "../components/Icons";
 import type { AlertRecord, CardRecord } from "../storage/secureStore";
 import { UNSPECIFIED_STI } from "../sti";
 import { isCovered } from "../testRules";
@@ -26,8 +26,8 @@ interface HomeScreenProps {
   pushBlocked: boolean;
   onOpenSettings: () => void;
   onScan: () => void;
-  onGenerate: () => void;
   onNotify: () => void;
+  onFindTest: () => void;
   onAcknowledge: (alert: AlertRecord) => void;
   onDismiss: (alert: AlertRecord) => void;
   /** Open the form for the date and result of a test for the alert's infection. */
@@ -44,14 +44,16 @@ export function HomeScreen({
   pushBlocked,
   onOpenSettings,
   onScan,
-  onGenerate,
   onNotify,
+  onFindTest,
   onAcknowledge,
   onDismiss,
   onTested,
 }: HomeScreenProps) {
   const space = useTabBarSpace();
   const short = useShortScreen();
+  // Where to get help unfolds under the buttons.
+  const [helpOpen, setHelpOpen] = useState(false);
   const fresh = alerts.filter((a) => a.acknowledgedAt === null);
   const current = fresh[0] ?? null;
   const scannedAt = current ? (cards.find((c) => c.etHash === current.etHash)?.scannedAt ?? null) : null;
@@ -108,8 +110,12 @@ export function HomeScreen({
         </View>
       ) : (
         <View style={[styles.quiet, short && styles.quietShort]}>
+          <View style={styles.status}>
+            <View style={styles.statusDot} />
+            <Text style={styles.statusText}>{t("No new alerts")}</Text>
+          </View>
           <Text style={[styles.quietTitle, short && styles.quietTitleShort]} accessibilityRole="header">
-            {t("No new alerts")}
+            {t("What happened?")}
           </Text>
           <Text style={styles.quietBody}>
             {cards.length === 0
@@ -122,29 +128,34 @@ export function HomeScreen({
       {/* With an alert on screen nothing else is offered; the actions come back once it is dismissed. */}
       {current ? null : (
         <>
-          {/* Used most: scanning someone's code, then making one. The first says that the camera opens, because it starts at once. */}
+          {/* In the user's own words. The camera starts at once, and the button says so. */}
           <ActionRow
             highlighted
-            title={t("Scan a code")}
-            subtitle={t("Opens the camera")}
+            title={t("I hooked up")}
+            subtitle={t("Opens the camera. Or show your code.")}
             onPress={onScan}
             icon={<ScanIcon size={26} color="#fff" />}
           />
           <ActionRow
-            title={t("Show a code")}
-            subtitle={t("No card needed")}
-            onPress={onGenerate}
-            icon={<QrIcon size={26} color="#fff" />}
+            title={t("I tested positive")}
+            subtitle={t("Tell your partners, anonymously")}
+            onPress={onNotify}
+            icon={<ChecklistIcon size={26} color="#fff" />}
           />
-
-          {/* Used rarely, so it sits apart from the everyday actions. */}
-          <Panel style={short ? { ...styles.notifyBlock, ...styles.notifyBlockShort } : styles.notifyBlock}>
-            <Text style={styles.notifyTitle}>{t("Tested positive?")}</Text>
-            <Text style={styles.notifyDesc}>
-              {t("Let your partners know. They will not learn who you are.")}
-            </Text>
-            <GhostButton onPanel label={t("Notify partners")} onPress={onNotify} />
-          </Panel>
+          <Pressable
+            onPress={() => setHelpOpen((now) => !now)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: helpOpen }}
+            style={styles.helpLink}
+          >
+            <Text style={styles.helpLinkText}>{t("Clinics, testing and help")}</Text>
+          </Pressable>
+          {helpOpen ? (
+            <>
+              <TestFinderBlock onFindTest={onFindTest} />
+              <HelplineBlock />
+            </>
+          ) : null}
         </>
       )}
     </ScrollView>
@@ -208,8 +219,9 @@ const styles = StyleSheet.create({
   quietTitleShort: { fontSize: 26, lineHeight: 33 },
   quietShort: { gap: 4, paddingTop: 8, paddingBottom: 8 },
   quietBody: { ...type.slideDesc },
-  notifyBlock: { padding: 20, gap: 2 },
-  notifyBlockShort: { paddingVertical: 14 },
-  notifyTitle: { ...type.cardTitle },
-  notifyDesc: { ...type.cardDesc, marginBottom: 12 },
+  status: { flexDirection: "row", alignItems: "center", gap: 8 },
+  statusDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.teal },
+  statusText: { color: colors.teal, fontFamily: fonts.semibold, fontSize: 12, letterSpacing: 1.6, textTransform: "uppercase" },
+  helpLink: { minHeight: 44, alignItems: "center", justifyContent: "center" },
+  helpLinkText: { color: colors.violetLight, fontFamily: fonts.semibold, fontSize: 14.5, textAlign: "center" },
 });
