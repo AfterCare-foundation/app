@@ -98,7 +98,7 @@ export function HomeScreen({
         </View>
       ) : openAlerts ? (
         <Panel tint="blue" style={styles.quiet}>
-          <Text style={styles.quietTitle}>{t("You have an open alert")}</Text>
+          <Text style={styles.quietTitle} accessibilityRole="header">{t("You have an open alert")}</Text>
           {openPep ? <Text style={styles.quietBody}>{openPep}</Text> : null}
           <Text style={styles.quietBody}>{t("It stays on your To-do list until you add a test result.")}</Text>
           <GhostButton label={t("See what to do")} onPress={onShowOpen} />
@@ -108,10 +108,10 @@ export function HomeScreen({
           <View style={styles.quietIcon}>
             <BellIcon size={18} color={colors.teal} />
           </View>
-          <Text style={styles.quietTitle}>{t("No new alerts")}</Text>
+          <Text style={styles.quietTitle} accessibilityRole="header">{t("No new alerts")}</Text>
           <Text style={styles.quietBody}>
             {cards.length === 0
-              ? t("Add the code from the card you took home to stay in the loop.")
+              ? t("Add a code when you meet someone. If either of you tests positive later, one tap tells the other, anonymously.")
               : t("You will see it here if someone you connected with reports an STI.")}
           </Text>
         </Panel>
@@ -141,7 +141,7 @@ export function HomeScreen({
           <Panel tint="blue" style={styles.notifyBlock}>
             <Text style={styles.notifyTitle}>{t("Tested positive?")}</Text>
             <Text style={styles.notifyDesc}>
-              {t("Let the people you met know. They will not learn who you are.")}
+              {t("Let your partners know. They will not learn who you are.")}
             </Text>
             <GradientButton
               label={t("Notify partners")}

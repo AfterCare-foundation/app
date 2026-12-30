@@ -119,7 +119,7 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onSent }: Notif
   const basis = windowBasis({ sti: stiValue, lastNegative });
   const reason =
     basis.basis === "negative-test"
-      ? t("Earlier contacts cannot have caught it from you, so they are left out.")
+      ? t("Earlier partners cannot have caught it from you, so they are left out.")
       : basis.basis === "test-too-old"
         ? basis.capped
           ? t("Your negative test is older than we can reach {days} days, so that period is used.", { days: basis.days })
@@ -127,14 +127,14 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onSent }: Notif
         : basis.capped
           ? t("No test date, so we go back as far as we can reach: {days} days.", { days: basis.days })
           : t("No test date, so we go back the usual {days} days.", { days: basis.days });
-  const since = t("Contacts since {date}", { date: formatDay(fromMs) });
+  const since = t("Partners since {date}", { date: formatDay(fromMs) });
 
   if (confirming) {
     return (
       <View style={styles.flex}>
-        <SubHeader title={t("Notify Partners|title")} onBack={() => setConfirming(false)} />
+        <SubHeader title={t("Notify partners")} onBack={() => setConfirming(false)} />
         <ScrollView contentContainerStyle={styles.content}>
-          <Text style={styles.sectionTitle}>{t("Send this notification?")}</Text>
+          <Text style={styles.sectionTitle} accessibilityRole="header">{t("Send this notification?")}</Text>
           <Panel style={styles.cardBox}>
             <Text style={styles.cardLabel}>{stiTitle(stiValue)}</Text>
             <Text style={styles.cardMeta}>{since}</Text>
@@ -159,9 +159,9 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onSent }: Notif
 
   return (
     <View style={styles.flex}>
-      <SubHeader title={t("Notify Partners|title")} onBack={onBack} />
+      <SubHeader title={t("Notify partners")} onBack={onBack} />
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.sectionTitle}>{t("What did you test positive for?")}</Text>
+        <Text style={styles.sectionTitle} accessibilityRole="header">{t("What did you test positive for?")}</Text>
         <View style={styles.chips}>
           {COMMON.map((option) => (
             <Chip
@@ -189,20 +189,20 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onSent }: Notif
           <Chip label={moreOpen ? t("Less") : t("More…")} selected={false} onPress={() => setMoreOpen(!moreOpen)} />
         </View>
 
-        <Text style={[styles.sectionTitle, styles.spaced]}>
-          {rich("When were you last {negative}?", { negative: <Text style={styles.underline}>{t("negative")}</Text> })}
+        <Text style={[styles.sectionTitle, styles.spaced]} accessibilityRole="header">
+          {rich("When were you last {negative}?", { negative: <Text style={styles.strong}>{t("negative")}</Text> })}
         </Text>
         <Text style={styles.sectionHint}>
           {chosenName
             ? rich(
                 storedMs !== null
                   ? "Date of your last negative test for {sti}, as saved on this phone. Change it if it is wrong."
-                  : "Date of your last negative test for {sti}. Contacts since then are notified.",
-                { sti: <Text style={styles.underline}>{chosenName}</Text> },
+                  : "Date of your last negative test for {sti}. Partners since then are notified.",
+                { sti: <Text style={styles.strong}>{chosenName}</Text> },
               )
             : storedMs !== null
               ? t("Date of your last negative test, as saved on this phone. Change it if it is wrong.")
-              : t("Date of your last negative test. Contacts since then are notified.")}
+              : t("Date of your last negative test. Partners since then are notified.")}
         </Text>
         <View style={styles.chips}>
           {storedMs === null ? (
@@ -238,8 +238,8 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onSent }: Notif
             {choice === null
               ? t("Pick the infection first")
               : contacts.length === 0
-                ? t("No contacts to notify")
-                : t("Contacts since {date} will be notified", { date: formatDay(fromMs) })}
+                ? t("No partners to notify")
+                : t("Partners since {date} will be notified", { date: formatDay(fromMs) })}
           </Text>
           {choice !== null && contacts.length > 0 ? (
             <>
@@ -253,7 +253,7 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onSent }: Notif
         </Panel>
 
         <GradientButton
-          label={t("Notify Partners")}
+          label={t("Notify partners")}
           colors={gradients.primary}
           style={styles.spaced}
           busy={busy}
@@ -316,8 +316,8 @@ const styles = StyleSheet.create({
     color: colors.text,
     marginTop: 4,
   },
-  underline: {
-    textDecorationLine: "underline",
+  strong: {
+    fontFamily: fonts.semibold,
   },
   sectionHint: {
     ...type.cardDesc,
@@ -336,6 +336,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     paddingVertical: 8,
     paddingHorizontal: 14,
+    minHeight: 44,
+    justifyContent: "center",
   },
   chipSelected: {
     borderColor: colors.violetLight,
@@ -380,7 +382,8 @@ const styles = StyleSheet.create({
   },
   cancel: {
     alignItems: "center",
-    paddingVertical: 6,
+    justifyContent: "center",
+    minHeight: 44,
   },
   cancelText: {
     color: colors.textMuted,

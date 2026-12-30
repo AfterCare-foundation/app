@@ -49,39 +49,37 @@ export const de: Record<string, string> = {
 
   // Home
   "Notifications are off. You will not be told if someone reports an exposure. Tap to turn them on.":
-    "Benachrichtigungen sind aus. Du erfährst nicht, wenn jemand, mit dem du Kontakt hattest, eine STI meldet. Tippe hier, um sie einzuschalten.",
+    "Benachrichtigungen sind aus. Du erfährst nicht, wenn eine Person, mit der du Kontakt hattest, eine STI meldet. Tippe hier, um sie einzuschalten.",
   "1 more alert waiting": "1 weitere Meldung wartet",
   "{count} more alerts waiting": "{count} weitere Meldungen warten",
   "No new alerts": "Keine neuen Meldungen",
-  "Add the code from the card you took home to stay in the loop.":
-    "Füge den Code von der Karte hinzu, die du mitgenommen hast, damit du auf dem Laufenden bleibst.",
   "You will see it here if someone you connected with reports an STI.":
-    "Hier siehst du es, wenn jemand, mit dem du Kontakt hattest, eine STI meldet.",
+    "Hier siehst du es, wenn eine Person, mit der du Kontakt hattest, eine STI meldet.",
   "Opens the camera": "Öffnet die Kamera",
   "Show a code": "Code zeigen",
+  "Lay your phone flat, so the other camera only sees the code.": "Leg dein Handy flach hin, damit die andere Kamera nur den Code sieht.",
+  "Add to To-do list": "Zu den Aufgaben",
+  "Sauna codes are coming soon. This is how they will work.": "Sauna-Codes kommen bald. So werden sie funktionieren.",
   "No card needed": "Keine Karte nötig",
   "Tested positive?": "Positiv getestet?",
-  "Let the people you met know. They will not learn who you are.":
-    "Gib den Menschen Bescheid, die du getroffen hast. Sie erfahren nicht, wer du bist.",
+  "Let your partners know. They will not learn who you are.": "Gib deinen Partner*innen Bescheid. Sie erfahren nicht, wer du bist.",
   "Notify partners": "Partner*innen benachrichtigen",
-  "Notify Partners": "Partner*innen benachrichtigen",
-  "Notify Partners|title": "Benachrichtigen",
 
   // Alert card
   "No action needed": "Nichts zu tun",
   "Time to get\ntested again": "Zeit für einen\nerneuten Test",
-  "You may have been\nexposed to an STI": "Du hattest Kontakt mit\njemandem mit einer STI",
-  "Someone you connected with has reported {sti}.": "Jemand, mit dem du Kontakt hattest, hat {sti} gemeldet.",
+  "You may have been\nexposed to an STI": "Du hattest vielleicht Kontakt\nmit einer STI",
+  "Someone you connected with has reported {sti}.": "Eine Person, mit der du Kontakt hattest, hat {sti} gemeldet.",
   "You have an open alert": "Du hast eine offene Meldung",
   "It stays on your To-do list until you add a test result.": "Sie bleibt bei deinen Aufgaben, bis du ein Testergebnis einträgst.",
   "See what to do": "Was du tun kannst",
   "Preventive treatment may still help. Tap to read.": "Eine vorbeugende Behandlung kann vielleicht noch helfen. Zum Lesen tippen.",
   "Someone you connected with has reported {sti}. Get tested when you can.":
-    "Jemand, mit dem du Kontakt hattest, hat {sti} gemeldet. Lass dich testen, wenn du kannst.",
+    "Eine Person, mit der du Kontakt hattest, hat {sti} gemeldet. Lass dich testen, wenn du kannst.",
   "Someone you connected with has reported {sti}. You have already been tested, so {action}.":
-    "Jemand, mit dem du Kontakt hattest, hat {sti} gemeldet. Du hast dich schon testen lassen, daher {action}.",
+    "Eine Person, mit der du Kontakt hattest, hat {sti} gemeldet. Du hast dich schon testen lassen, daher {action}.",
   "Someone you connected with has reported {sti}. The contact appears to be from before your positive test, so {action}.":
-    "Jemand, mit dem du Kontakt hattest, hat {sti} gemeldet. Der Kontakt scheint vor deinem positiven Test gewesen zu sein, daher {action}.",
+    "Eine Person, mit der du Kontakt hattest, hat {sti} gemeldet. Der Kontakt scheint vor deinem positiven Test gewesen zu sein, daher {action}.",
   "no further action is needed from you": "ist von dir nichts weiter zu tun",
   "This follows the alert about {sti}. One test soon after contact can miss an infection, so get tested again when you can, even if you already have.":
     "Das ist die Folgemeldung zu {sti}. Ein Test kurz nach dem Kontakt kann eine Infektion übersehen, lass dich deshalb noch einmal testen, wenn du kannst, auch wenn du es schon getan hast.",
@@ -108,18 +106,18 @@ export const de: Record<string, string> = {
 
   // Advice (REVIEW)
   "It may not be too late for a preventive vaccination. Contact a clinic or your doctor today.":
-    "Eine vorbeugende Impfung ist vielleicht noch möglich. Wende dich noch heute an eine Klinik oder deine Ärztin bzw. deinen Arzt.",
+    "Eine vorbeugende Impfung ist vielleicht noch möglich. Wende dich noch heute an eine Klinik oder eine Arztpraxis.",
   "It may not be too late for preventive treatment (PEP). Contact a clinic or emergency department today.":
     "Eine vorbeugende Behandlung (PEP) ist vielleicht noch möglich. Wende dich noch heute an eine Klinik oder eine Notaufnahme.",
   "A test now gives a reliable result.": "Ein Test liefert jetzt ein verlässliches Ergebnis.",
   "Get tested now. A reminder will show on the Home screen when it is time to test again.":
     "Lass dich jetzt testen. Auf dem Startbildschirm erscheint eine Erinnerung, wenn es Zeit für einen erneuten Test ist.",
   "Watch for new symptoms for {days} days. If any appear, see a doctor.":
-    "Achte {days} Tage lang auf neue Symptome. Wenn welche auftreten, geh zu einer Ärztin oder einem Arzt.",
+    "Achte {days} Tage lang auf neue Symptome. Wenn welche auftreten, geh in eine Arztpraxis.",
   "A clinic may treat you straight away, before your results.":
     "Eine Klinik behandelt dich unter Umständen sofort, noch vor den Ergebnissen.",
   "This is general guidance, not a diagnosis. Please see a doctor or a sexual health clinic.":
-    "Das ist eine allgemeine Orientierung, keine Diagnose. Bitte wende dich an eine Ärztin, einen Arzt oder eine Beratungsstelle für sexuelle Gesundheit.",
+    "Das ist eine allgemeine Orientierung, keine Diagnose. Bitte wende dich an eine Arztpraxis oder eine Beratungsstelle für sexuelle Gesundheit.",
 
   // To-do
   "Nothing to do. Alerts that need a test will wait here until you add a result.":
@@ -137,7 +135,7 @@ export const de: Record<string, string> = {
   "Keep it": "Behalten",
 
   // Test form
-  "Your test": "Dein Test",
+  "Your recent test": "Dein letzter Test",
   "Did you get tested for {sti}?": "Hast du dich auf {sti} testen lassen?",
   "Yes, negative": "Ja, negativ",
   "Yes, positive": "Ja, positiv",
@@ -157,9 +155,8 @@ export const de: Record<string, string> = {
   "A test counts for this alert only if it was taken on or after {date}. It stays on your list.":
     "Ein Test zählt für diese Meldung nur, wenn er am {date} oder später gemacht wurde. Sie bleibt auf deiner Liste.",
   "Test saved.": "Test gespeichert.",
-  "Notify your contacts?": "Kontakte benachrichtigen?",
-  "You can let the people you connected with know. They will not learn who you are.":
-    "Du kannst den Menschen, mit denen du Kontakt hattest, Bescheid geben. Sie erfahren nicht, wer du bist.",
+  "Notify your partners?": "Partner*innen benachrichtigen?",
+  "You can let your partners know. They will not learn who you are.": "Du kannst deinen Partner*innen Bescheid geben. Sie erfahren nicht, wer du bist.",
   "Not now": "Jetzt nicht",
 
   // Notify
@@ -170,20 +167,17 @@ export const de: Record<string, string> = {
   negative: "negativ",
   "Date of your last negative test for {sti}, as saved on this phone. Change it if it is wrong.":
     "Datum deines letzten negativen Tests auf {sti}, wie auf diesem Handy gespeichert. Ändere es, wenn es nicht stimmt.",
-  "Date of your last negative test for {sti}. Contacts since then are notified.":
-    "Datum deines letzten negativen Tests auf {sti}. Kontakte seitdem werden benachrichtigt.",
+  "Date of your last negative test for {sti}. Partners since then are notified.": "Datum deines letzten negativen Tests auf {sti}. Partner*innen seitdem werden benachrichtigt.",
   "Date of your last negative test, as saved on this phone. Change it if it is wrong.":
     "Datum deines letzten negativen Tests, wie auf diesem Handy gespeichert. Ändere es, wenn es nicht stimmt.",
-  "Date of your last negative test. Contacts since then are notified.":
-    "Datum deines letzten negativen Tests. Kontakte seitdem werden benachrichtigt.",
+  "Date of your last negative test. Partners since then are notified.": "Datum deines letzten negativen Tests. Partner*innen seitdem werden benachrichtigt.",
   "I'm not sure": "Ich bin nicht sicher",
   "Pick a date": "Datum wählen",
   "Pick the infection first": "Wähle zuerst die Infektion",
-  "No contacts to notify": "Keine Kontakte zu benachrichtigen",
-  "Contacts since {date}": "Kontakte seit {date}",
-  "Contacts since {date} will be notified": "Kontakte seit {date} werden benachrichtigt",
-  "Earlier contacts cannot have caught it from you, so they are left out.":
-    "Frühere Kontakte können sich nicht bei dir angesteckt haben und werden daher ausgelassen.",
+  "No partners to notify": "Keine Partner*innen zu benachrichtigen",
+  "Partners since {date}": "Partner*innen seit {date}",
+  "Partners since {date} will be notified": "Partner*innen seit {date} werden benachrichtigt",
+  "Earlier partners cannot have caught it from you, so they are left out.": "Frühere Partner*innen können sich nicht bei dir angesteckt haben und werden daher ausgelassen.",
   "Your negative test is older than the usual {days} days, so that period is used.":
     "Dein negativer Test liegt länger zurück als die üblichen {days} Tage, daher wird dieser Zeitraum verwendet.",
   "Your negative test is older than we can reach {days} days, so that period is used.":
@@ -201,12 +195,12 @@ export const de: Record<string, string> = {
   "The infection is encrypted on this phone. The server cannot read it.":
     "Die Infektion wird auf diesem Handy verschlüsselt. Der Server kann sie nicht lesen.",
   "Send this notification?": "Diese Benachrichtigung senden?",
-  "They will see": "Deine Kontakte sehen",
+  "They will see": "Das sehen deine Partner*innen",
   'Inside the app: "{text}"': 'In der App: „{text}“',
   "This cannot be undone.": "Das lässt sich nicht rückgängig machen.",
   "Press and hold": "Gedrückt halten",
   "Keep holding…": "Weiter gedrückt halten…",
-  "No contacts to notify.": "Keine Kontakte zu benachrichtigen.",
+  "No partners to notify.": "Keine Partner*innen zu benachrichtigen.",
   "Your partners have been notified. Thanks for taking care of them.":
     "Deine Partner*innen wurden benachrichtigt. Danke, dass du dich um sie kümmerst.",
   "This code is already in use.": "Dieser Code wird bereits verwendet.",
@@ -218,8 +212,7 @@ export const de: Record<string, string> = {
   "No connection. Check your internet and try again.": "Keine Verbindung. Prüfe dein Internet und versuche es noch einmal.",
   "Some of your connections have expired and could not be told.":
     "Einige deiner Verbindungen sind abgelaufen und konnten nicht benachrichtigt werden.",
-  "Your contacts could not be reached. Their connections may have expired.":
-    "Deine Kontakte konnten nicht erreicht werden. Die Verbindungen sind möglicherweise abgelaufen.",
+  "Your partners could not be reached. Their connections may have expired.": "Deine Partner*innen konnten nicht erreicht werden. Die Verbindungen sind möglicherweise abgelaufen.",
   "You have reached the limit for notifications for now.": "Du hast das Limit für Benachrichtigungen vorerst erreicht.",
   "You've reached today's limit for notifications. Try again tomorrow.":
     "Du hast das heutige Limit für Benachrichtigungen erreicht. Versuche es morgen noch einmal.",
@@ -228,7 +221,7 @@ export const de: Record<string, string> = {
   "You've reached the limit for notifications. Try again tomorrow.":
     "Du hast das Limit für Benachrichtigungen erreicht. Versuche es morgen noch einmal.",
   "Your alert is on its way. Anyone who hasn't scanned their card yet will get it as soon as they do.":
-    "Deine Benachrichtigung ist unterwegs. Wer seine Karte noch nicht gescannt hat, bekommt sie, sobald er oder sie es tut.",
+    "Deine Benachrichtigung ist unterwegs. Wer seine Karte noch nicht gescannt hat, bekommt sie, sobald die Person es tut.",
 
   // Scan and create
   "Scan a code": "Code scannen",
@@ -255,7 +248,7 @@ export const de: Record<string, string> = {
   Connect: "Verbinden",
   "No code yet.": "Noch kein Code.",
   "Ask the other person to scan this code, or share the link with them. Once they connect, either of you can notify the other.":
-    "Bitte die andere Person, diesen Code zu scannen, oder teile den Link mit ihr. Sobald sie sich verbindet, kann jede*r von euch die andere Person benachrichtigen.",
+    "Bitte die andere Person, diesen Code zu scannen, oder teile den Link mit ihr. Sobald sie sich verbindet, könnt ihr euch gegenseitig benachrichtigen.",
   "Share link": "Link teilen",
   'This code only means "these two phones met". It holds no name, number or location, and the server only sees a hash of it.':
     "Dieser Code bedeutet nur „diese beiden Handys haben sich getroffen“. Er enthält keinen Namen, keine Nummer und keinen Ort, und der Server sieht nur einen Hash davon.",
@@ -295,7 +288,7 @@ export const de: Record<string, string> = {
   "Your data was deleted.": "Deine Daten wurden gelöscht.",
   "Your test results were deleted.": "Deine Testergebnisse wurden gelöscht.",
   "For your privacy, set a device passcode. Without one, anyone who picks up your phone can open AfterCare.":
-    "Zum Schutz deiner Privatsphäre richte einen Gerätecode ein. Ohne ihn kann jede*r, der dein Handy in die Hand nimmt, AfterCare öffnen.",
+    "Zum Schutz deiner Privatsphäre richte einen Gerätecode ein. Ohne ihn können alle, die dein Handy in die Hand nehmen, AfterCare öffnen.",
 
   // Permissions and lock
   "Allow notifications": "Benachrichtigungen erlauben",
@@ -313,13 +306,13 @@ export const de: Record<string, string> = {
   "Learn more": "Mehr erfahren",
   "Take care with AfterCare 💜": "Pass auf dich auf, mit AfterCare 💜",
   "Add a code when you meet someone. If either of you tests positive later, one tap tells the other, anonymously.":
-    "Füge einen Code hinzu, wenn du jemanden triffst. Wenn eine*r von euch später positiv getestet wird, informiert ein Tipp die andere Person, anonym.",
+    "Füge einen Code hinzu, wenn du jemanden triffst. Wenn eine Person von euch später positiv getestet wird, informiert ein Tipp die andere Person, anonym.",
   Notified: "Benachrichtigt",
   "If either of you tests positive later, one tap tells the other. Anonymously, no name or identifying info exchanged.":
-    "Wird eine*r von euch später positiv getestet, erfährt es die andere Person mit einem Tipp. Anonym, ohne Namen und persönliche Angaben.",
+    "Wird eine Person von euch später positiv getestet, erfährt es die andere Person mit einem Tipp. Anonym, ohne Namen und persönliche Angaben.",
   Treated: "Behandelt",
   "Get treated sooner, but only when advised by healthcare professionals. Early detection means less spread, and a healthier scene for everyone.":
-    "Früher testen, früher behandeln: Ärztliches Fachpersonal sagt dir, was nötig ist. Früh erkannt heißt weniger Ansteckungen und eine gesündere Szene für alle.",
+    "Lass dich früher behandeln, aber nur auf ärztlichen Rat. Früh erkannt heißt weniger Ansteckungen und eine gesündere Szene für alle.",
   Connected: "Verbunden",
   "Connecting shares nothing on its own, and nothing is ever sent unless you tap to send it.":
     "Durch das Verbinden erfährt niemand etwas über dich. Eine Meldung geht nur raus, wenn du sie selbst sendest.",
@@ -328,9 +321,9 @@ export const de: Record<string, string> = {
     "Eure Verbindung erscheint in der App, sobald ihr beide ausgecheckt habt.",
   "Once the other person scans, the connection is established.": "Sobald die andere Person scannt, seid ihr verbunden.",
   Tear: "Zerreißen",
-  "Split a card in half, like a cloakroom stub: one side each.": "Reiß die Karte durch wie eine Garderobenmarke. Jede*r bekommt eine Hälfte.",
+  "Split a card in half, like a cloakroom stub: one side each.": "Reiß die Karte durch wie eine Garderobenmarke. Ihr bekommt je eine Hälfte.",
   Keep: "Behalten",
-  "Hang onto your half.": "Heb deine Hälfte auf.",
+  "Keep your half.": "Heb deine Hälfte auf.",
   "Scan it in the app, whenever you're ready.": "Scann sie in der App, wann es dir passt.",
   Pair: "Koppeln",
   "Tap the reader with your wristband, then the other person taps theirs right after. A blinking light confirms you're connected.":
@@ -359,8 +352,7 @@ export const de: Record<string, string> = {
   "No. A notification carries no name or contact details, and does not say who sent it.":
     "Nein. Eine Benachrichtigung enthält weder Namen noch Kontaktdaten und sagt nicht, wer sie gesendet hat.",
   "What does a notification say?": "Was steht in einer Benachrichtigung?",
-  "That someone you were connected with tested positive, and for what if they chose to say. It is a prompt to get tested, not a diagnosis.":
-    "Dass jemand, mit dem du verbunden warst, positiv getestet wurde, und worauf, wenn die Person es angeben wollte. Es ist eine Aufforderung, dich testen zu lassen, keine Diagnose.",
+  "That someone you were connected with tested positive, and for which infection. It is a prompt to get tested, not a diagnosis.": "Dass eine Person, mit der du verbunden warst, positiv getestet wurde, und auf welche Infektion. Es ist eine Aufforderung, dich testen zu lassen, keine Diagnose.",
   "Why can I not see how many people I notified?": "Warum sehe ich nicht, wie viele Menschen ich benachrichtigt habe?",
   "So it never becomes a score. You only see that it was sent.": "Damit es nie zu einer Punktzahl wird. Du siehst nur, dass es gesendet wurde.",
   "What if I get a new phone?": "Was, wenn ich ein neues Handy bekomme?",

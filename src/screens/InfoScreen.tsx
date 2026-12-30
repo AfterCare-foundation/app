@@ -42,7 +42,7 @@ const connected = (extra: string): Step => ({
 const STEPS: Record<UseCase, Step[]> = {
   club: [
     { title: "Tear", desc: "Split a card in half, like a cloakroom stub: one side each." },
-    { title: "Keep", desc: "Hang onto your half." },
+    { title: "Keep", desc: "Keep your half." },
     { title: "Scan", desc: "Scan it in the app, whenever you're ready." },
     connected("Your halves match up once you've both scanned."),
     NOTIFIED,
@@ -88,7 +88,7 @@ const FAQ = [
   },
   {
     q: "What does a notification say?",
-    a: "That someone you were connected with tested positive, and for what if they chose to say. It is a prompt to get tested, not a diagnosis.",
+    a: "That someone you were connected with tested positive, and for which infection. It is a prompt to get tested, not a diagnosis.",
   },
   {
     q: "Why can I not see how many people I notified?",
@@ -150,11 +150,12 @@ export function InfoScreen() {
     <ScrollView contentContainerStyle={styles.content}>
       <Header />
 
+      <Text style={styles.title} accessibilityRole="header">{t("Info")}</Text>
       <Text style={styles.intro}>
         {t("Add a code when you meet someone. If either of you tests positive later, one tap tells the other, anonymously.")}
       </Text>
 
-      <Text style={[styles.title, styles.firstTitle]}>{t("How it works")}</Text>
+      <Text style={[styles.title, styles.firstTitle]} accessibilityRole="header">{t("How it works")}</Text>
       <View style={styles.toggle} accessibilityRole="tablist">
         {USE_CASES.map((uc) => {
           const active = uc.id === useCase;
@@ -171,6 +172,7 @@ export function InfoScreen() {
           );
         })}
       </View>
+      {useCase === "sauna" ? <Text style={styles.soon}>{t("Sauna codes are coming soon. This is how they will work.")}</Text> : null}
       <View style={styles.list}>
         {STEPS[useCase].map((step, i) => (
           <Panel key={`${useCase}-${step.title}`} style={styles.step}>
@@ -185,7 +187,7 @@ export function InfoScreen() {
         ))}
       </View>
 
-      <Text style={styles.title}>{t("What stays private")}</Text>
+      <Text style={styles.title} accessibilityRole="header">{t("What stays private")}</Text>
       <View style={styles.list}>
         {PRIVACY.map((item) => (
           <Panel key={item.title} style={styles.card}>
@@ -195,7 +197,7 @@ export function InfoScreen() {
         ))}
       </View>
 
-      <Text style={styles.title}>{t("Questions")}</Text>
+      <Text style={styles.title} accessibilityRole="header">{t("Questions")}</Text>
       <View style={styles.list}>
         {FAQ.map((item) => {
           const open = openFaq === item.q;
@@ -219,14 +221,14 @@ export function InfoScreen() {
         <TestFinderBlock onFindTest={() => void openLink(TEST_FINDER)} />
       </View>
 
-      <Text style={styles.title}>{t("Learn more")}</Text>
+      <Text style={styles.title} accessibilityRole="header">{t("Learn more")}</Text>
       <View style={styles.list}>
         {LINKS.map((link) => (
           <LinkRow key={link.url} link={link} />
         ))}
       </View>
 
-      <Text style={styles.title}>{t("Contact")}</Text>
+      <Text style={styles.title} accessibilityRole="header">{t("Contact")}</Text>
       <LinkRow link={CONTACT} />
 
       <Text style={styles.tagline}>{t("Take care with AfterCare 💜")}</Text>
@@ -239,6 +241,7 @@ const styles = StyleSheet.create({
   title: { ...type.sectionTitle, marginTop: 32 },
   firstTitle: { marginTop: 18 },
   list: { gap: 10 },
+  soon: { ...type.cardTitle, textAlign: "center" },
   finder: { marginTop: 18 },
   card: { padding: 16, gap: 4 },
   cardTitle: { ...type.cardTitle },

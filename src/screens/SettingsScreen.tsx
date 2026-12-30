@@ -108,7 +108,7 @@ export function SettingsScreen({
   return (
     <ScrollView contentContainerStyle={styles.content}>
       <Header />
-      <Text style={styles.title}>{t("Settings")}</Text>
+      <Text style={styles.title} accessibilityRole="header">{t("Settings")}</Text>
 
       <Text style={styles.sectionLabel}>{t("App icon")}</Text>
       <View style={styles.iconRow}>

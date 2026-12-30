@@ -20,14 +20,14 @@ export function stiTitle(sti: string): string {
   return findSti(sti) ? stiLabel(sti) : t("Unspecified STI");
 }
 
-/** The infection, underlined; the generic type reads "an STI" and is not underlined. */
+/** The infection, in bold; underlines are kept for things that can be tapped. */
 function Sti({ named }: { named: string | null }) {
   return named ? <Text style={styles.stiName}>{named}</Text> : <>{t("an STI")}</>;
 }
 
 /**
- * The alert sentence, as nested text so the infection can be underlined. Disease names start
- * with a capital; the generic type reads "an STI" and is not underlined.
+ * The alert sentence, as nested text so the infection can stand out. Disease names start
+ * with a capital.
  */
 export function ReportedText({ sti, urgent = false }: { sti: string; /** The PEP or vaccine line follows: it says to go today. */ urgent?: boolean }) {
   const named = findSti(sti) ? stiLabel(sti) : null;
@@ -84,7 +84,7 @@ function NoActionText({ sti }: { sti: string }) {
 
 interface ExposureCardProps {
   alert: AlertRecord;
-  /** "OK": mark the alert as seen. */
+  /** The main button: mark the alert as seen. */
   onDone: () => void;
   /** When this phone saved the card the alert came through, or null when unknown. */
   contactAt?: string | null;
@@ -102,7 +102,7 @@ export function ExposureCard({ alert, onDone, contactAt = null, onTested }: Expo
       <View style={okay ? styles.badgeOk : styles.badge}>
         <BellIcon size={18} color={okay ? colors.teal : colors.violetLight} />
       </View>
-      <Text style={styles.headline}>
+      <Text style={styles.headline} accessibilityRole="header">
         {okay ? t("No action needed") : alert.retestOf ? t("Time to get\ntested again") : t("You may have been\nexposed to an STI")}
       </Text>
       <Text style={styles.body}>
@@ -127,7 +127,7 @@ export function ExposureCard({ alert, onDone, contactAt = null, onTested }: Expo
           {alert.sti === "hiv" ? "\n" + t("Most exposures do not lead to HIV, and treatment today works very well.") : ""}
         </Text>
       ) : null}
-      <GradientButton label="OK" onPress={onDone} style={styles.button} />
+      <GradientButton label={okay || !alert.sti ? t("Done") : t("Add to To-do list")} onPress={onDone} style={styles.button} />
       {tested && !alert.noAction ? (
         <Text style={styles.lastTest}>
           {okay
@@ -142,7 +142,7 @@ export function ExposureCard({ alert, onDone, contactAt = null, onTested }: Expo
 }
 
 /**
- * What an open alert said, for someone who has already pressed "OK" or "Find a test": shown above
+ * What an open alert said, for someone who has already pressed the main button or "Find a test": shown above
  * the test form reached from the To-do list, so the advice and the helplines can be read again.
  */
 export function OpenAdvice({ sti, pep, onFindTest }: { sti: string; pep: string | null; onFindTest: () => void }) {
@@ -169,7 +169,7 @@ export function TestFinderBlock({
 }) {
   return (
     <Panel style={styles.finder}>
-      <Text style={styles.finderTitle}>{t("Need a test?")}</Text>
+      <Text style={styles.finderTitle} accessibilityRole="header">{t("Need a test?")}</Text>
       <Text style={styles.finderText}>
         {t("AfterCare is not a medical service. To find a place to get tested, we recommend using the European Test Finder.")}
       </Text>
@@ -197,7 +197,7 @@ export function HelplineBlock() {
   const call = (number: string) => void Linking.openURL(`tel:${number}`);
   return (
     <Panel style={styles.finder}>
-      <Text style={styles.finderTitle}>{t("Want to talk to someone?")}</Text>
+      <Text style={styles.finderTitle} accessibilityRole="header">{t("Want to talk to someone?")}</Text>
       <Text style={styles.finderText}>
         {t("The AIDS-Hilfe offers anonymous counselling by phone, and a chat for gay and bisexual men.")}
       </Text>
@@ -277,7 +277,7 @@ const styles = StyleSheet.create({
   calm: { ...type.slideDesc, color: colors.textSoft, textAlign: "center", paddingHorizontal: 4 },
   lastTest: { ...type.cardDesc, color: colors.textSoft, textAlign: "center", marginTop: 2 },
   stiName: {
-    textDecorationLine: "underline",
+    fontFamily: fonts.semibold,
   },
   helplineHours: { ...type.cardDesc, fontSize: 12, textAlign: "center" },
   finderDismiss: {

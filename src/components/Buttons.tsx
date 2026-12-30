@@ -1,6 +1,6 @@
 import { LinearGradient } from "expo-linear-gradient";
 import type { ReactNode } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions, type ViewStyle } from "react-native";
 
 import { t } from "../i18n";
 import { colors, fonts, gradients, radius } from "../theme";
@@ -73,12 +73,12 @@ interface NotifyButtonProps {
   disabled?: boolean;
 }
 
-/** The site's "Notify Partners" control; turns green after a send. */
+/** The site's "Notify partners" control; turns green after a send. */
 export function NotifyButton({ sent, onPress, busy, disabled }: NotifyButtonProps) {
   return (
     <GradientButton
       compact
-      label={sent ? t("Sent") : t("Notify Partners")}
+      label={sent ? t("Sent") : t("Notify partners")}
       colors={sent ? gradients.sent : gradients.primary}
       onPress={onPress}
       busy={busy}
@@ -121,6 +121,7 @@ interface ActionTileProps {
 
 /** Square home action: icon on top, title and one line below. */
 export function ActionTile({ title, subtitle, icon, onPress, highlighted = false }: ActionTileProps) {
+  const short = useWindowDimensions().height < 640;
   const content = (
     <>
       <View style={[styles.tileIcon, highlighted && styles.tileIconOnGradient]}>{icon}</View>
@@ -135,7 +136,7 @@ export function ActionTile({ title, subtitle, icon, onPress, highlighted = false
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`${title}. ${subtitle}`}
-      style={({ pressed }) => [styles.tileWrap, highlighted && styles.glowNotify, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.tileWrap, short && styles.tileShort, highlighted && styles.glowNotify, pressed && styles.pressed]}
     >
       {highlighted ? (
         <LinearGradient
@@ -155,6 +156,7 @@ export function ActionTile({ title, subtitle, icon, onPress, highlighted = false
 
 const styles = StyleSheet.create({
   tileWrap: { flex: 1, aspectRatio: 1, borderRadius: radius.panel },
+  tileShort: { aspectRatio: 1.5 },
   tile: {
     flex: 1,
     borderRadius: radius.panel,

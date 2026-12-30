@@ -169,7 +169,7 @@ export function TodoScreen({
   return (
     <ScrollView contentContainerStyle={styles.content}>
       <Header />
-      <Text style={styles.title}>{t("To-do")}</Text>
+      <Text style={styles.title} accessibilityRole="header">{t("To-do")}</Text>
       {shown.length === 0 ? (
         <Panel style={styles.empty}>
           <Text style={styles.emptyText}>{t("Nothing to do. Alerts that need a test will wait here until you add a result.")}</Text>

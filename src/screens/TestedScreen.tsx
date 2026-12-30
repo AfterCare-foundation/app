@@ -52,11 +52,11 @@ export function TestedScreen({ sti, existing, onBack, onSave, onRemove, advice }
 
   return (
     <View style={styles.flex}>
-      <SubHeader title={t("Your test")} onBack={onBack} />
+      <SubHeader title={t("Your recent test")} onBack={onBack} />
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {advice}
-        <Text style={styles.sectionTitle}>
-          {rich("Did you get tested for {sti}?", { sti: <Text style={styles.underline}>{name}</Text> })}
+        <Text style={styles.sectionTitle} accessibilityRole="header">
+          {rich("Did you get tested for {sti}?", { sti: <Text style={styles.strong}>{name}</Text> })}
         </Text>
         <View style={styles.chips}>
           <Chip label={t("Yes, negative")} selected={result === "negative"} onPress={() => setResult("negative")} />
@@ -129,7 +129,7 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: 18, paddingBottom: 32, gap: 14 },
   spaced: { marginTop: 14 },
   sectionTitle: { ...type.slideTitle, color: colors.text, marginTop: 4 },
-  underline: { textDecorationLine: "underline" },
+  strong: { fontFamily: fonts.semibold },
   hint: { ...type.cardDesc },
   chips: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
   chip: {
@@ -139,11 +139,13 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     paddingVertical: 8,
     paddingHorizontal: 14,
+    minHeight: 44,
+    justifyContent: "center",
   },
   chipSelected: { borderColor: colors.violetLight, backgroundColor: "rgba(125, 71, 224, 0.22)" },
   chipText: { color: colors.textSoft, fontFamily: fonts.regular, fontSize: 13.5 },
   chipTextSelected: { color: colors.text, fontFamily: fonts.semibold },
-  cancel: { alignSelf: "center", paddingVertical: 8, paddingHorizontal: 12 },
+  cancel: { alignSelf: "center", justifyContent: "center", minHeight: 44, paddingHorizontal: 12 },
   cancelText: { color: colors.textMuted, fontFamily: fonts.regular, fontSize: 14, textDecorationLine: "underline" },
   note: { padding: 14, gap: 4 },
   noteTitle: { ...type.cardTitle, fontSize: 14 },

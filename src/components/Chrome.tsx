@@ -65,7 +65,7 @@ export function SubHeader({ title, onBack }: { title: string; onBack: () => void
       <Pressable onPress={onBack} accessibilityRole="button" accessibilityLabel={t("Back")} hitSlop={12} style={styles.backButton}>
         <BackIcon size={20} color={colors.text} />
       </Pressable>
-      <Text style={styles.subTitle}>{title}</Text>
+      <Text style={styles.subTitle} accessibilityRole="header">{title}</Text>
       <View style={styles.backButton} />
     </View>
   );

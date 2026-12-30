@@ -24,7 +24,7 @@ export const colors = {
 
 export const gradients = {
   wordmark: ["#7d47e0", "#2dd4bf"] as const,
-  primary: ["#8b5cf6", "#2dd4bf"] as const,
+  primary: ["#7c3aed", "#0f766e"] as const,
   notify: ["#8b5cf6", "#6d28d9"] as const,
   sent: ["#20b486", "#138a72"] as const,
   glow: ["rgba(125, 71, 224, 0.42)", "rgba(125, 71, 224, 0)"] as const,

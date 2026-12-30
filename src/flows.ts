@@ -79,7 +79,7 @@ export async function notifyContacts(
   sti: string,
 ): Promise<NotifyOutcome> {
   if (contacts.length === 0) {
-    throw new Error(t("No contacts to notify."));
+    throw new Error(t("No partners to notify."));
   }
   return sendAlerts(contacts, sti, notifyHooks);
 }

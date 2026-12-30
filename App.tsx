@@ -407,7 +407,7 @@ export default function App() {
           : outcome.pending > 0
             ? sendPendingText()
             : outcome.sent === 0
-              ? t("Your contacts could not be reached. Their connections may have expired.")
+              ? t("Your partners could not be reached. Their connections may have expired.")
               : t("Your partners have been notified. Thanks for taking care of them."),
         9000,
       );
@@ -462,7 +462,7 @@ export default function App() {
       }
       // A positive result is the moment to warn the people met since the last test.
       if (result === "positive") {
-        Alert.alert(t("Notify your contacts?"), t("You can let the people you connected with know. They will not learn who you are."), [
+        Alert.alert(t("Notify your partners?"), t("You can let your partners know. They will not learn who you are."), [
           { text: t("Not now"), style: "cancel" },
           { text: t("Notify partners"), onPress: () => setRoute({ name: "notify", sti: alerts[0]?.sti ?? undefined }) },
         ]);
