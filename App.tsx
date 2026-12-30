@@ -702,6 +702,7 @@ export default function App() {
         onScan={() => setRoute({ name: "scan" })}
         onGenerate={() => setRoute({ name: "generate" })}
         onNotify={() => setRoute({ name: "notify" })}
+        onFindTest={() => void openWeb(TEST_FINDER_URL)}
         onAcknowledge={onAcknowledge}
         onDismiss={onDismissAlert}
       />
