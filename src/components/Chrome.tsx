@@ -50,7 +50,7 @@ export function Screen({ children, glow = "home" }: { children: ReactNode; glow?
   // Two screens can be drawn at once (one slides over the other), so their gradients need their own names.
   const own = useId().replace(/[^a-zA-Z0-9]/g, "");
   const lights: LightSpec[] = [
-    { id: "violet", colour: "#744ed0", strength: 0.65 * strength, half: 0.3 * strength, cx: 0.98, cy: y, rx: 0.95, ry: 0.36 },
+    { id: "violet", colour: "#744ed0", strength: 0.34 * strength, half: 0.14 * strength, cx: 0.98, cy: y, rx: 0.95, ry: 0.36 },
   ];
   return (
     <View style={styles.screen}>
@@ -134,7 +134,7 @@ export function TabBar({ active, onSelect, todoCount = 0 }: { active: Tab; onSel
   ];
   return (
     <View style={[styles.barArea, { paddingBottom: Math.max(insets.bottom - 8, 12) }]} pointerEvents="box-none">
-      <Fade colors={["rgba(14, 13, 18, 0)", "rgba(14, 13, 18, 0.88)", colors.bg]} locations={[0, 0.4, 0.75]} style={StyleSheet.absoluteFill} pointerEvents="none" />
+      <Fade colors={["rgba(10, 10, 16, 0)", "rgba(10, 10, 16, 0.88)", colors.bg]} locations={[0, 0.4, 0.75]} style={StyleSheet.absoluteFill} pointerEvents="none" />
       <View style={styles.tabBar}>
         {items.map((item) => {
         const isActive = item.key === active;
