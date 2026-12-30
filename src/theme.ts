@@ -1,6 +1,6 @@
 // The "violet lamp" look, on a calm near-black: one soft violet light.
 // Dark neutrals carry everything. Violet is light and selection. Teal is only the scanner and
-// "done". One gradient button per screen, ink blue to violet.
+// "done". One gradient button per screen, violet to blue.
 
 export const colors = {
   /** Behind the logo and at the top of every screen. */
@@ -38,7 +38,7 @@ export const colors = {
 
 /** The main action. White is easy to read across the whole of it. */
 export const actionGradient = {
-  colors: ["#6a4fd0", "#35418a"],
+  colors: ["#6a4fd0", "#2a5da8"],
   start: { x: 0, y: 0.3 },
   end: { x: 1, y: 0.7 },
 } as const;
