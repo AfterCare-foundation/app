@@ -11,8 +11,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { dayMonth, rich, t } from "../i18n";
 import { GradientButton } from "../components/Buttons";
+import { Calendar } from "../components/Calendar";
 import { Chip } from "../components/Chip";
-import { DateWheel } from "../components/DateWheel";
+
 import { SubHeader } from "../components/Chrome";
 import { HoldToConfirm } from "../components/HoldToConfirm";
 import { ReportedText } from "../components/ExposureCard";
@@ -98,15 +99,15 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent 
   const single = infections.length === 1 ? infections[0]! : null;
   // A date entered or changed here is kept as the last test.
   const changed = infections.filter((x) => x.lastNegative !== null && x.lastNegative !== x.storedMs);
-  /** The infection whose date wheel is open. */
-  const [wheelFor, setWheelFor] = useState<string | null>(null);
+  /** The infection whose calendar is open. */
+  const [calendarFor, setCalendarFor] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
   /** A phone like the iPhone SE: the question stays on one line. */
   const narrow = useWindowDimensions().width < 390;
   // 0 = what, 1 to n = the date for the nth infection, n + 1 = the last check.
   const [step, setStep] = useState(0);
   const go = (to: number) => {
-    setWheelFor(null);
+    setCalendarFor(null);
     setError(null);
     setStep(to);
   };
@@ -222,30 +223,33 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent 
     return (
       <View style={styles.flex}>
         <SubHeader title={single !== null ? t("Notify Partners|title") : name} onBack={() => go(step - 1)} />
-        <ScrollView key={sti} contentContainerStyle={[styles.content, styles.fill, { paddingBottom: insets.bottom + 18 }]}>
+        <ScrollView key={sti} contentContainerStyle={[styles.content, styles.fill]}>
           <View style={styles.question}>
           <Text style={[styles.questionTitle, narrow && styles.questionNarrow]}>
             {rich("When were you last {negative}?", { negative: <Text style={styles.underline}>{t("negative")}</Text> })}
           </Text>
-          <Text style={styles.questionHint}>
-            {rich(
-              storedMs !== null
-                ? "Your last negative test for {sti}, as saved on this phone. Change it if it is wrong."
-                : carried
-                  ? "Your last negative test for {sti}. Same date as before: change it if it was another day."
-                  : "Date of your last negative test for {sti}. It helps to work out who to notify.",
-              { sti: <Text style={styles.underline}>{name}</Text> },
-            )}
-          </Text>
+          {/* On a small phone the calendar needs the room. */}
+          {narrow && calendarFor === sti ? null : (
+            <Text style={styles.questionHint}>
+              {rich(
+                storedMs !== null
+                  ? "Your last negative test for {sti}, as saved on this phone. Change it if it is wrong."
+                  : carried
+                    ? "Your last negative test for {sti}. Same date as before: change it if it was another day."
+                    : "Date of your last negative test for {sti}. It helps to work out who to notify.",
+                { sti: <Text style={styles.underline}>{name}</Text> },
+              )}
+            </Text>
+          )}
           <View style={styles.tiles}>
             {storedMs === null ? (
               <Chip
-              tile
+                tile
                 label={t("I'm not sure")}
                 selected={lastNegative === null}
                 onPress={() => {
                   setDates((now) => ({ ...now, [sti]: null }));
-                  setWheelFor(null);
+                  setCalendarFor(null);
                 }}
               />
             ) : null}
@@ -253,20 +257,20 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent 
               tile
               label={lastNegative === null ? t("Pick a date") : formatDay(lastNegative, true)}
               selected={lastNegative !== null}
-              onPress={() => setWheelFor((open) => (open === sti ? null : sti))}
+              onPress={() => setCalendarFor((open) => (open === sti ? null : sti))}
             />
           </View>
-          {wheelFor === sti ? (
-            <DateWheel
-              initial={lastNegative ?? Date.now()}
-              onDone={(ms) => {
+          {calendarFor === sti ? (
+            <Calendar
+              value={lastNegative}
+              onPick={(ms) => {
                 setSharedMs(ms);
                 setDates((now) => ({ ...now, [sti]: ms }));
-                setWheelFor(null);
+                setCalendarFor(null);
               }}
             />
           ) : null}
-          {wheelFor === sti ? null : (
+          {calendarFor === sti ? null : (
             <Panel style={styles.cardBox}>
               <Text style={styles.cardLabel}>
                 {reached(sti) ? t("Contacts since {date} will be notified", { date: formatDay(notifyFrom(current)) }) : t("No contacts to notify")}
@@ -286,13 +290,12 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent 
             </Panel>
           )}
           </View>
-
-          {/* Only the last one needs somebody to notify: another infection may still reach contacts. Hidden while
-              the wheel is open: going on without "Done" would drop the date unnoticed. */}
-          {wheelFor === sti ? null : (
-            <GradientButton label={t("Continue")} disabled={last && targets.length === 0} onPress={next} />
-          )}
         </ScrollView>
+        {/* Below the list, so it is always in view. Only the last infection needs somebody to notify: another one
+            may still reach contacts. Grey while the calendar is open and no day is picked. */}
+        <View style={[styles.footer, { paddingBottom: insets.bottom + 18 }]}>
+          <GradientButton label={t("Continue")} disabled={(calendarFor === sti && lastNegative === null) || (last && targets.length === 0)} onPress={next} />
+        </View>
       </View>
     );
   }
@@ -300,7 +303,7 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent 
   return (
     <View style={styles.flex}>
       <SubHeader title={t("Notify Partners|title")} onBack={onBack} />
-      <ScrollView contentContainerStyle={[styles.content, styles.fill, { paddingBottom: insets.bottom + 18 }]}>
+      <ScrollView contentContainerStyle={[styles.content, styles.fill]}>
         <View style={styles.question}>
         <Text style={[styles.questionTitle, narrow && styles.questionNarrow]}>{t("What did you test positive for?")}</Text>
         <Text style={styles.questionHint}>{t("Up to {max} at once. For more, send another notification afterwards.", { max: MAX_INFECTIONS })}</Text>
@@ -326,9 +329,10 @@ export function NotifyScreen({ cards, tests, initialSti, onBack, onScan, onSent 
           <Text style={styles.noteText}>{t("The infection is encrypted on this phone. The server cannot read it.")}</Text>
         </Panel>
         </View>
-
-        <GradientButton label={t("Continue")} disabled={infections.length === 0} onPress={() => go(1)} />
       </ScrollView>
+      <View style={[styles.footer, { paddingBottom: insets.bottom + 18 }]}>
+        <GradientButton label={t("Continue")} disabled={infections.length === 0} onPress={() => go(1)} />
+      </View>
     </View>
   );
 }
@@ -342,7 +346,8 @@ const styles = StyleSheet.create({
     paddingBottom: 32,
     gap: 14,
   },
-  fill: { flexGrow: 1 },
+  fill: { flexGrow: 1, paddingBottom: 14 },
+  footer: { paddingHorizontal: 16, paddingTop: 10 },
   // A question and its answers sit in the middle, the button at the bottom, in reach of the thumb.
   question: { flexGrow: 1, justifyContent: "center", gap: 18 },
   questionTitle: { ...type.sectionTitle },

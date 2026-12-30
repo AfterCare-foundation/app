@@ -115,6 +115,16 @@ export function shortMonths(): string[] {
   return SHORT_MONTHS[current];
 }
 
+const WEEKDAYS: Record<Lang, string[]> = {
+  en: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
+  de: ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"],
+};
+
+/** Monday first. The first two letters are the short form in both languages. */
+export function weekdays(): string[] {
+  return WEEKDAYS[current];
+}
+
 export function longMonths(): string[] {
   return LONG_MONTHS[current];
 }

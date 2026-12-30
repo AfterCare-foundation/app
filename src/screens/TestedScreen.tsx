@@ -8,9 +8,9 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-nati
 
 import { rich, t } from "../i18n";
 import { GradientButton } from "../components/Buttons";
+import { Calendar } from "../components/Calendar";
 import { Chip } from "../components/Chip";
 import { SubHeader } from "../components/Chrome";
-import { DateWheel } from "../components/DateWheel";
 import { Panel } from "../components/Panel";
 import { formatDate, stiTitle } from "../components/ExposureCard";
 import type { TestRecord } from "../storage/secureStore";
@@ -54,7 +54,7 @@ export function TestedScreen({ sti, existing, onBack, onSave, onRemove }: Tested
         ) : null}
 
         <Text style={[styles.sectionTitle, styles.spaced]}>{t("When was the test?")}</Text>
-        <DateWheel initial={Date.now()} onChange={setDate} />
+        <Calendar value={date} onPick={setDate} />
 
         <GradientButton
           label={t("Save")}
